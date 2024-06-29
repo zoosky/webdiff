@@ -14,6 +14,13 @@ documentation = "https://docs.rs/webdiff"
 edition = "2021"
 
 [dependencies]
+clap = { version = "4", features = ["derive"] }
+env_logger = "0.11"
+serde_json = "1"
+
+[dependencies.webdiff]
+version = "0.1.0"
+path = "../webdiff"
 
 [[bin]]
 name = "webdiff"

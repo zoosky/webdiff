@@ -1,3 +1,3 @@
-# webdiff - Web Diff
+# `webdiff` - Web Diff
 
-Use webdiff as library.
+Use `webdiff` as library.

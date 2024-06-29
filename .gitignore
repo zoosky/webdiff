@@ -1,1 +1,5 @@
-/target
+target
+**/*.rs.bk
+.env
+.DS_Store
+experiment/

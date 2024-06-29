@@ -1,0 +1,21 @@
+[package]
+name = "webdiff_cli"
+version = "0.1.0"
+authors = [
+    "Zoo Sky <zoosky@gmail.com>"
+]
+description = "The Swiss Army knife for website quality."
+license-file = "../LICENSE"
+repository = "https://github.com/zoosky/webdiff"
+readme = "README.md"
+
+documentation = "https://docs.rs/webdiff"
+
+edition = "2021"
+
+[dependencies]
+
+[[bin]]
+name = "webdiff"
+path = "src/main.rs"
+doc = false

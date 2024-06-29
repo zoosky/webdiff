@@ -16,4 +16,23 @@ edition = "2021"
 [badges]
 maintenance = { status = "as-is" }
 
+[dependencies]
+reqwest = { version = "0.12", features = ["brotli", "gzip", "deflate", "stream"] }
+string_concat = "0.0.1"
+log = "0.4"
+case_insensitive_string = { version = "0.2.2", features = ["compact", "serde"] }
+url = "2"
+tokio = { version = "1", features = [
+    "rt-multi-thread",
+    "macros",
+    "time",
+    "parking_lot"
+] }
+tokio-stream = "0.1"
+
+strum = { version = "0.26.2", features = ["derive"] }
+smallvec = "1.13.2"
+compact_str = "0.7.1"
+bytes = { version = "1", features = ["serde"] }
+
 [target.'cfg(all(not(windows), not(target_os = "android"), not(target_env = "musl")))'.dependencies]

@@ -1,6 +1,9 @@
-[package]
-name = "web_diff_compare"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
+[workspace]
+members = [
+    "webdiff",
+    "webdiff_cli",
+    # internal
+    "examples",
+    #"experiment"
+]
+resolver = "2"

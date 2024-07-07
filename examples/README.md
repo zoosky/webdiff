@@ -7,3 +7,4 @@ First `git clone https://github.com/zoosky/webdiff.git` and `cd webdiff`. Use th
 Simple concurrent run [Simple](./example.rs).
 
 - `cargo run --example example`
+- `cargo run --example crawl <http://example.com>`

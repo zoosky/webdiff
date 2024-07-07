@@ -20,3 +20,11 @@ maintenance = { status = "as-is" }
 [[example]]
 name = "example"
 path = "example.rs"
+
+
+[[example]]
+name = "crawl"
+path = "crawl.rs"
+
+[dependencies]
+spider = "1"

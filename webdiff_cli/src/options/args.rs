@@ -11,12 +11,6 @@ pub struct Cli {
     /// The website URL to crawl.
     #[clap(short, long)]
     pub url: String,
-    /// Respect robots.txt file
-    #[clap(short, long)]
-    pub respect_robots_txt: bool,
-    /// Allow sub-domain crawling.
-    #[clap(short, long)]
-    pub subdomains: bool,
     /// Allow all tlds for domain.
     #[clap(short, long)]
     pub tld: bool,
@@ -32,16 +26,6 @@ pub struct Cli {
     /// Comma seperated string list of pages to not crawl or regex with feature enabled
     #[clap(short, long)]
     pub blacklist_url: Option<String>,
-    /// User-Agent
-    /// Crawl Budget preventing extra paths from being crawled. Use commas to split the path followed by the limit ex: "*,1" - to only allow one page.
-    #[clap(short = 'B', long)]
-    pub budget: Option<String>,
-    /// Set external domains to group with crawl.
-    #[clap(short = 'E', long)]
-    pub external_domains: Option<Vec<String>>,
-    #[clap(short = 'i', long)]
-    /// Block Images from rendering when using Chrome. Requires the `chrome_intercept` flag enabled.
-    pub block_images: bool,
     /// The crawl depth limits.
     #[clap(short, long)]
     pub depth: Option<usize>,

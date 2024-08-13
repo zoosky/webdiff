@@ -3,6 +3,8 @@ use crate::page::Page;
 use crate::utils::log;
 use crate::CaseInsensitiveString;
 use crate::Client;
+use spider::tokio;
+use spider::website::Website;
 use std::collections::HashSet;
 use std::sync::Arc;
 use tokio::{
@@ -111,5 +113,33 @@ impl Website {
     pub fn with_tld(&mut self, tld: bool) -> &mut Self {
         self.configuration.with_tld(tld);
         self
+    }
+
+    /// Delay between request as ms.
+    pub fn with_delay(&mut self, delay: u64) -> &mut Self {
+        self.configuration.with_delay(delay);
+        self
+    }
+
+    /// Build the website configuration when using with_builder.
+    #[cfg(not(feature = "napi"))]
+    pub fn build(&self) -> Result<Self, std::io::Error> {
+        if self.domain_parsed.is_none() {
+            Err(std::io::ErrorKind::NotFound.into())
+        } else {
+            Ok(self.to_owned())
+        }
+    }
+    /// Start to crawl website with async concurrency.
+    pub async fn crawl(&mut self) {
+        let mut website: Website = self;
+
+        website.crawl().await;
+
+        let links = website.get_links();
+
+        for link in links {
+            println!("- {:?}", link.as_ref());
+        }
     }
 }

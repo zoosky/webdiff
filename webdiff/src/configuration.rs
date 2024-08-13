@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 pub struct Configuration {
     /// Allow all tlds for domain.
     pub tld: bool,
+    /// Polite crawling delay in milli seconds.
+    pub delay: u64,
     /// Use proxy list for performing network request.
     pub proxies: Option<Box<Vec<String>>>,
     /// Headers to include with request.
@@ -37,6 +39,12 @@ impl Configuration {
     /// Include tld detection.
     pub fn with_tld(&mut self, tld: bool) -> &mut Self {
         self.tld = tld;
+        self
+    }
+
+    /// Delay between request as ms.
+    pub fn with_delay(&mut self, delay: u64) -> &mut Self {
+        self.delay = delay;
         self
     }
 }

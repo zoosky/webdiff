@@ -4,11 +4,11 @@ pub extern crate tokio_stream;
 pub extern crate url;
 
 /// A page scraped.
-pub mod page;
+
 /// Application utils.
 pub mod utils;
 /// A website to crawl.
-pub mod website;
+
 
 pub use case_insensitive_string::CaseInsensitiveString;
 

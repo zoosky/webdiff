@@ -27,4 +27,4 @@ name = "crawl"
 path = "crawl.rs"
 
 [dependencies]
-spider = "1"
+spider = "2"

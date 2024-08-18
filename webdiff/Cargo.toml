@@ -35,6 +35,6 @@ smallvec = "1.13.2"
 compact_str = "0.7.1"
 bytes = { version = "1", features = ["serde"] }
 minijinja = "1.0.16"
-spider = "1.98"
+spider = "2"
 
 [target.'cfg(all(not(windows), not(target_os = "android"), not(target_env = "musl")))'.dependencies]

@@ -24,7 +24,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e89da841a80418a9b391ebaea17f5c112ffaaa96f621d2c285b5174da76b9011"
 dependencies = [
  "cfg-if",
- "getrandom",
  "once_cell",
  "version_check",
  "zerocopy",
@@ -1250,9 +1249,9 @@ dependencies = [
 
 [[package]]
 name = "quick-xml"
-version = "0.31.0"
+version = "0.36.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1004a344b30a54e2ee58d66a71b32d2db2feb0a31f9a2d302bf0536f15de2a33"
+checksum = "96a05e2e8efddfa51a84ca47cec303fac86c8541b686d37cac5efc0e094417bc"
 dependencies = [
  "memchr",
  "serde",
@@ -1626,14 +1625,13 @@ dependencies = [
 
 [[package]]
 name = "spider"
-version = "1.98.7"
+version = "2.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f87040a2bfc458ac5412be04cf99a642300293123fec2733f6006cad77508a89"
+checksum = "27d9600805259e3fc97a0bb6d1827053271ffe65380c104c4c3e33d2ed6c05d6"
 dependencies = [
  "ahash",
  "bytes",
  "case_insensitive_string",
- "compact_str",
  "cssparser",
  "ego-tree",
  "fast_html5ever",
@@ -1642,6 +1640,8 @@ dependencies = [
  "log",
  "num_cpus",
  "percent-encoding",
+ "phf 0.11.2",
+ "phf_codegen 0.11.2",
  "quick-xml",
  "reqwest",
  "selectors",
@@ -2228,6 +2228,7 @@ dependencies = [
  "clap",
  "env_logger",
  "serde_json",
+ "spider",
  "webdiff",
 ]
 

@@ -1,7 +1,7 @@
 [workspace]
 members = [
     "webdiff",
-    "webdiff_cli",
+    "cli",
     # internal
     "examples",
     #"experiment"

@@ -2,28 +2,22 @@ use clap::Subcommand;
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// Crawl the website extracting links.
-    CRAWL {
-        /// sequentially one by one crawl pages
+    /// compare two pages html markup or visual diff.
+    Page {
+        /// URL of the first page
         #[clap(short, long)]
-        sync: bool,
-        /// stdout all links crawled
+        url1: String,
+        /// URL of the second page
         #[clap(short, long)]
-        output_links: bool,
+        url2: String,
     },
     /// Scrape the website extracting html and links.
-    SCRAPE {
+    Website {
         /// stdout all pages links crawled
         #[clap(short, long)]
-        output_links: bool,
+        domain1: String,
         /// stdout all pages html crawled
         #[clap(long)]
-        output_html: bool,
-    },
-    /// Download html markup to destination.
-    DOWNLOAD {
-        /// store files at target destination
-        #[clap(short, long)]
-        target_destination: Option<String>,
+        domain2: String,
     },
 }

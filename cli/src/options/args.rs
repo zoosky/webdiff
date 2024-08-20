@@ -8,9 +8,6 @@ pub struct Cli {
     /// Build main sub commands
     #[clap(subcommand)]
     pub command: Option<Commands>,
-    /// The website URL to crawl.
-    #[clap(short, long)]
-    pub url: String,
     /// Allow all tlds for domain.
     #[clap(short, long)]
     pub tld: bool,

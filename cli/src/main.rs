@@ -8,8 +8,6 @@ use clap::Parser;
 use options::{Cli, Commands};
 use std::io::{self, Write};
 use std::path::Path;
-use webdiff::string_concat::string_concat;
-use webdiff::string_concat::string_concat_impl;
 use webdiff::tokio;
 use spider::website::Website;
 
@@ -26,13 +24,28 @@ async fn main() {
         env_logger::init_from_env(env);
     }
 
-    let url = if cli.url.starts_with("http") {
-        cli.url
-    } else {
-        string_concat!("https://", cli.url)
-    };
+    match &cli.command {
+        Commands::Page { url1, url2 } => {
+            println!("Comparing pages:");
+            println!("URL 1: {}", url1);
+            println!("URL 2: {}", url2);
+            // Add your page comparison logic here
+        }
+        Commands::Site { domain1, domain2 } => {
+            println!("Comparing sites:");
+            println!("Domain 1: {}", domain1);
+            println!("Domain 2: {}", domain2);
+            // Add your site comparison logic here
+        }
+    }
 
-    let mut website = Website::new(&url);
+    // let url = if cli.url1.starts_with("http") {
+    //     cli.url
+    // } else {
+    //     string_concat!("https://", cli.url)
+    // };
+
+    let mut website = Website::new();
 
     website.with_tld(cli.tld);
 
@@ -46,13 +59,15 @@ async fn main() {
     match website.build() {
         Ok(mut website) => {
             match cli.command {
-                Some(Commands::CRAWL {
-                    sync: _,
-                    output_links,
+
+                Some(Commands::Page {
+                    url1 ,
+                    url2 ,
                 }) => {
+                    println!("Comparing pages: {} and {}", url1, url2);
                     website.crawl().await;
             
-                    if output_links {
+                    if true {
                         let links: Vec<String> = website
                             .get_links()
                             .iter()
@@ -64,10 +79,11 @@ async fn main() {
                             .unwrap();
                     }
                 }
-                Some(Commands::DOWNLOAD { target_destination }) => {
-                    let tmp_dir: String = target_destination
-                        .to_owned()
-                        .unwrap_or(String::from("./_temp_spider_downloads/"));
+                Some(Commands::Website{ domain1, domain2 }) => {
+                    println!("Comparing website: {} and {}", domain1, domain2);
+                    let tmp_dir: String = domain1
+                        .to_owned();
+                       // .unwrap_or(String::from("./_temp_spider_downloads/"));
                     let tmp_path = Path::new(&tmp_dir);
             
                     if !Path::new(&tmp_path).exists() {
@@ -78,9 +94,7 @@ async fn main() {
             
                     website.scrape().await;
                 }
-                Some(Commands::SCRAPE { .. }) => {
-                    // Handle SCRAPE command here
-                }
+                
                 None => {
                     eprintln!("No command provided.");
                 }

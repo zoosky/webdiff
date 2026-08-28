@@ -8,11 +8,8 @@ pub extern crate url;
 /// Application utils.
 pub mod utils;
 /// A website to crawl.
-
-
 pub use case_insensitive_string::CaseInsensitiveString;
 
-#[macro_use]
 pub extern crate string_concat;
 
 /// Configuration structure for `Website`.

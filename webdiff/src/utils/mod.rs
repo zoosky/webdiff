@@ -1,7 +1,7 @@
-use crate::tokio_stream::StreamExt;
 use crate::Client;
+use crate::tokio_stream::StreamExt;
 use bytes::BufMut;
-use log::{info, log_enabled, Level};
+use log::{Level, info, log_enabled};
 #[cfg(feature = "headers")]
 use reqwest::header::HeaderMap;
 use reqwest::{Error, Response, StatusCode};

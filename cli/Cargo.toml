@@ -11,7 +11,8 @@ readme = "README.md"
 
 documentation = "https://docs.rs/webdiff"
 
-edition = "2021"
+edition = "2024"
+rust-version = "1.85"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }

@@ -26,7 +26,7 @@ async fn main() {
     // Open a file in write mode, this will create `url.txt` if it doesn't exist
     let mut file = File::create(filename).expect("Failed to create file");
 
-    for link in links {
+    for link in &links {
         println!("{}", link.as_ref());
         // Write each link to the file, followed by a newline
         writeln!(file, "{}", link.as_ref()).expect("Failed to write to file");

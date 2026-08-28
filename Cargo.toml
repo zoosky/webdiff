@@ -7,6 +7,3 @@ members = [
     #"experiment"
 ]
 resolver = "2"
-
-[workspace.publish]
-exclude = ["webdiff_examples"]

@@ -7,8 +7,8 @@
 1. **Never push directly to `main`.** All changes go through a pull request.
 2. **Create a branch first.** Use `git checkout -b feature/<name>` or `fix/<name>`.
 3. **Run the quality gate before you commit.** See [Quality gate](#quality-gate).
-4. **Open a pull request with `gh pr create`.** Wait for review before you merge. The repository has no CI
-   yet, so the local quality gate is the only automatic check.
+4. **Open a pull request with `gh pr create`.** Wait for review and for CI before you merge. CI
+   (`.github/workflows/ci.yml`) runs the same jobs as the local quality gate.
 5. **No AI attribution, anywhere.** Do not add `Co-Authored-By: Claude ...`, `Claude-Session: ...`,
    "Generated with Claude Code", or any similar trailer, footer, or note to code, commit messages, PR titles,
    PR bodies, or issues. `.claude/settings.json` sets `includeCoAuthoredBy: false` to enforce this.
@@ -67,7 +67,8 @@
       Update its row, the progress line of its group, and the summary in `f0000-feature-status.md`.
     - A fixed bug: set `state: resolved`, the `**Status:**` line, and `fixed_in`. Move its row from **Open** to
       **Closed** in `b0000-bug-status.md`.
-    - Run `accent validate --config specs/config.yaml`. It must report 0 errors and 0 warnings.
+    - Run `.github/scripts/ci.sh specs`. It runs `accent validate`, which must report 0 errors and 0
+      warnings.
 
 ### Workflow for every change
 
@@ -76,6 +77,7 @@
 git checkout -b feature/my-change
 
 # 2. Make the change and run the quality gate (see below)
+.github/scripts/ci.sh --parallel
 
 # 3. Commit (plain message, no attribution trailers)
 git add <files> && git commit -m "Describe the change"
@@ -91,7 +93,7 @@ When you end a work session:
 
 1. **Record the remaining work.** File a feature spec or a bug report under `specs/` for each follow-up
    (rule 17).
-2. **Run the quality gate** if the code changed.
+2. **Run the quality gate** (`.github/scripts/ci.sh --parallel`) if the code or the specs changed.
 3. **Push the branch:**
 
    ```bash
@@ -164,6 +166,7 @@ site (`accentcms/specs/`):
 | Path | Content |
 |------|---------|
 | `specs/config.yaml` | The site config. Port 4445, loopback only, no admin UI |
+| `specs/.accent-version` | The Accent CMS release that CI and `ci.sh` use for the `specs` job |
 | `specs/models/` | The `feature`, `bug`, and `tracker` models, copied from Accent CMS and adapted to 4-digit IDs |
 | `specs/themes/devdocs/` | The devdocs theme, copied from Accent CMS |
 | `specs/content/features/` | `f0000-feature-status.md` and the feature specs `f0001` and up |
@@ -191,31 +194,41 @@ The section pages `features/README.md` and `bugs/README.md` describe the spec fo
 
 ## Quality gate
 
-All code changes must pass these checks:
+`.github/scripts/ci.sh` is the only definition of the quality gate. The CI workflow
+`.github/workflows/ci.yml` runs one job of it in each matrix entry, so a local run and CI run the same
+commands. Run the whole gate before each push:
 
 ```bash
-# 1. Format
-cargo fmt --all
-
-# 2. Lint the default feature set. --all-targets also lints tests and examples,
-#    which a bare `cargo clippy` skips.
-cargo clippy --workspace --all-targets -- -D warnings
-
-# 3. Lint with every feature on. Code inside #[cfg(feature = "...")] compiles only
-#    when that feature is on, so step 2 does not see it.
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-
-# 4. Test (unit tests, integration tests, and doctests)
-cargo test --workspace
-
-# 5. Build the docs
-cargo doc --workspace --no-deps
-
-# 6. Check the minimum supported Rust version (rust-version). A separate target
-#    directory keeps the cache of the development toolchain intact. Install the
-#    toolchain once with `rustup toolchain install 1.88.0`.
-CARGO_TARGET_DIR=target-msrv cargo +1.88.0 check --workspace --all-targets
+.github/scripts/ci.sh --parallel     # all jobs at the same time, about 15 s on a warm cache
+.github/scripts/ci.sh clippy test    # only the named jobs
+.github/scripts/ci.sh --skip msrv    # all jobs except one; the summary shows the skip
+.github/scripts/ci.sh --help         # all options
 ```
+
+| Job | What it checks |
+|-----|----------------|
+| `fmt` | `cargo fmt --all --check`. Run `cargo fmt --all` to correct the format |
+| `clippy` | clippy with the default features and all targets, with `-D warnings` |
+| `clippy-all-features` | clippy with `--all-features`. Code in `#[cfg(feature = "...")]` compiles only when its feature is on |
+| `test` | `cargo test --workspace`: unit tests, integration tests, and doctests |
+| `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings` |
+| `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names (1.88.0) |
+| `specs` | `accent validate` and `accent build` of the specs site |
+
+Each job uses its own cargo target directory when its settings differ (`target/`, `target-all-features/`,
+`target-msrv/`), so the jobs do not invalidate the cache of each other.
+
+The script installs nothing. Install these tools once. A job with a missing tool fails and prints the
+install command:
+
+- The development toolchain of `rust-toolchain.toml`:
+  `rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy`.
+- The MSRV toolchain: `rustup toolchain install 1.88.0 --profile minimal`.
+- The Accent CMS release of `specs/.accent-version`: `cargo install accent --locked` (this installs
+  `accentup`), then `accentup install --version v0.29.0 --force`.
+
+To add a job, add its name to `JOBS` and a `job_<name>` function in `ci.sh`, and add the name to the matrix
+line of `ci.yml`. `ci.sh` fails when the two lists differ.
 
 `rustfmt.toml` sets `wrap_comments` and `comment_width`. These options are nightly-only. Stable `cargo fmt`
 ignores them with a warning. Run `cargo +nightly fmt --all` to apply them.
@@ -273,8 +286,8 @@ Put a new optional capability behind a Cargo feature in `webdiff/Cargo.toml` and
 - Pin major versions in `Cargo.toml`.
 - Add a comment that explains why a dependency is necessary when the reason is not obvious.
 - Keep shared dependencies on the same version in all three crates (for example `spider = "2"`).
-- A dependency bump that needs a newer Rust than 1.88 also needs a `rust-version` bump in all three manifests,
-  and in the MSRV check of the quality gate (step 6).
+- A dependency bump that needs a newer Rust than 1.88 also needs a `rust-version` bump in all three manifests.
+  The `msrv` job reads `rust-version`, and CI installs that toolchain, so no other change is necessary.
 
 ## Crate documentation lookup
 

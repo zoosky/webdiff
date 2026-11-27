@@ -1,0 +1,90 @@
+# The quality gate of webdiff.
+#
+# This workflow only prepares the runner. Each matrix entry runs one job of
+# .github/scripts/ci.sh, the only definition of the gate commands. The same
+# script runs on a developer machine (`ci.sh --parallel`), so CI and the local
+# run cannot drift apart.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run of the previous push.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # accentup installs the Accent CMS release for the specs job. Only the
+  # runner needs it, so its version lives here and not in a repository file.
+  ACCENTUP_VERSION: "0.1.4"
+
+jobs:
+  gate:
+    name: ${{ matrix.job }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # ci.sh compares this line with `ci.sh --list` on each run, and fails
+        # when they differ. Keep the list on one line.
+        job: [fmt, clippy, clippy-all-features, test, doc, msrv, specs]
+    env:
+      JOB: ${{ matrix.job }}
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the development toolchain (rust-toolchain.toml)
+        run: rustup toolchain install "$(.github/scripts/ci.sh --toolchain)" --profile minimal --component rustfmt,clippy
+
+      - name: Install the MSRV toolchain (rust-version)
+        if: matrix.job == 'msrv'
+        run: rustup toolchain install "$(.github/scripts/ci.sh --msrv)" --profile minimal
+
+      - name: Find the cargo target directory of the job
+        id: target
+        run: echo "dir=$(.github/scripts/ci.sh --target-dir "$JOB")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the cargo build
+        if: steps.target.outputs.dir != ''
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.job }}
+          workspaces: ". -> ${{ steps.target.outputs.dir }}"
+
+      - name: Cache accentup
+        if: matrix.job == 'specs'
+        id: accentup-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/accentup
+          key: accentup-${{ env.ACCENTUP_VERSION }}-${{ runner.os }}
+
+      - name: Install accentup
+        if: matrix.job == 'specs' && steps.accentup-cache.outputs.cache-hit != 'true'
+        run: cargo install accent --locked --version "$ACCENTUP_VERSION" --root ~/.local/accentup
+
+      # accentup verifies the signed checksums of the release before it
+      # installs the binary.
+      - name: Install the pinned Accent CMS release (specs/.accent-version)
+        if: matrix.job == 'specs'
+        run: |
+          ~/.local/accentup/bin/accentup install \
+            --version "$(.github/scripts/ci.sh --accent-version)" \
+            --dir "$RUNNER_TEMP/accent"
+          echo "$RUNNER_TEMP/accent" >> "$GITHUB_PATH"
+
+      - name: Run the job
+        run: .github/scripts/ci.sh "$JOB"

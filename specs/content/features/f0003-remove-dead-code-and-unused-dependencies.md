@@ -39,6 +39,11 @@ These dependencies are not used:
   `spider`.
 - In `cli`: `serde_json`.
 
+Cargo 1.100.0, the pinned development toolchain, already warns about three
+of them: `unused dependency minijinja`, `serde-xml-rs`, and `spider`. No code
+in `webdiff/src` names `strum` or `smallvec` either, but cargo does not warn
+about these two.
+
 They add compile time and supply-chain surface. The five Cargo features
 `cache`, `cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap` have no
 dependencies and enable nothing real. `cache` breaks the build (b0002).

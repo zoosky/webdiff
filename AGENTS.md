@@ -111,8 +111,11 @@ webdiff is a tool for website migration and redesign verification ("the Swiss Ar
 quality"). It crawls websites and compares two pages or two sites. It is built on
 [`spider`](https://crates.io/crates/spider) for crawling and on `reqwest` and `tokio` for HTTP.
 
+Development toolchain: Rust 1.100.0, pinned in `rust-toolchain.toml`. rustup selects it for each cargo
+command in the workspace. Do not pass `+<toolchain>` to cargo, except for an MSRV check.
+
 Rust workspace, edition 2024, `rust-version = 1.85` (too low for the locked dependencies, see b0004),
-resolver 2:
+resolver 2. `rust-version` is the minimum supported version, not the development toolchain. The crates:
 
 | Directory   | Package            | Purpose                                                              |
 |-------------|--------------------|----------------------------------------------------------------------|

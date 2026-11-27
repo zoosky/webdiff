@@ -9,6 +9,7 @@ acceptance: []
 file_refs:
   - .github/workflows/ci.yml
   - .github/scripts/ci.sh
+  - rust-toolchain.toml
   - specs/.accent-version
   - AGENTS.md
 related: [f0002]
@@ -59,6 +60,10 @@ drift apart.
 - `ci.sh --list` prints the job names, one on each line.
 - The script reads each pinned version from one file, so CI and the local
   run use the same versions:
+  - The development toolchain: `rust-toolchain.toml` (Rust 1.100.0). rustup
+    selects it for each cargo command, so the script needs no toolchain
+    argument. To move CI and the local run to a new Rust version, change
+    only this file.
   - The MSRV: `rust-version` in the manifests. The script stops when the
     three manifests do not agree.
   - The Accent CMS version: `specs/.accent-version`, for example `v0.29.0`.
@@ -75,8 +80,9 @@ to `main`, on GitHub-hosted `ubuntu-latest`.
   `fail-fast: false`. Each entry runs `bash .github/scripts/ci.sh <job>`.
 - The workflow only prepares the runner. It contains no gate command of its
   own:
-  - The stable toolchain with `rustfmt` and `clippy`. The `msrv` entry
-    installs the toolchain that `rust-version` names.
+  - The toolchain that `rust-toolchain.toml` pins, with `rustfmt` and
+    `clippy`. The `msrv` entry also installs the toolchain that
+    `rust-version` names.
   - `Swatinem/rust-cache`, with one cache key for each job.
   - For the `specs` entry: install `accentup` with
     `cargo install accent --locked --version <ACCENTUP_VERSION>`, then run
@@ -116,6 +122,8 @@ to `main`, on GitHub-hosted `ubuntu-latest`.
 ## Acceptance criteria
 
 - [ ] A pull request shows one check for each job of `ci.sh --list`.
+- [ ] Each job except `msrv` uses the toolchain of `rust-toolchain.toml`,
+      in CI and locally.
 - [ ] `ci.yml` contains no gate command. Each matrix entry runs
       `ci.sh <job>`.
 - [ ] Each job fails on a deliberate violation: an unformatted file, a clippy

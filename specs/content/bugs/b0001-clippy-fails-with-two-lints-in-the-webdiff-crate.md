@@ -19,7 +19,8 @@ cannot start green
 features
 **Date:** 2026-11-27
 **Found by:** a run of the quality gate on `main` at 0c8c620, with clippy
-from Rust 1.97.1
+from Rust 1.97.1. Rust 1.100.0, the pinned development toolchain, gives the
+same two errors
 
 ## Problem
 

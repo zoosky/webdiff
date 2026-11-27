@@ -1,0 +1,9 @@
+# The development toolchain of webdiff. rustup reads this file and selects
+# the toolchain for each cargo command in the workspace, locally and in CI.
+#
+# This is not the minimum supported Rust version. That is `rust-version` in
+# the crate manifests, and the `msrv` job of CI checks it.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

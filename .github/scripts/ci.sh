@@ -18,6 +18,7 @@
 #   --toolchain        the development toolchain of rust-toolchain.toml
 #   --msrv             the MSRV toolchain, from rust-version in the manifests
 #   --accent-version   the Accent CMS release of specs/.accent-version
+#   --nextest-version  the cargo-nextest version of .config/nextest.toml
 #   --target-dir JOB   the cargo target directory of JOB (empty: no cargo)
 #
 # The script installs nothing. When a tool is missing, or its version is not
@@ -99,6 +100,14 @@ accent_version() {
     echo "$value"
 }
 
+# The cargo-nextest version, from `nextest-version` in .config/nextest.toml.
+nextest_version() {
+    local value
+    value=$(sed -n 's/^nextest-version *= *"\([^"]*\)".*/\1/p' .config/nextest.toml 2>/dev/null)
+    [ -n "$value" ] || { echo "ci.sh: .config/nextest.toml has no nextest-version" >&2; return 1; }
+    echo "$value"
+}
+
 # The cargo target directory of each job. Jobs that compile with different
 # settings use different directories, so they do not invalidate the cache of
 # each other, and jobs of a parallel run do not wait for the same lock.
@@ -157,9 +166,28 @@ job_clippy_all_features() {
     cargo clippy --workspace --all-targets --all-features -- -D warnings
 }
 
+# The tests run with cargo-nextest. nextest does not run doctests, so the job
+# runs them with cargo test after the nextest run.
 job_test() {
+    local want have
     require_toolchain || return 1
-    cargo test --workspace
+    want=$(nextest_version) || return 1
+    # The first line is "cargo-nextest 0.9.152 (<commit> <date>)".
+    have=$(cargo nextest --version 2> /dev/null | head -n 1 | awk '{print $2}')
+    if [ -z "$have" ]; then
+        echo "cargo-nextest is not installed. Install the pinned version $want:"
+        echo "  cargo install cargo-nextest --locked --version $want"
+        return 1
+    fi
+    if [ "$have" != "$want" ]; then
+        echo "cargo-nextest is $have, but .config/nextest.toml pins $want. Install the pinned version:"
+        echo "  cargo nextest self update --version $want"
+        echo "  (or: cargo install cargo-nextest --locked --version $want)"
+        return 1
+    fi
+    echo "cargo-nextest: $have"
+    cargo nextest run --workspace || return 1
+    cargo test --workspace --doc
 }
 
 job_doc() {
@@ -287,6 +315,7 @@ while [ $# -gt 0 ]; do
         --toolchain) toolchain; exit ;;
         --msrv) msrv; exit ;;
         --accent-version) accent_version; exit ;;
+        --nextest-version) nextest_version; exit ;;
         --target-dir)
             [ $# -ge 2 ] || die "--target-dir needs a job name"
             is_job "$2" || die "unknown job: $2 (see --list)"

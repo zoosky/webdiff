@@ -51,7 +51,7 @@ drift apart.
 | `fmt` | `cargo fmt --all --check` |
 | `clippy` | `cargo clippy --workspace --all-targets -- -D warnings` |
 | `clippy-all-features` | `cargo clippy --workspace --all-targets --all-features -- -D warnings` |
-| `test` | `cargo test --workspace` |
+| `test` | `cargo nextest run --workspace`, then `cargo test --workspace --doc` for the doctests. The nextest version is pinned in `.config/nextest.toml` |
 | `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings` |
 | `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names |
 | `specs` | `accent validate --config specs/config.yaml`, then `accent build --config specs/config.yaml --clean` into a temporary directory |
@@ -175,3 +175,6 @@ Delivered in PR #7 on 2026-11-27, at commit f8af6cc.
 - The jobs passed on the merge ref of the PR, which is `main` with the
   change. The first push to `main`, the merge of PR #7 (09c4072), then
   passed all 7 jobs on `main` itself in run 46079244805.
+- 2026-11-28: the `test` job runs cargo-nextest, with the version pinned in
+  `.config/nextest.toml` (0.9.152), and then `cargo test --doc` for the
+  doctests. The workflow caches the nextest build, as it caches `accentup`.

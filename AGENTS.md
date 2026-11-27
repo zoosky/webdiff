@@ -210,7 +210,7 @@ commands. Run the whole gate before each push:
 | `fmt` | `cargo fmt --all --check`. Run `cargo fmt --all` to correct the format |
 | `clippy` | clippy with the default features and all targets, with `-D warnings` |
 | `clippy-all-features` | clippy with `--all-features`. Code in `#[cfg(feature = "...")]` compiles only when its feature is on |
-| `test` | `cargo test --workspace`: unit tests, integration tests, and doctests |
+| `test` | `cargo nextest run --workspace` (unit and integration tests), then `cargo test --workspace --doc` (doctests, which nextest does not run) |
 | `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings` |
 | `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names (1.88.0) |
 | `specs` | `accent validate` and `accent build` of the specs site |
@@ -224,6 +224,8 @@ install command:
 - The development toolchain of `rust-toolchain.toml`:
   `rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy`.
 - The MSRV toolchain: `rustup toolchain install 1.88.0 --profile minimal`.
+- The cargo-nextest version of `.config/nextest.toml` (0.9.152): `cargo nextest self update --version 0.9.152`,
+  or `cargo install cargo-nextest --locked --version 0.9.152`.
 - The Accent CMS release of `specs/.accent-version`: `cargo install accent --locked` (this installs
   `accentup`), then `accentup install --version v0.29.0 --force`.
 

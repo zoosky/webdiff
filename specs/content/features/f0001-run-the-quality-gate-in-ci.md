@@ -1,7 +1,7 @@
 ---
 title: 'F0001: Run the quality gate in CI'
 alias: f0001
-state: proposed
+state: done
 priority: high
 complexity: medium
 dependencies: [b0001, b0002, b0004]
@@ -18,7 +18,7 @@ uid: 01a21f0e-67b8-76e2-b7b1-833fb4e977ad
 
 # F0001: Run the quality gate in CI
 
-**Status:** Proposed
+**Status:** Done (2026-11-27, PR #7)
 **Priority:** P2
 **Dependencies:** b0001, b0002, and b0004. The jobs cannot pass until these
 bugs are resolved
@@ -121,23 +121,57 @@ to `main`, on GitHub-hosted `ubuntu-latest`.
 
 ## Acceptance criteria
 
-- [ ] A pull request shows one check for each job of `ci.sh --list`.
-- [ ] Each job except `msrv` uses the toolchain of `rust-toolchain.toml`,
+- [x] A pull request shows one check for each job of `ci.sh --list`.
+- [x] Each job except `msrv` uses the toolchain of `rust-toolchain.toml`,
       in CI and locally.
-- [ ] `ci.yml` contains no gate command. Each matrix entry runs
+- [x] `ci.yml` contains no gate command. Each matrix entry runs
       `ci.sh <job>`.
-- [ ] Each job fails on a deliberate violation: an unformatted file, a clippy
+- [x] Each job fails on a deliberate violation: an unformatted file, a clippy
       warning, a failing test, a broken doc link, a missing spec field, and a
       broken link in a spec.
-- [ ] A job added to `ci.sh` but not to the matrix, or the opposite, makes
+- [x] A job added to `ci.sh` but not to the matrix, or the opposite, makes
       `ci.sh` fail, locally and in CI.
-- [ ] The `specs` job installs the Accent CMS version from
+- [x] The `specs` job installs the Accent CMS version from
       `specs/.accent-version`, and a local run with a different `accent`
       version fails with the install command.
-- [ ] `ci.sh --parallel` gives the same pass or fail result for each job as
+- [x] `ci.sh --parallel` gives the same pass or fail result for each job as
       the workflow on the same commit.
-- [ ] The summary shows the result and the duration of each job, and each
+- [x] The summary shows the result and the duration of each job, and each
       skipped job.
-- [ ] The jobs pass on `main` after b0001, b0002, and b0004 are resolved.
-- [ ] AGENTS.md names the workflow and the script, and tells developers and
+- [x] The jobs pass on `main` after b0001, b0002, and b0004 are resolved.
+- [x] AGENTS.md names the workflow and the script, and tells developers and
       agents to run `ci.sh --parallel` before each push.
+
+## Result
+
+Delivered in PR #7 on 2026-11-27, at commit f8af6cc.
+
+- CI run 46078663109 of the PR: 7 of 7 jobs pass. Each job reports its
+  toolchain: `rustc 1.100.0` for each Rust job, `rustc 1.88.0` for `msrv`,
+  and `accent 0.29.0` for `specs`.
+- Durations on a cold cache in CI: `fmt` 13 s, `specs` 2 min, the cargo jobs
+  2 min 19 s to 4 min 4 s (`test`). A local `ci.sh --parallel` on a warm
+  cache takes about 15 s.
+- `ci.sh --parallel` on the same commit: 7 of 7 jobs pass, with bash 3.2
+  (the macOS default) and with bash 5.3.
+- Deliberate violations, each restored after the test:
+
+  | Violation | Result |
+  |-----------|--------|
+  | Unformatted file | `fmt` fails |
+  | Clippy warning | `clippy` and `clippy-all-features` fail |
+  | Clippy warning inside `#[cfg(feature = "headers")]` | only `clippy-all-features` fails |
+  | Failing test | `test` fails |
+  | Broken intra-doc link | `doc` fails |
+  | Spec with no `uid` | `specs` fails |
+  | Broken link in a spec | `specs` fails |
+  | A job only in `ci.sh`, or only in the matrix | `ci.sh` fails before any job and names the job |
+  | `specs/.accent-version` set to v0.28.0 | `specs` fails and prints the install command |
+  | `rust-version` 1.80, which is not installed | `msrv` fails and prints the install command |
+  | A different `rust-version` in one manifest | `msrv` fails and lists each manifest |
+  | `RUSTUP_TOOLCHAIN=1.99.1` | `fmt` fails: rustc is not the pinned toolchain |
+  | `--skip specs` | exit status 0, and the summary shows the skip |
+
+- The jobs passed on the merge ref of the PR, which is `main` with the
+  change. The first push to `main` after the merge runs them on `main`
+  itself.

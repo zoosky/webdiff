@@ -123,14 +123,13 @@ crates:
 | Directory   | Package            | Purpose                                                              |
 |-------------|--------------------|----------------------------------------------------------------------|
 | `webdiff/`  | `webdiff`          | The library: crawl configuration (`configuration.rs`), HTTP utilities (`utils/`) |
-| `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`               |
+| `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`. It calls `spider` directly and does not use the library yet (f0015) |
 | `examples/` | `webdiff_examples` | Internal examples (`example`, `crawl`), `publish = false`            |
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
 
-The `webdiff` crate has Cargo features `cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap`. All are off
-by default, and none has an implementation yet (f0003). Some of them remove items: `cache_chrome_hybrid`
-removes `utils::put_hybrid_cache`, and `chrome` removes `Configuration::new()`. Each feature combination must
-compile, so the quality gate lints with `--all-features` and with the defaults.
+The `webdiff` crate has no Cargo features. Put a new optional capability behind a feature (see
+[Feature gating](#feature-gating)). Each feature combination must compile, so the quality gate lints with
+`--all-features` and with the defaults.
 
 ### Running
 

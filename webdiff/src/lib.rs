@@ -1,18 +1,16 @@
-pub extern crate reqwest;
-pub extern crate tokio;
-pub extern crate tokio_stream;
-pub extern crate url;
+//! webdiff compares websites, for website migration and redesign
+//! verification.
+//!
+//! The library is at an early stage. It has a crawl configuration
+//! ([`configuration::Configuration`]) and the fetch of one page
+//! ([`utils::fetch_page_html_raw`]).
 
 /// Application utils.
 pub mod utils;
-/// A case-insensitive string, used for the budget paths and the external
-/// domains of a [`configuration::Configuration`].
-pub use case_insensitive_string::CaseInsensitiveString;
-
-pub extern crate string_concat;
 
 /// Configuration structure for `Website`.
 pub mod configuration;
+
 /// The asynchronous Client to make requests with.
 pub type Client = reqwest::Client;
 /// The asynchronous Client Builder.

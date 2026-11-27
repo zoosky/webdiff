@@ -1,7 +1,3 @@
-extern crate env_logger;
-extern crate serde_json;
-extern crate webdiff;
-
 pub mod options;
 
 use clap::Parser;
@@ -9,7 +5,6 @@ use options::{Cli, Commands};
 use spider::website::Website;
 use std::io::{self, Write};
 use std::path::Path;
-use webdiff::tokio;
 
 fn configure_website(url: &str, cli: &Cli) -> Option<Website> {
     let mut website = Website::new(url);

@@ -17,12 +17,8 @@ rust-version = "1.88"
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 env_logger = "0.11"
-serde_json = "1"
 spider = "2"
-
-[dependencies.webdiff]
-version = "0.1.0"
-path = "../webdiff"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [[bin]]
 name = "webdiff"

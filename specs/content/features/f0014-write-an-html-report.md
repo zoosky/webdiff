@@ -32,8 +32,9 @@ staff need a report that they can read and send without other tools.
   - One table for each check, with a filter for each result class.
   - The text diffs (f0010).
   - The screenshot diffs (f0012), side by side.
-- Templates use `minijinja`. Add the dependency back in this PR (f0003
-  removes it).
+- The template uses MiniJinja 3. Add `minijinja = "3"` in this PR, unless
+  an earlier report template added it. f0003 removes the unused
+  `minijinja` 2 and defines the rules for report templates.
 - Do not use purple hues. Give each status a text label, not only a color.
 
 ## Acceptance criteria

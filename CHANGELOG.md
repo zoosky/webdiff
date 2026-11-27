@@ -21,8 +21,8 @@ These are breaking changes of the 0.1.0 API of the `webdiff` crate. No code used
   - `utils::put_hybrid_cache`, an empty function, and `utils::HttpResponse` and `utils::HttpVersion`, which
     only its signature used.
   - `PageResponse::headers`, the field of the `headers` feature.
-  - The re-exports of `CaseInsensitiveString`, `reqwest`, `tokio`, `tokio_stream`, `url`, and
-    `string_concat`. Use `webdiff::Client` for the HTTP client.
+  - The re-exports of `CaseInsensitiveString`, `tokio`, `tokio_stream`, `url`, and `string_concat`.
+    `webdiff::reqwest` stays, because the public API uses its types.
 - Unused dependencies: `minijinja`, `serde-xml-rs`, `strum`, `smallvec`, `compact_str`,
   `case_insensitive_string`, `string_concat`, `url`, and `spider` of `webdiff`, and `serde_json` of the CLI.
   `tokio` is a dev-dependency of `webdiff` now.

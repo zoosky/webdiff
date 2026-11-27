@@ -102,7 +102,7 @@ When you end a work session:
    git status   # must show "up to date with origin"
    ```
 
-4. **Clean up.** Drop stashes that you made and prune merged branches.
+4. **Clean up.** Drop stashes that you made. Ask the user before you delete a merged branch.
 5. **Hand off.** Give the context that the next session needs.
 
 Work stays incomplete until `git push` succeeds. If the push fails, fix the cause and push again.
@@ -219,15 +219,22 @@ Each job uses its own cargo target directory when its settings differ (`target/`
 `target-msrv/`), so the jobs do not invalidate the cache of each other.
 
 The script installs nothing. Install these tools once. A job with a missing tool fails and prints the
-install command:
+install command. Each version has one source file, and `ci.sh` prints it, so these commands stay current:
 
-- The development toolchain of `rust-toolchain.toml`:
-  `rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy`.
-- The MSRV toolchain: `rustup toolchain install 1.88.0 --profile minimal`.
-- The cargo-nextest version of `.config/nextest.toml` (0.9.152): `cargo nextest self update --version 0.9.152`,
-  or `cargo install cargo-nextest --locked --version 0.9.152`.
-- The Accent CMS release of `specs/.accent-version`: `cargo install accent --locked` (this installs
-  `accentup`), then `accentup install --version v0.29.0 --force`.
+```bash
+# The development toolchain (rust-toolchain.toml)
+rustup toolchain install "$(.github/scripts/ci.sh --toolchain)" --profile minimal --component rustfmt,clippy
+
+# The MSRV toolchain (rust-version in the manifests)
+rustup toolchain install "$(.github/scripts/ci.sh --msrv)" --profile minimal
+
+# cargo-nextest (.config/nextest.toml). Or: cargo install cargo-nextest --locked --version <version>
+cargo nextest self update --version "$(.github/scripts/ci.sh --nextest-version)"
+
+# The Accent CMS release (specs/.accent-version). The first command installs accentup.
+cargo install accent --locked
+accentup install --version "$(.github/scripts/ci.sh --accent-version)" --force
+```
 
 To add a job, add its name to `JOBS` and a `job_<name>` function in `ci.sh`, and add the name to the matrix
 line of `ci.yml`. `ci.sh` fails when the two lists differ.
@@ -324,16 +331,16 @@ Then read `target/doc-md/<crate_name>/index.md`, or `target/doc-md/<crate_name>/
 Hyphens in crate names become underscores. Generate the docs again when `Cargo.lock` is newer than
 `target/doc-md/index.md`.
 
-Key crates: `spider` (crawler), `reqwest` (HTTP client), `tokio` (runtime), `url`, `clap` (CLI),
-`minijinja` (templates), `serde_json`.
+Key crates: `spider` (crawler, used by the CLI), `reqwest` (HTTP client), `tokio` (runtime), `clap` (CLI),
+`axum` (the fixture server), and `toml` (its route tables).
 
 ## Versioning and release
 
 webdiff follows [SemVer 2.0.0](https://semver.org/). To prepare a release:
 
 1. Move the `## Unreleased` entries in `CHANGELOG.md` to a new `## X.Y.Z - YYYY-MM-DD` section.
-2. Bump `version` in `webdiff/Cargo.toml`, `cli/Cargo.toml`, and `examples/Cargo.toml`. Also bump the
-   `webdiff` dependency version in `cli/Cargo.toml`.
+2. Bump `version` in `webdiff/Cargo.toml`, `cli/Cargo.toml`, and `examples/Cargo.toml`. If `cli` depends
+   on `webdiff` again (f0015), bump that dependency version too.
 3. Run `cargo check` to update `Cargo.lock`.
 4. Commit with the message `chore: release vX.Y.Z` on a release branch, and merge it through a pull request.
 5. Tag the merge commit: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, then `git push origin vX.Y.Z`.

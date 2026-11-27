@@ -21,25 +21,32 @@ on `main` at 0c8c620
 
 ## Problem
 
-`fetch_page_html_raw` (`webdiff/src/utils/mod.rs:66`) returns a
+`fetch_page_html_raw` (`webdiff/src/utils/mod.rs:21`) returns a
 `PageResponse` for every outcome, and never an error:
 
 - When the request fails (DNS, connection, TLS, timeout), the function logs
-  a message and returns `PageResponse::default()` (`mod.rs:106-108`). The
+  a message and returns `PageResponse::default()` (`mod.rs:55-58`). The
   default `status_code` is `StatusCode::default()`, which is `200 OK` in the
   `http` crate (http 1.5.0, `src/status.rs:230`). So the caller receives a
   successful status with no content.
-- When a chunk of the body stream fails, the `match` at `mod.rs:85` drops
+- When a chunk of the body stream fails, the `if let` at `mod.rs:39` drops
   the error. The caller receives a truncated body with the success status.
 - The log message says "error parsing html text". It does not describe a
-  network error, and it does not include the cause.
+  network error, and it does not include the cause. It also prints a
+  literal `{}`: `log("- error parsing html text {}", target_url)` passes
+  the placeholder as a fixed message, so the log line reads
+  `- error parsing html text {} - http://127.0.0.1:9/`.
+- `PageResponse::error_for_status` is documented as "The message of the
+  response error if any", but no code sets it. It is `None` after a 500
+  and after a failed request too.
 
 ## Reproduction
 
-Call the function against a port with no server:
+Call the function against a port with no server. The program needs
+`tokio` with the `macros` and `rt` features as its own dependency:
 
 ```rust
-use webdiff::{Client, tokio, utils::fetch_page_html_raw};
+use webdiff::{Client, utils::fetch_page_html_raw};
 
 #[tokio::main]
 async fn main() {

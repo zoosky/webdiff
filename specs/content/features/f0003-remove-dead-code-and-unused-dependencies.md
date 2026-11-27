@@ -112,8 +112,8 @@ Delivered in PR #9 on 2026-11-28.
   library. The CLI used the library only for its `tokio` re-export, so it
   depends on `tokio` directly. f0015 makes the CLI use the library.
 - `fetch_page_html_raw` stays as it is, with its error behavior (b0008).
-- MiniJinja: version 2 is removed, and no version 3 is added yet. The
-  first report template adds it (see Report templating).
+- MiniJinja: this feature removes version 2 and does not add version 3.
+  The first report template adds it (see Report templating).
 - Checks:
   - `cargo build --workspace --all-targets` gives no warning. Before, cargo
     1.100.0 warned about three unused dependencies.
@@ -121,6 +121,15 @@ Delivered in PR #9 on 2026-11-28.
     this change, it reported unused dependencies, for example `spider` and
     `strum`.
   - `Cargo.lock` contains no `minijinja`, and no `serde-xml-rs`.
-  - `ci.sh --parallel`: 7 of 7 jobs pass.
+  - `ci.sh --parallel`: 7 of 7 jobs pass with cargo-nextest 0.9.152, the
+    version of `.config/nextest.toml`. With an older nextest, the `test` job
+    stops at the version check and prints the install command.
+  - CI of the PR: 7 of 7 jobs pass. The first `test` job builds nextest
+    0.9.152 (about 6 minutes), and later runs restore it from the cache.
+- `/code-review` of the PR found no blocking issue. It found four existing
+  defects of `fetch_page_html_raw`: b0009 and b0010 record two of them,
+  and b0008 now includes the other two. The PR also corrects the review
+  nits: it keeps the `reqwest` re-export, because the public API uses
+  `reqwest` types, and it corrects stale docs and the CI tool caches.
 - The same PR moves the `test` job to cargo-nextest (see f0001), and adds
   the work cycle to `CLAUDE.md`.

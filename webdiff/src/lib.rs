@@ -8,8 +8,14 @@
 /// Application utils.
 pub mod utils;
 
-/// Configuration structure for `Website`.
+/// The crawl configuration.
 pub mod configuration;
+
+/// The HTTP client crate. The public API uses its types: [`Client`],
+/// [`ClientBuilder`], and the `StatusCode`, `Response`, and `Error` of
+/// [`utils::PageResponse`]. With this re-export, a user of webdiff can name
+/// these types with no own `reqwest` dependency.
+pub use reqwest;
 
 /// The asynchronous Client to make requests with.
 pub type Client = reqwest::Client;

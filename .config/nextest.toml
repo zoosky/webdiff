@@ -3,5 +3,6 @@
 # nextest-version is the version that CI installs and that
 # .github/scripts/ci.sh requires exactly, so CI and a local run use the same
 # test runner. nextest itself refuses to run when it is older than this
-# version. To change the version, change only this line.
+# version. To change the version, change only this line: AGENTS.md and
+# ci.yml read the version through `ci.sh --nextest-version`.
 nextest-version = "0.9.152"

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="{{ site.language }}">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ page.title }} - {{ site.name }}{% endblock %}</title>
+    <meta name="description" content="{{ site.description }}">
+    <link rel="icon" type="image/x-icon" href="{{ url('/theme/assets/favicon.ico') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url('/theme/assets/favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url('/theme/assets/favicon-16x16.png') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url('/theme/assets/apple-touch-icon.png') }}">
+    <link rel="mask-icon" href="{{ url('/theme/assets/safari-pinned-tab.svg') }}" color="#FF4F3E">
+    <meta name="theme-color" content="#FF4F3E">
+    {% for css in theme.assets.css %}
+    <link rel="stylesheet" href="{{ url('/theme/assets/' ~ css) }}">
+    {% endfor %}
+    {# Feature f316: print / "Save as PDF" stylesheet. Deliberately not
+       listed in theme.yaml's assets.css -- the loop above emits screen
+       <link>s, and this sheet must stay behind media="print" so it is
+       fetched at low priority and can never touch the screen render. #}
+    <link rel="stylesheet" media="print" href="{{ url('/theme/assets/css/print.css') }}">
+    {% if site.url %}
+    <link rel="alternate" type="application/rss+xml" title="{{ site.name }} RSS Feed" href="{{ absolute_url('/feed.xml') }}">
+    {% endif %}
+</head>
+
+<body data-heading-anchor-style="{{ theme.heading_anchor_style }}">
+    <header>
+        <nav>
+            <a href="{{ url('/') }}" class="site-title"><svg width="28" height="28" viewBox="0 0 120 120" fill="none"
+                    xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0">
+                    <rect x="4" y="4" width="112" height="112" rx="24" stroke="#FF4F3E" stroke-width="6" /><text x="60"
+                        y="84" text-anchor="middle" font-family="Syne,sans-serif" font-weight="800" font-size="72"
+                        fill="#FF4F3E">&#224;</text>
+                </svg>{{ site.name }}</a>
+            <ul>
+                {# Only show root-level pages in the nav bar #}
+                {% for p in pages if (p.url | split("/") | list | length) <= 2 %} <li><a href="{{ p.url | safe }}" {% if
+                        p.url==page.url %} class="active" {% endif %}>{{ p.nav_title or p.title }}</a>
+                    </li>
+                    {% endfor %}
+            </ul>
+            <div class="nav-tools">
+                <button id="search-trigger" class="search-trigger" aria-label="Search specs" aria-expanded="false" aria-controls="search-overlay" aria-keyshortcuts="/">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                </button>
+                <button class="theme-toggle" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
+                    <span class="theme-toggle-light">&#9790;</span>
+                    <span class="theme-toggle-dark">&#9788;</span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        {# Topic pill navigation — collapsible. Open by default on index pages,
+           collapsed by default on deep child pages (e.g. 170-item feature list). #}
+        {% if page.children and (page.url | split("/") | list | length) <= 2 %}
+        <details class="docs-nav-details" open>
+            <summary class="docs-nav-summary">{{ page.title }} &mdash; {{ page.children | length }} pages</summary>
+            <nav class="docs-nav" aria-label="Section topics">
+                {% for p in page.children %}
+                <a href="{{ p.url }}" class="docs-nav-pill">{{ p.nav_title or p.title }}</a>
+                {% endfor %}
+            </nav>
+        </details>
+        {% elif page.siblings and page.parent and (page.url | split("/") | list | length) > 2 and (page.parent.url | split("/") | list | length) <= 2 %}
+        <details class="docs-nav-details">
+            <summary class="docs-nav-summary">{{ page.parent.nav_title or page.parent.title }} &mdash; {{ page.siblings | length + 1 }} pages &mdash; <span class="docs-nav-current">{{ page.title }}</span></summary>
+            <nav class="docs-nav" aria-label="Section topics">
+                {% for p in page.siblings %}
+                <a href="{{ p.url }}" class="docs-nav-pill">{{ p.nav_title or p.title }}</a>
+                {% endfor %}
+                <a href="{{ page.url }}" class="docs-nav-pill active" aria-current="page">{{ page.title }}</a>
+            </nav>
+        </details>
+        {% endif %}
+                {% block content %}{% endblock %}
+    </main>
+
+    <footer>
+        <p>{{ site.name }} &mdash; 
+            {% if site.last_modified %}Site last updated: {{ site.last_modified }}{% endif %}</p>
+    </footer>
+
+    {# Search overlay — opened by the trigger button or the "/" shortcut #}
+    <div id="search-overlay" hidden role="dialog" aria-modal="true" aria-label="Search specs">
+        <div id="search-overlay-backdrop"></div>
+        <div id="search-overlay-card">
+            {# DocFind WASM search when available, Legacy JSON fallback.
+            Backend is selected automatically based on edition (Feature f102). #}
+            {{ search_form("Search specs…") }}
+        </div>
+    </div>
+
+    {% for js in theme.assets.js %}
+    <script nonce="{{ nonce }}" src="{{ url('/theme/assets/' ~ js) }}"></script>
+    {% endfor %}
+    {# Feature f164: click-to-copy handler only loaded for the `copy` preset. #}
+    {% if theme.heading_anchor_style == "copy" %}
+    <script nonce="{{ nonce }}" src="{{ url('/theme/assets/js/heading-anchor-copy.js') }}" defer></script>
+    {% endif %}
+    <script nonce="{{ nonce }}">
+        (function () {
+            var d = document.documentElement, s = localStorage.getItem('theme');
+            if (s) d.setAttribute('data-theme', s);
+            else if (window.matchMedia('(prefers-color-scheme:dark)').matches) d.setAttribute('data-theme', 'dark');
+            var btn = document.querySelector('.theme-toggle');
+            if (btn) btn.addEventListener('click', function () {
+                var cur = d.getAttribute('data-theme');
+                var next = cur === 'dark' ? 'light' : 'dark';
+                d.setAttribute('data-theme', next);
+                localStorage.setItem('theme', next);
+            });
+        })();
+    </script>
+    {% include "partials/mermaid-loader.html.jinja" %}
+</body>
+
+</html>

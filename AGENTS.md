@@ -33,7 +33,7 @@
     The `webdiff` crate is a library that publishes its API docs to docs.rs, so its doc comments are the API
     reference.
 12. **Ask before you build a new feature that has no agreed design.** Describe the plan and wait for
-    confirmation, or start from a GitHub issue that describes it.
+    confirmation, or start from a feature spec under `specs/content/features/` (rule 17).
 13. **Keep the docs and the changelog current.** For a change that a user can see:
     - Update the applicable README: `README.md`, `webdiff/README.md`, `cli/README.md`, or `examples/README.md`.
     - Add an entry under `## Unreleased` in `CHANGELOG.md`.
@@ -55,6 +55,19 @@
     formatting, use the Google developer documentation style: sentence case headings, lead with the point.
     Concise is not terse: cut the padding, not the argument. Do not rewrite existing text only to change its
     style.
+17. **Track work in `specs/`.** The [specs site](#specs-site) is the work tracker of this repository:
+    - Feature specs: `specs/content/features/fNNNN-<slug>.md`, registered in `f0000-feature-status.md`.
+    - Bug reports: `specs/content/bugs/bNNNN-<slug>.md`, registered in `b0000-bug-status.md`.
+    - Create each spec with `accent new`, so it receives the next free identifier and a `uid`.
+    - An identifier is a claim. Never use a retired identifier again. A renumbered spec keeps its old
+      identifier in an `aliases` list.
+    - Do not use TodoWrite or scratch markdown files to track work.
+18. **Update the spec status before you open a PR.** In the same PR that changes the code:
+    - A completed feature: set `state: done` and the `**Status:**` line, and check off the acceptance criteria.
+      Update its row, the progress line of its group, and the summary in `f0000-feature-status.md`.
+    - A fixed bug: set `state: resolved`, the `**Status:**` line, and `fixed_in`. Move its row from **Open** to
+      **Closed** in `b0000-bug-status.md`.
+    - Run `accent validate --config specs/config.yaml`. It must report 0 errors and 0 warnings.
 
 ### Workflow for every change
 
@@ -76,8 +89,8 @@ gh pr create --title "My change" --body "Description"
 
 When you end a work session:
 
-1. **Record the remaining work.** Open a GitHub issue (`gh issue create`) for each follow-up, or list the
-   follow-ups in the PR body.
+1. **Record the remaining work.** File a feature spec or a bug report under `specs/` for each follow-up
+   (rule 17).
 2. **Run the quality gate** if the code changed.
 3. **Push the branch:**
 
@@ -98,7 +111,11 @@ webdiff is a tool for website migration and redesign verification ("the Swiss Ar
 quality"). It crawls websites and compares two pages or two sites. It is built on
 [`spider`](https://crates.io/crates/spider) for crawling and on `reqwest` and `tokio` for HTTP.
 
-Rust workspace, edition 2024, `rust-version = 1.85`, resolver 2:
+Development toolchain: Rust 1.100.0, pinned in `rust-toolchain.toml`. rustup selects it for each cargo
+command in the workspace. Do not pass `+<toolchain>` to cargo, except for an MSRV check.
+
+Rust workspace, edition 2024, `rust-version = 1.85` (too low for the locked dependencies, see b0004),
+resolver 2. `rust-version` is the minimum supported version, not the development toolchain. The crates:
 
 | Directory   | Package            | Purpose                                                              |
 |-------------|--------------------|----------------------------------------------------------------------|
@@ -109,7 +126,7 @@ Rust workspace, edition 2024, `rust-version = 1.85`, resolver 2:
 The `webdiff` crate has Cargo features `cache`, `cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap`. All
 are off by default. Some of them remove items: `cache` removes the `Client`/`ClientBuilder` aliases, and
 `chrome` removes `Configuration::new()`. Each feature combination must compile (see
-[Known issues](#known-issues-on-main-2026-11-27)).
+[Known issues](#known-issues-on-main)).
 
 ### Running
 
@@ -138,6 +155,39 @@ current directory. Crawl output names real target sites, so it never goes into g
 The CLI and the examples send real requests to the target site. Crawl only sites that you own or have
 permission to test, and use `--delay` to keep the crawl polite.
 
+## Specs site
+
+`specs/` is an Accent CMS site for the feature specs and bug reports. The model for it is the Accent CMS specs
+site (`accentcms/specs/`):
+
+| Path | Content |
+|------|---------|
+| `specs/config.yaml` | The site config. Port 4445, loopback only, no admin UI |
+| `specs/models/` | The `feature`, `bug`, and `tracker` models, copied from Accent CMS and adapted to 4-digit IDs |
+| `specs/themes/devdocs/` | The devdocs theme, copied from Accent CMS |
+| `specs/content/features/` | `f0000-feature-status.md` and the feature specs `f0001` and up |
+| `specs/content/bugs/` | `b0000-bug-status.md` and the bug reports `b0001` and up |
+
+Run these commands from the repository root with the installed `accent` binary:
+
+```bash
+# Serve the site with hot reload (https://127.0.0.1:4445, or --no-tls for plain HTTP)
+accent serve --config specs/config.yaml
+
+# Check the site: model fields, identifiers, uids, and internal links
+accent validate --config specs/config.yaml
+
+# File a new feature spec or bug report with the next free identifier
+accent new feature "Short title" --path specs/content/features --config specs/config.yaml
+accent new bug "Short title" --path specs/content/bugs --config specs/config.yaml
+
+# List the specs of one model, or show the live counts of a tracker
+accent query list --model feature --config specs/config.yaml
+accent query computed /features/f0000-feature-status --config specs/config.yaml
+```
+
+The section pages `features/README.md` and `bugs/README.md` describe the spec format.
+
 ## Quality gate
 
 All code changes must pass these checks:
@@ -164,17 +214,15 @@ cargo doc --workspace --no-deps
 `rustfmt.toml` sets `wrap_comments` and `comment_width`. These options are nightly-only. Stable `cargo fmt`
 ignores them with a warning. Run `cargo +nightly fmt --all` to apply them.
 
-### Known issues on `main` (2026-11-27)
+### Known issues on `main`
 
-These failures exist before your change. Remove each line when a PR fixes it.
+These failures exist before your change. The bug reports in `specs/content/bugs/` record them, and
+`b0000-bug-status.md` lists the open ones:
 
-- Steps 2 and 3 fail: `clippy::empty_line_after_doc_comments` at `webdiff/src/lib.rs:6` and
-  `clippy::single_match` at `webdiff/src/utils/mod.rs:85`.
-- Step 3 also fails to compile: the `cache` feature removes `crate::Client`, but `webdiff/src/utils/mod.rs:1`
-  imports it.
-- `webdiff page` panics in debug builds: `url1` and `url2` both claim the short flag `-u`
-  (`cli/src/options/sub_command.rs`).
-- The workspace has no tests yet. `cargo test --workspace` passes with 0 tests.
+- Steps 2 and 3 fail on two clippy lints (b0001).
+- Step 3 also fails to compile, because the `cache` feature removes `crate::Client` (b0002).
+- `webdiff page` panics in debug builds, because two options claim the short flag `-u` (b0003).
+- The workspace has no tests yet. `cargo test --workspace` passes with 0 tests (f0002).
 
 ### Testing requirements
 

@@ -1,0 +1,57 @@
+{# Docs index template for devdocs theme.
+   Used for section index pages (README.md with template: docs).
+   Renders a description and lists child pages with their leads. #}
+{% extends "base.html.jinja" %}
+
+{% block content %}
+<article>
+    {% if page.breadcrumbs %}
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+        {% for crumb in page.breadcrumbs %}
+            <a href="{{ crumb.url }}">{{ crumb.title }}</a>
+            <span aria-hidden="true">/</span>
+        {% endfor %}
+        <span aria-current="page">{{ page.title }}</span>
+    </nav>
+    {% endif %}
+
+    <h1>{{ page.title }}</h1>
+    {% if page.modified_date %}
+    <p class="page-meta">Last modified: {{ page.modified_date }}</p>
+    {% endif %}
+
+    {% if page.parent %}
+    <a href="{{ page.parent.url }}" class="back-link">&larr; {{ page.parent.title }}</a>
+    {% endif %}
+
+    <div class="content">
+        {{ page.content | safe }}
+    </div>
+
+    {% if page.children %}
+    <ul class="docs-listing">
+    {% for child in page.children %}
+        <li>
+            <h3><a href="{{ child.url }}">{{ child.title }}</a></h3>
+            {% if child.lead %}<p class="lead">{{ child.lead }}</p>{% endif %}
+        </li>
+    {% endfor %}
+    </ul>
+    {% endif %}
+
+    {# Recently-updated widget. Scopes to the current section's model (e.g.
+       /bugs -> recent bugs) and to all models at the site root. #}
+    {% include "partials/recent-documents.html.jinja" %}
+
+    {% if page.prev or page.next %}
+    <nav class="page-nav" aria-label="Page navigation">
+        {% if page.prev %}
+        <a href="{{ page.prev.url }}" class="nav-prev">&larr; {{ page.prev.title }}</a>
+        {% endif %}
+        {% if page.next %}
+        <a href="{{ page.next.url }}" class="nav-next">{{ page.next.title }} &rarr;</a>
+        {% endif %}
+    </nav>
+    {% endif %}
+</article>
+{% endblock %}

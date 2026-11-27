@@ -1,0 +1,41 @@
+{# Recently-updated widget for the devdocs theme.
+
+   Wraps the recent_documents(limit, model?) template function: it returns the
+   most-recently-updated pages, sorted by frontmatter `date` with a file
+   modification-time fallback. Most spec pages have no frontmatter `date`, so
+   the mtime fallback is what surfaces freshly-edited specs here.
+
+   Scope: the list is filtered to the current section's document model, so a
+   bug page shows recent bugs, a feature page shows recent features, an
+   implementation note shows recent implementation notes, and so on. The site
+   root has no section, so it shows recents across every model ("overall").
+
+   How the section is resolved: we take the first segment of the current URL
+   (`/bugs/b041-...` -> `bugs`) and read the document model off any page under
+   that section (`/bugs/` -> `bug`). This works uniformly on detail pages,
+   section landing pages, and the root, and needs no hard-coded plural->model
+   table -- the model comes from each section's `_model.yaml`. We deliberately
+   do not read `page.model`: it is populated on listing entries but left empty
+   on the single-page render context. When there is no section (root) or the
+   section has no modelled pages, the filter is undefined and
+   recent_documents() returns the overall list.
+
+   Renders nothing when the list is empty, so it is safe to include
+   unconditionally. #}
+{% set section = page.url | trim("/") | split("/") | first %}
+{% set section_model = (all_pages | selectattr("url", "startingwith", "/" ~ section ~ "/") | map(attribute="model") | first) if section else none %}
+{% set recent = recent_documents(limit | default(8), section_model) %}
+{% if recent %}
+<section class="recent-docs" aria-label="Recently updated">
+  <p class="recent-docs-heading">Recently updated</p>
+  <ul class="recent-docs-list">
+    {% for p in recent %}
+    <li class="recent-docs-item">
+      <a href="{{ p.url }}">{{ p.title }}</a>
+      {% set updated = p.date or p.modified_date %}
+      {% if updated %}<time class="recent-docs-date" datetime="{{ updated }}">{{ updated }}</time>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

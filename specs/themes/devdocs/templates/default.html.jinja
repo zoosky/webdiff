@@ -1,0 +1,109 @@
+{# Default page template for devdocs theme.
+   Renders markdown content with breadcrumbs, sticky TOC sidebar, and prev/next navigation.
+   On desktop/iPad the TOC floats as a sticky sidebar. On mobile it collapses inline.
+   Also serves as fallback for unrecognized template names (Feature f067c). #}
+{% extends "base.html.jinja" %}
+
+{% block content %}
+<div class="page-layout{% if page.toc %} has-toc{% endif %}">
+
+    <article class="page-main">
+        {% if page.breadcrumbs %}
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+            {% for crumb in page.breadcrumbs %}
+                <a href="{{ crumb.url }}">{{ crumb.title }}</a>
+                <span aria-hidden="true">/</span>
+            {% endfor %}
+            <span aria-current="page">{{ page.title }}</span>
+        </nav>
+        {% endif %}
+
+        <h1>{{ page.title }}</h1>
+        {% if page.modified_date %}
+        <p class="page-meta">Last modified: {{ page.modified_date }}</p>
+        {% endif %}
+
+        {# Feature f416: the model's computed values -- an epic's live
+           feature counts, a tracker's corpus-wide groupings -- rendered
+           beside the prose, computed from frontmatter on every request. #}
+        {% if page.computed %}
+        <dl class="computed-values">
+            {% for name, value in page.computed | items %}
+            <dt>{{ name }}</dt>
+            {% if value is mapping %}
+            <dd>{% for bucket, n in value | items %}{{ bucket }}: {{ n }}{{ ", " if not loop.last }}{% endfor %}</dd>
+            {% else %}
+            <dd>{{ value }}</dd>
+            {% endif %}
+            {% endfor %}
+        </dl>
+        {% endif %}
+
+        {% if page.parent %}
+        <a href="{{ page.parent.url }}" class="back-link">&larr; {{ page.parent.title }}</a>
+        {% endif %}
+
+        {# Custom model fields (specs/models/*.yaml) for typed pages. Collapses
+           to nothing on unmodeled pages. #}
+        {% include "partials/model-fields.html.jinja" %}
+
+        {# TOC inline fallback for mobile — hidden on desktop via CSS #}
+        {% if page.toc %}
+        <details class="toc toc-mobile">
+            <summary class="toc-heading">On this page</summary>
+            <ul>
+            {% for entry in page.toc %}
+                <li class="toc-level-{{ entry.level }}">
+                    <a href="#{{ entry.id }}">{{ entry.text }}</a>
+                </li>
+            {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+
+        <div class="content">
+            {{ page.content | safe }}
+        </div>
+
+        {% if page.children %}
+        <h2>Pages</h2>
+        <ul class="docs-listing">
+        {% for child in page.children %}
+            <li>
+                <h3><a href="{{ child.url }}">{{ child.title }}</a></h3>
+                {% if child.lead %}<p class="lead">{{ child.lead }}</p>{% endif %}
+            </li>
+        {% endfor %}
+        </ul>
+        {% endif %}
+
+        {% if page.prev or page.next %}
+        <nav class="page-nav" aria-label="Page navigation">
+            {% if page.prev %}
+            <a href="{{ page.prev.url }}" class="nav-prev">&larr; {{ page.prev.title }}</a>
+            {% endif %}
+            {% if page.next %}
+            <a href="{{ page.next.url }}" class="nav-next">{{ page.next.title }} &rarr;</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+    </article>
+
+    {% if page.toc %}
+    <aside class="page-toc-sidebar" aria-label="Table of contents">
+        <nav class="toc">
+            <p class="toc-heading">On this page</p>
+            <ul>
+            {% for entry in page.toc %}
+                <li class="toc-level-{{ entry.level }}">
+                    <a href="#{{ entry.id }}">{{ entry.text }}</a>
+                </li>
+            {% endfor %}
+            </ul>
+        </nav>
+        {% include "partials/recent-documents.html.jinja" %}
+    </aside>
+    {% endif %}
+
+</div>
+{% endblock %}

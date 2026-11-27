@@ -1,0 +1,73 @@
+# The behaviors of site-b that static files cannot give. README.md in the
+# parent directory lists each of them.
+
+# The moved path: the German product page moved, with a permanent redirect.
+[[redirect]]
+from = "/de/produkte/"
+to = "/de/products/"
+status = 301
+
+# A temporary redirect, where a permanent redirect is necessary.
+[[redirect]]
+from = "/old-contact.html"
+to = "/contact.html"
+status = 302
+
+[[redirect]]
+from = "/temporary-307"
+to = "/about.html"
+status = 307
+
+[[redirect]]
+from = "/permanent-308"
+to = "/about.html"
+status = 308
+
+# An absolute redirect target, with the origin of the server.
+[[redirect]]
+from = "/absolute"
+to = "{{origin}}/about.html"
+status = 301
+
+# A chain of four steps: /chain-1 -> /chain-2 -> /chain-3 -> /about.html.
+[[redirect]]
+from = "/chain-1"
+to = "/chain-2"
+status = 301
+
+[[redirect]]
+from = "/chain-2"
+to = "/chain-3"
+status = 301
+
+[[redirect]]
+from = "/chain-3"
+to = "/about.html"
+status = 301
+
+# A loop: /loop-a -> /loop-b -> /loop-a.
+[[redirect]]
+from = "/loop-a"
+to = "/loop-b"
+status = 301
+
+[[redirect]]
+from = "/loop-b"
+to = "/loop-a"
+status = 301
+
+[[status]]
+path = "/error"
+code = 500
+
+[[status]]
+path = "/gone"
+code = 410
+
+[[delay]]
+path = "/slow.html"
+ms = 400
+
+[[truncate]]
+path = "/truncated.html"
+after_bytes = 100

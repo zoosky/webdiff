@@ -173,5 +173,5 @@ Delivered in PR #7 on 2026-11-27, at commit f8af6cc.
   | `--skip specs` | exit status 0, and the summary shows the skip |
 
 - The jobs passed on the merge ref of the PR, which is `main` with the
-  change. The first push to `main` after the merge runs them on `main`
-  itself.
+  change. The first push to `main`, the merge of PR #7 (09c4072), then
+  passed all 7 jobs on `main` itself in run 46079244805.

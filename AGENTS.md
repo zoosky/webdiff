@@ -125,6 +125,7 @@ crates:
 | `webdiff/`  | `webdiff`          | The library: crawl configuration (`configuration.rs`), HTTP utilities (`utils/`) |
 | `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`               |
 | `examples/` | `webdiff_examples` | Internal examples (`example`, `crawl`), `publish = false`            |
+| `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
 
 The `webdiff` crate has Cargo features `cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap`. All are off
 by default, and none has an implementation yet (f0003). Some of them remove items: `cache_chrome_hybrid`
@@ -238,15 +239,31 @@ ignores them with a warning. Run `cargo +nightly fmt --all` to apply them.
 These failures exist before your change. The bug reports in `specs/content/bugs/` record them, and
 `b0000-bug-status.md` lists the open ones:
 
-- `webdiff page` panics in debug builds, because two options claim the short flag `-u` (b0003).
-- The workspace has no tests yet. `cargo test --workspace` passes with 0 tests (f0002).
+- `webdiff page` panics in debug builds, because two options claim the short flag `-u` (b0003). So the CLI
+  tests use `webdiff website` for now.
 
 ### Testing requirements
 
 - **Unit tests:** Put them inline in each module, in a `#[cfg(test)] mod tests` block.
 - **Integration tests:** Put them in `<crate>/tests/`.
-- **No live network in tests.** Tests must not depend on a public website. Use local fixtures or a local
-  server bound to `127.0.0.1`.
+- **No live network in tests.** Tests must not depend on a public website. Use the fixture server:
+
+  ```rust
+  use webdiff_fixture_server::FixtureServer;
+
+  let old = FixtureServer::start("site-a").expect("start site-a"); // free port on 127.0.0.1
+  let new = FixtureServer::start("site-b").expect("start site-b");
+  // ... crawl old.url() and new.url() ...
+  assert!(old.requested_paths().iter().any(|p| p == "/about.html"));
+  ```
+
+  - `fixture-server/sites/README.md` lists the sites (`site-a`, `site-b`, `staging`) and each known
+    difference between them. A change to a fixture site updates that list in the same commit.
+  - A site defines redirects, status codes, delays, truncated bodies, and Basic Auth in its `_routes.toml`.
+  - Each server records its requests (`requests()`, `requested_paths()`), so a test can check what a crawl
+    sent.
+  - A CLI test runs the binary with `Command::new(env!("CARGO_BIN_EXE_webdiff"))`.
+  - To look at a site by hand: `cargo run -p webdiff-fixture-server -- --site site-b --port 9000`.
 - **Property-based tests:** Use `proptest` for complex logic, for example URL normalization.
 - **Coverage:** Aim for more than 80%.
 

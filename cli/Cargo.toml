@@ -28,3 +28,9 @@ path = "../webdiff"
 name = "webdiff"
 path = "src/main.rs"
 doc = false
+
+[dev-dependencies]
+# Creates the working directory of the CLI tests: `webdiff website` writes
+# a directory into the current directory (bug b0006).
+tempfile = "3"
+webdiff-fixture-server = { path = "../fixture-server" }

@@ -4,6 +4,7 @@ members = [
     "cli",
     # internal
     "examples",
+    "fixture-server",
     #"experiment"
 ]
 resolver = "3"

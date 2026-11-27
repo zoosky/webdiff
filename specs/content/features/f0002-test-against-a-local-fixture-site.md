@@ -1,7 +1,7 @@
 ---
 title: 'F0002: Test against a local fixture site'
 alias: f0002
-state: proposed
+state: done
 priority: high
 complexity: medium
 dependencies: []
@@ -17,7 +17,7 @@ uid: 01a21f0e-67bb-7743-a8f5-ae736a09911a
 
 # F0002: Test against a local fixture site
 
-**Status:** Proposed
+**Status:** Done (2026-11-28, PR #8)
 **Priority:** P2
 **Dependencies:** none
 **Basis:** the axum fixture server of driller,
@@ -65,10 +65,14 @@ Remove the parts that only driller needs:
    tests can run in parallel. The server stops when the handle is dropped.
 
    ```rust
-   let old = FixtureServer::start("site-a").await;
-   let new = FixtureServer::start("site-b").await;
+   let old = FixtureServer::start("site-a").expect("start site-a");
+   let new = FixtureServer::start("site-b").expect("start site-b");
    // old.url() is "http://127.0.0.1:<port>"
    ```
+
+   The API is synchronous. Each server runs its own tokio runtime on its
+   own thread, so a synchronous CLI test and an async library test use it
+   the same way.
 
    The binary stays for manual runs, for example
    `cargo run -p webdiff-fixture-server -- --site site-b --port 9000`. It
@@ -98,11 +102,11 @@ Remove the parts that only driller needs:
    code = 500
 
    [[delay]]
-   path = "/slow"
-   ms = 3000
+   path = "/slow.html"
+   ms = 400
 
    [[truncate]]
-   path = "/truncated"
+   path = "/truncated.html"
    after_bytes = 100
 
    [basic_auth]
@@ -140,17 +144,79 @@ f0008.
 
 ## Acceptance criteria
 
-- [ ] `fixture-server/` is a workspace crate with a library and a binary.
+- [x] `fixture-server/` is a workspace crate with a library and a binary.
       Its doc comment names the driller origin and the commit.
-- [ ] `cargo test --workspace` starts the fixture servers and needs no
+- [x] `cargo test --workspace` starts the fixture servers and needs no
       network access outside loopback.
-- [ ] Two tests run in parallel, each with its own fixture servers, with no
+- [x] Two tests run in parallel, each with its own fixture servers, with no
       port conflict.
-- [ ] The route table produces each behavior (redirect, status, delay,
+- [x] The route table produces each behavior (redirect, status, delay,
       truncate, Basic Auth), and a test of the fixture server checks each
       one.
-- [ ] A test reads the request log of a server.
-- [ ] At least one library test and one CLI test use the fixture sites.
-- [ ] `fixture-server/sites/README.md` lists each known difference.
-- [ ] The quality gate passes for the new crate, including clippy with
+- [x] A test reads the request log of a server.
+- [x] At least one library test and one CLI test use the fixture sites.
+- [x] `fixture-server/sites/README.md` lists each known difference.
+- [x] The quality gate passes for the new crate, including clippy with
       `-D warnings`.
+
+## Result
+
+Delivered in PR #8 on 2026-11-28.
+
+### What the PR adds
+
+- `fixture-server/`, the workspace crate `webdiff-fixture-server`:
+  - `src/lib.rs`: `FixtureServer`, `Options`, `RecordedRequest`, and
+    `Error`. The crate doc comment names the driller origin (commit
+    edbb680).
+  - `src/app.rs`: the router, the request log, Basic Auth, the site
+    handler, and the session routes of driller.
+  - `src/routes.rs`: the parser and the checks of `_routes.toml`.
+  - `src/files.rs`: path resolution, content types, and `{{origin}}`.
+  - `src/main.rs`: the binary for manual runs.
+  - `sites/`: `site-a`, `site-b`, `staging`, and `README.md` with each
+    known difference and each route of site-b.
+- `webdiff/tests/fetch.rs`: 3 tests of `fetch_page_html_raw` against the
+  fixture sites (content, the final URL after a redirect, a 404).
+- `cli/tests/website.rs`: 1 test that runs the `webdiff` binary and checks
+  in the request log that the crawl followed the links of site-a.
+- New dependencies: `axum` 0.8 and `toml` 1. The other dependencies of the
+  crate (`tokio`, `serde`, `thiserror`, `base64`, `clap`, `tokio-stream`,
+  `reqwest`, `tempfile`) were already in `Cargo.lock`.
+
+### Tests
+
+- `webdiff-fixture-server`: 12 unit tests, 16 integration tests over HTTP
+  on loopback, and 1 doctest. They cover each rule kind of the route table,
+  Basic Auth, the request log (also for a refused request), the session
+  routes, an unknown site, an invalid route table, and the stop at drop.
+- `servers_started_in_parallel_receive_different_ports` starts 8 servers
+  on 8 threads. cargo also runs the tests of each binary in parallel, each
+  test with its own servers.
+- `ci.sh --parallel`: 7 of 7 jobs pass, including `msrv` (Rust 1.88.0) and
+  `doc` with `-D warnings`.
+
+### Changes from the plan
+
+1. The API is synchronous (see above), not `async`.
+2. A third site, `staging`, has the Basic Auth. Basic Auth on site-b would
+   protect every test of site-b.
+3. The server replaces `{{origin}}` in `.html`, `.xml`, and `.txt` files and
+   in redirect targets with its own origin, from the `Host` header. The port
+   is random, so a fixture file cannot contain its own absolute URL
+   otherwise.
+4. The link to the old host uses the fixed name `old.example`, because the
+   port of the site-a server is random.
+5. The JSON replies of driller to `GET /` and `DELETE /` are removed too,
+   because `/` serves the index page of a site.
+6. The delay rule of site-b is 400 ms, not 3000 ms, so the tests stay fast.
+7. The CLI test uses `CARGO_BIN_EXE_webdiff`, which cargo sets for the
+   integration tests of a package with a binary. `assert_cmd` is not
+   necessary.
+8. The CLI test uses `webdiff website`, because `webdiff page` panics in a
+   debug build (b0003). It checks only that the crawl reached site-a, not
+   the behavior of b0006, and it runs in a temporary directory because of
+   b0006.
+9. A truncated response waits 50 ms between its first bytes and the
+   failure of its body. hyper buffers the first chunk, and a body that fails
+   at once closes the connection before the headers go out.

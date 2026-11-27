@@ -1,7 +1,7 @@
 ---
 title: 'F0003: Remove dead code and unused dependencies'
 alias: f0003
-state: proposed
+state: done
 priority: high
 complexity: low
 dependencies: []
@@ -18,7 +18,7 @@ uid: 01a21f0e-67bb-7743-a8f5-ae7425f13a9a
 
 # F0003: Remove dead code and unused dependencies
 
-**Status:** Proposed
+**Status:** Done (2026-11-28, PR #9)
 **Priority:** P2
 **Dependencies:** none
 
@@ -86,8 +86,41 @@ used, so:
 
 ## Acceptance criteria
 
-- [ ] `cargo machete` or `cargo udeps` reports no unused dependency, and
+- [x] `cargo machete` or `cargo udeps` reports no unused dependency, and
       `cargo build` gives no `unused dependency` warning.
-- [ ] `Cargo.lock` contains no `minijinja` 2.x.
-- [ ] `webdiff/Cargo.toml` declares no feature that does nothing.
-- [ ] The quality gate passes, including the `--all-features` lane.
+- [x] `Cargo.lock` contains no `minijinja` 2.x.
+- [x] `webdiff/Cargo.toml` declares no feature that does nothing.
+- [x] The quality gate passes, including the `--all-features` lane.
+
+## Result
+
+Delivered in PR #9 on 2026-11-28.
+
+- Removed from `webdiff`:
+  - The features `cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap`,
+    and the code they gated: `PageResponse::headers`, `put_hybrid_cache`,
+    and the condition on `Configuration::new`.
+  - The `Configuration` fields that no code read. `tld` and `delay` stay,
+    with their setters and a unit test.
+  - `HttpResponse` and `HttpVersion`, which only `put_hybrid_cache` used.
+  - The re-exports of `reqwest`, `tokio`, `tokio_stream`, `url`,
+    `string_concat`, and `CaseInsensitiveString`.
+  - The dependencies `minijinja`, `serde-xml-rs`, `strum`, `smallvec`,
+    `compact_str`, `case_insensitive_string`, `string_concat`, `url`, and
+    `spider`. `tokio` is a dev-dependency of the tests now.
+- Removed from `cli`: `serde_json`, and the dependency on the `webdiff`
+  library. The CLI used the library only for its `tokio` re-export, so it
+  depends on `tokio` directly. f0015 makes the CLI use the library.
+- `fetch_page_html_raw` stays as it is, with its error behavior (b0008).
+- MiniJinja: version 2 is removed, and no version 3 is added yet. The
+  first report template adds it (see Report templating).
+- Checks:
+  - `cargo build --workspace --all-targets` gives no warning. Before, cargo
+    1.100.0 warned about three unused dependencies.
+  - `cargo machete` 0.10.1 finds no unused dependency. On `main` before
+    this change, it reported unused dependencies, for example `spider` and
+    `strum`.
+  - `Cargo.lock` contains no `minijinja`, and no `serde-xml-rs`.
+  - `ci.sh --parallel`: 7 of 7 jobs pass.
+- The same PR moves the `test` job to cargo-nextest (see f0001), and adds
+  the work cycle to `CLAUDE.md`.

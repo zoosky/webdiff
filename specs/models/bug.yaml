@@ -1,0 +1,69 @@
+name: Bug
+description: >-
+  A locally-filed webdiff defect or finding under specs/content/bugs/ in the
+  bNNNN namespace -- symptom, repro, and fix status. Registered in
+  b0000-bug-status.md.
+
+# Copied from the Accent CMS specs site (specs/models/bug.yaml). Changes: no
+# `epic` field (webdiff has no epic model), and 4-digit identifiers.
+#
+# Core frontmatter fields (title, date, tags, menu, ...) are inherited from
+# the built-in `core` model; declare them here only to constrain them further.
+fields:
+  state:
+    type: enum
+    values: [open, in_progress, done, resolved, superseded, historical]
+    required: false
+    label: Status
+    description: >-
+      Lifecycle status, mirroring the prose **Status:** line. Uses the canonical
+      vocabulary shared across spec models (In Progress / Done / Resolved /
+      Superseded / Historical) with `open` as the bug-domain initial state (the
+      counterpart to `proposed` in the feature model). The Open / Closed
+      sections of b0000-bug-status.md are an organisational grouping: `open` and
+      `in_progress` bugs live under Open; `done`, `resolved`, `superseded`, and
+      `historical` bugs live under Closed.
+  affects:
+    type: string
+    required: false
+    label: Affects
+    description: Platforms, crates, or areas affected, e.g. "All" or "cli only".
+  fixed_in:
+    type: string
+    required: false
+    label: Fixed In
+    description: PR link or version that resolved the bug, e.g. "PR #12".
+  file_refs:
+    type: list
+    items: { type: string }
+    required: false
+    label: Source References
+    default: []
+  related:
+    type: list
+    items: { type: string }
+    required: false
+    label: Related Pages
+    default: []
+
+# Flat bug report: bNNNN[-letter]-slug.md, with a 4-digit number (e.g.
+# b0003-page-command-panics-on-duplicate-short-flag.md). `{alpha}` accepts an
+# optional sub-letter. The status tracker b0000-bug-status.md binds too.
+filename:
+  file:
+    pattern: "b{number:4}{alpha}-{slug}.md"
+    description: Bug report, b + 4-digit number + optional letter + slug.
+
+# Identity: every spec carries a uid minted at creation, and its ID is an
+# alias -- a claim that is never freed. A renumber retires the old label into
+# the page's `aliases` list, where it still resolves.
+uid:
+  required: true
+alias:
+  grammar: "b{number:4}{alpha}"
+  scope: global
+  renumber: retire
+  allocation: local
+  # The title starts with the alias, as "B0003: ...". `accent new` writes it,
+  # and `accent validate` checks it.
+  title: prefix

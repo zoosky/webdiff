@@ -1,0 +1,103 @@
+---
+title: 'F0000: Feature Status Overview'
+alias: f0000
+model: tracker
+---
+
+Status tracker for all webdiff feature specifications, organized by group.
+The counts above come from the `state` field of each spec, so they are
+always current. The tables below are written by hand: update them in the
+same PR that changes a spec.
+
+**Legend:**
+
+- Done -- the feature is shipped
+- In Progress -- work has started
+- Open -- accepted, but work has not started
+- Proposed -- under consideration, not yet accepted
+- Superseded -- replaced by another spec
+
+---
+
+## Foundation
+
+CI, tests, and a clean library: the base for every other feature.
+
+| Feature | Title | Status | Priority |
+|---------|-------|--------|----------|
+| [f0001](f0001-run-the-quality-gate-in-ci.md) | Run the quality gate in CI | Proposed | P2 |
+| [f0002](f0002-test-against-a-local-fixture-site.md) | Test against a local fixture site | Proposed | P2 |
+| [f0003](f0003-remove-dead-code-and-unused-dependencies.md) | Remove dead code and unused dependencies | Proposed | P2 |
+
+**Progress: 0/3 done**
+
+---
+
+## Migration check
+
+The smallest useful product: compare two sites, verify redirects, report to people and CI.
+
+| Feature | Title | Status | Priority |
+|---------|-------|--------|----------|
+| [f0004](f0004-compare-the-page-inventory-of-two-sites.md) | Compare the page inventory of two sites | Proposed | P1 |
+| [f0005](f0005-verify-the-redirects-of-the-old-urls.md) | Verify the redirects of the old URLs | Proposed | P2 |
+| [f0006](f0006-write-a-json-report-and-set-the-exit-code.md) | Write a JSON report and set the exit code | Proposed | P1 |
+| [f0007](f0007-describe-a-migration-check-in-a-project-file.md) | Describe a migration check in a project file | Proposed | P2 |
+| [f0008](f0008-control-the-crawl-and-reach-a-staging-site.md) | Control the crawl and reach a staging site | Proposed | P2 |
+
+**Progress: 0/5 done**
+
+---
+
+## Page comparison
+
+Checks on each matched page pair.
+
+| Feature | Title | Status | Priority |
+|---------|-------|--------|----------|
+| [f0009](f0009-compare-the-seo-metadata-of-matched-pages.md) | Compare the SEO metadata of matched pages | Proposed | P2 |
+| [f0010](f0010-compare-the-content-of-matched-pages.md) | Compare the content of matched pages | Proposed | P3 |
+| [f0011](f0011-check-the-links-and-assets-of-the-new-site.md) | Check the links and assets of the new site | Proposed | P3 |
+
+**Progress: 0/3 done**
+
+---
+
+## Visual and regression
+
+Screenshots, saved baselines, and a report for people.
+
+| Feature | Title | Status | Priority |
+|---------|-------|--------|----------|
+| [f0012](f0012-compare-screenshots-of-matched-pages.md) | Compare screenshots of matched pages | Proposed | P3 |
+| [f0013](f0013-save-a-crawl-as-a-baseline.md) | Save a crawl as a baseline | Proposed | P3 |
+| [f0014](f0014-write-an-html-report.md) | Write an HTML report | Proposed | P3 |
+
+**Progress: 0/3 done**
+
+---
+
+## Library and distribution
+
+A public API, releases, and user documentation.
+
+| Feature | Title | Status | Priority |
+|---------|-------|--------|----------|
+| [f0015](f0015-define-the-public-library-api.md) | Define the public library API | Proposed | P2 |
+| [f0016](f0016-release-binaries-and-publish-to-crates-io.md) | Release binaries and publish to crates.io | Proposed | P3 |
+| [f0017](f0017-write-the-user-documentation.md) | Write the user documentation | Proposed | P3 |
+
+**Progress: 0/3 done**
+
+---
+
+## Summary
+
+| Group | Done | In Progress | Open or Proposed |
+|-------|------|-------------|------------------|
+| Foundation | 0 | 0 | 3 |
+| Migration check | 0 | 0 | 5 |
+| Page comparison | 0 | 0 | 3 |
+| Visual and regression | 0 | 0 | 3 |
+| Library and distribution | 0 | 0 | 3 |
+| **Total** | **0** | **0** | **17** |

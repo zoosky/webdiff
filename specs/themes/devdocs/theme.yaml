@@ -1,0 +1,12 @@
+name: DevDocs
+description: Documentation theme for developer-facing content (feature specs, research, epics)
+assets:
+  css:
+    - css/devdocs.css
+  js:
+    - js/search-keys.js
+
+# This theme provides no content components, so `accent validate` does not
+# check it against the canonical components. Content that uses a component
+# needs a theme that implements it.
+components: none

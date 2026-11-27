@@ -1,0 +1,59 @@
+---
+title: 'B0008: A failed request in fetch_page_html_raw looks like 200 OK'
+alias: b0008
+state: open
+affects: webdiff library
+file_refs:
+  - webdiff/src/utils/mod.rs
+related: [f0015, b0001]
+uid: 01a21f0e-67d5-7393-960a-c0dd0736becf
+---
+
+# B0008: A failed request in fetch_page_html_raw looks like 200 OK
+
+**Status:** Open
+**Priority:** P2. For a tool that checks whether pages exist, a page that
+cannot be reached must never look like a success
+**Affects:** the public function `webdiff::utils::fetch_page_html_raw`
+**Date:** 2026-11-27
+**Found by:** a code review and a call against a closed port on loopback,
+on `main` at 0c8c620
+
+## Problem
+
+`fetch_page_html_raw` (`webdiff/src/utils/mod.rs:66`) returns a
+`PageResponse` for every outcome, and never an error:
+
+- When the request fails (DNS, connection, TLS, timeout), the function logs
+  a message and returns `PageResponse::default()` (`mod.rs:106-108`). The
+  default `status_code` is `StatusCode::default()`, which is `200 OK` in the
+  `http` crate (http 1.5.0, `src/status.rs:230`). So the caller receives a
+  successful status with no content.
+- When a chunk of the body stream fails, the `match` at `mod.rs:85` drops
+  the error. The caller receives a truncated body with the success status.
+- The log message says "error parsing html text". It does not describe a
+  network error, and it does not include the cause.
+
+## Reproduction
+
+Call the function against a port with no server:
+
+```rust
+use webdiff::{Client, tokio, utils::fetch_page_html_raw};
+
+#[tokio::main]
+async fn main() {
+    let r = fetch_page_html_raw("http://127.0.0.1:9/", &Client::new()).await;
+    println!("status={} content_is_none={}", r.status_code, r.content.is_none());
+}
+```
+
+Result: `status=200 OK content_is_none=true`.
+
+## Fix
+
+- Return `Result<PageResponse, webdiff::Error>`. f0015 defines the error
+  type, but this fix can come first with a small local error enum.
+- Return a stream error as an error, not as a truncated success.
+- Add a test against a closed port and against a server that closes the
+  connection in the middle of the body (f0002).

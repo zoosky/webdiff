@@ -1,0 +1,15 @@
+name: Tracker
+description: >-
+  A corpus index page (the feature and bug trackers), bound by
+  `model: tracker` frontmatter. Carries the corpus-wide state groupings as
+  computed values, so the rendered page shows live numbers no hand edit can
+  desynchronize.
+
+# Copied from the Accent CMS specs site (specs/models/tracker.yaml). Change:
+# only the feature and bug counts, because webdiff has no epic or research
+# models.
+computed:
+  features_total: { query: count, from: feature }
+  features_by_state: { query: group, from: feature, by: state }
+  bugs_total: { query: count, from: bug }
+  bugs_by_state: { query: group, from: bug, by: state }

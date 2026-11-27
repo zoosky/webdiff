@@ -1,0 +1,63 @@
+---
+title: 'F0003: Remove dead code and unused dependencies'
+alias: f0003
+state: proposed
+priority: high
+complexity: low
+dependencies: []
+acceptance: []
+file_refs:
+  - webdiff/Cargo.toml
+  - cli/Cargo.toml
+  - webdiff/src/lib.rs
+  - webdiff/src/configuration.rs
+  - webdiff/src/utils/mod.rs
+related: [b0002, f0015]
+uid: 01a21f0e-67bb-7743-a8f5-ae7425f13a9a
+---
+
+# F0003: Remove dead code and unused dependencies
+
+**Status:** Proposed
+**Priority:** P2
+**Dependencies:** none
+
+## Problem
+
+Most of the `webdiff` library is code adapted from the internals of `spider`,
+and nothing uses it:
+
+- `Configuration` has about 12 fields. Only `tld` and `delay` have setters,
+  and no code reads any field.
+- `put_hybrid_cache` is an empty function.
+- The CLI calls `spider` directly. It uses the library only for its `tokio`
+  re-export.
+
+These dependencies are not used:
+
+- In `webdiff`: `serde-xml-rs`, `strum`, `smallvec`, `minijinja`, and
+  `spider`.
+- In `cli`: `serde_json`.
+
+They add compile time and supply-chain surface. The five Cargo features
+`cache`, `cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap` have no
+dependencies and enable nothing real. `cache` breaks the build (b0002).
+
+## Proposal
+
+- Remove the unused dependencies. Add a dependency back in the PR that first
+  uses it, for example `minijinja` with f0014.
+- Remove the `Configuration` fields that no code reads, and the
+  `put_hybrid_cache` stub.
+- Keep `fetch_page_html_raw` until f0015 defines the public API. Fix b0008
+  in it before then.
+- Remove the five features. Add a feature again when a spec needs one, for
+  example `visual` for f0012.
+- Remove the `pub extern crate` re-exports that are not a deliberate part of
+  the API.
+
+## Acceptance criteria
+
+- [ ] `cargo machete` or `cargo udeps` reports no unused dependency.
+- [ ] `webdiff/Cargo.toml` declares no feature that does nothing.
+- [ ] The quality gate passes, including the `--all-features` lane.

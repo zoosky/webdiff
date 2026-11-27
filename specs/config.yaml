@@ -1,0 +1,60 @@
+# The webdiff specs site: feature specs and bug reports, served by Accent CMS.
+#
+# The model for this site is the Accent CMS specs site (accentcms/specs/).
+# The content models in models/ and the devdocs theme in themes/ are copies
+# of the ones there.
+#
+# Serve it with the installed `accent` binary, from the repository root:
+#
+#   accent serve --config specs/config.yaml          # https://127.0.0.1:4445
+#   accent serve --config specs/config.yaml --no-tls # plain HTTP
+#   accent validate --config specs/config.yaml       # the gate before a PR
+#
+# Edits are file edits. They reach git the same way as any other change: by
+# commit, push, and PR.
+#
+# Not here, unlike the Accent specs site: the admin UI (it needs a Core+
+# license) and HTTP Basic Auth (this site binds loopback only and has no
+# hosted twin).
+
+site:
+  name: "webdiff specs"
+  description: "Feature specs and bug reports for webdiff, the website
+    migration and redesign verification tool."
+  language: "en"
+  # The devdocs theme measures URL depth with literal segment counts, so the
+  # site keeps the no-slash URLs.
+  trailing_slash: never
+  # The slug that other repositories import this corpus under.
+  origin: webdiff
+
+server:
+  # Loopback only. Port 4445, so the Accent specs site (4444) can run at the
+  # same time.
+  address: "127.0.0.1"
+  port: 4445
+  role: developer
+
+content:
+  directory: "./content"
+  models_directory: "./models"
+
+theme:
+  name: "devdocs"
+  directory: "./themes"
+
+search:
+  backend: auto
+  content_length: 50000
+
+code:
+  theme: "base16-ocean.dark"
+
+dev:
+  hot_reload: true
+  browser_reload: true
+  debounce_ms: 50
+
+diagrams:
+  enabled: true
+  render_mode: server # server | client | hybrid

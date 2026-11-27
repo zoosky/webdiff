@@ -1,0 +1,90 @@
+name: Feature
+description: >-
+  A proposed or in-progress webdiff feature -- motivation, scope,
+  acceptance criteria, and lifecycle status. Lives under
+  specs/content/features/ in the fNNNN namespace and is registered in
+  f0000-feature-status.md.
+
+# Copied from the Accent CMS specs site (specs/models/feature.yaml). Changes:
+# no `edition` field (webdiff has no license tiers), no `epic` field (webdiff
+# has no epic model), and 4-digit identifiers.
+#
+# Core frontmatter (title, status, date, author, lead, tags, menu, ...) is
+# inherited from the built-in `core` model, so it does not need declaring here.
+# Declaring one of those names overrides the core definition and is enforced --
+# use that to demand a date or cap a lead, not to restate what core already
+# says. A core field's shape is fixed: constraining is allowed, retyping is not.
+fields:
+  state:
+    type: enum
+    values: [proposed, open, in_progress, done, resolved, superseded, historical, reference]
+    required: false
+    label: Status
+    description: >-
+      Lifecycle status, mirroring the prose **Status:** line and the tables
+      in f0000-feature-status.md. Independent of the page's publish status
+      (the built-in `status` field). `proposed` (under consideration) and
+      `open` (accepted but not yet started) are distinct early states;
+      `reference` marks index or notes documents that live in the namespace
+      but are not lifecycle features.
+  priority:
+    type: enum
+    values: [critical, high, medium, low]
+    required: false
+    label: Priority
+  complexity:
+    type: enum
+    values: [low, medium, high]
+    required: false
+    label: Estimated Complexity
+  dependencies:
+    type: list
+    items: { type: string }
+    required: false
+    label: Dependencies
+    default: []
+    description: Feature/bug IDs this feature depends on, or empty for none.
+  acceptance:
+    type: list
+    items:
+      type: object
+      fields:
+        text: { type: string, required: true }
+        done: { type: boolean, default: false }
+    required: false
+    label: Acceptance Criteria
+    default: []
+  file_refs:
+    type: list
+    items: { type: string }
+    required: false
+    label: Source References
+    default: []
+  related:
+    type: list
+    items: { type: string }
+    required: false
+    label: Related Pages
+    default: []
+
+# Flat feature spec: fNNNN[-letter]-slug.md, with a 4-digit number. `{alpha}`
+# accepts an optional sub-feature letter (f0004a). The status tracker
+# f0000-feature-status.md binds too. e.g. f0004-site-inventory-diff.md.
+filename:
+  file:
+    pattern: "f{number:4}{alpha}-{slug}.md"
+    description: Feature spec, f + 4-digit number + optional letter + slug.
+
+# Identity: every spec carries a uid minted at creation, and its ID is an
+# alias -- a claim that is never freed. A renumber retires the old label into
+# the page's `aliases` list, where it still resolves.
+uid:
+  required: true
+alias:
+  grammar: "f{number:4}{alpha}"
+  scope: global
+  renumber: retire
+  allocation: local
+  # The title starts with the alias, as "F0004: ...". `accent new` writes it,
+  # and `accent validate` checks it.
+  title: prefix

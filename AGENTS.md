@@ -128,8 +128,12 @@ cargo run --example example
 cargo run --example crawl https://example.com
 ```
 
-The `crawl` example writes a `<sanitized-url>.txt` file into the current directory. Do not commit new output
-files of this kind.
+The `crawl` example writes a `<sanitized-url>.txt` file (for example `https_www.example.com.txt`) into the
+current directory. Crawl output names real target sites, so it never goes into git:
+
+- `.gitignore` ignores `/http_*.txt`, `/https_*.txt`, and the `/crawl-output/` directory.
+- Keep crawl output and other files that name real target sites in `crawl-output/`.
+- Use placeholder domains (`example.com`, `a.example`) in code, tests, and docs.
 
 The CLI and the examples send real requests to the target site. Crawl only sites that you own or have
 permission to test, and use `--delay` to keep the crawl polite.

@@ -4,3 +4,8 @@ target
 .DS_Store
 experiment/
 urls.txt
+
+# Local crawl output that names real target sites. Never track it.
+/crawl-output/
+/http_*.txt
+/https_*.txt

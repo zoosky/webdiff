@@ -1,0 +1,4 @@
+# A staging site: Basic Auth protects every path.
+[basic_auth]
+user = "review"
+password = "fixture"

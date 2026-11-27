@@ -1,0 +1,32 @@
+[package]
+name = "webdiff-fixture-server"
+version = "0.1.0"
+authors = ["Zoo Sky <zoosky@gmail.com>"]
+description = "Local HTTP fixture server for the webdiff tests: fixture sites, a route table, and a request log."
+license = "MIT"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[[bin]]
+name = "webdiff-fixture-server"
+path = "src/main.rs"
+
+[dependencies]
+# The HTTP server. Only HTTP/1 and the query extractor of the session routes.
+axum = { version = "0.8", default-features = false, features = ["http1", "query", "tokio"] }
+# Encodes the expected `Authorization: Basic ...` value of the route table.
+base64 = "0.22"
+# The command line of the binary, for manual runs.
+clap = { version = "4", features = ["derive", "env"] }
+# Reads the route table (`_routes.toml`) of a site.
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "macros", "net", "rt", "sync", "time"] }
+# Builds the body stream of a truncated response.
+tokio-stream = "0.1"
+toml = "1"
+
+[dev-dependencies]
+reqwest = "0.13"
+tempfile = "3"

@@ -46,3 +46,6 @@ minijinja = "2"
 spider = "2"
 
 [target.'cfg(all(not(windows), not(target_os = "android"), not(target_env = "musl")))'.dependencies]
+
+[dev-dependencies]
+webdiff-fixture-server = { path = "../fixture-server" }

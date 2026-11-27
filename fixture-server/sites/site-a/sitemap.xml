@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{origin}}/</loc></url>
+  <url><loc>{{origin}}/about.html</loc></url>
+  <url><loc>{{origin}}/contact.html</loc></url>
+  <url><loc>{{origin}}/team.html</loc></url>
+  <url><loc>{{origin}}/faq.html</loc></url>
+  <url><loc>{{origin}}/legal.html</loc></url>
+  <url><loc>{{origin}}/news/2024.html</loc></url>
+  <url><loc>{{origin}}/de/produkte/</loc></url>
+</urlset>

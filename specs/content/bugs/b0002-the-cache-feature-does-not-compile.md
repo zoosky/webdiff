@@ -1,7 +1,8 @@
 ---
 title: 'B0002: The cache feature does not compile'
 alias: b0002
-state: open
+state: resolved
+fixed_in: 'PR #6'
 affects: webdiff crate with `--features cache` or `--all-features`
 file_refs:
   - webdiff/src/lib.rs
@@ -13,7 +14,7 @@ uid: 01a21f0e-67d2-738d-82a5-ce5e9137750e
 
 # B0002: The cache feature does not compile
 
-**Status:** Open
+**Status:** Resolved (2026-11-27)
 **Priority:** P3. Nobody uses the feature, but the `--all-features` lane of
 the quality gate fails
 **Affects:** the `webdiff` crate with the `cache` feature on
@@ -50,3 +51,13 @@ clippy lane fails with the same error.
 Remove the `cache` feature, as f0003 proposes for every feature that does
 nothing. Then remove the `#[cfg(not(feature = "cache"))]` conditions on
 `Client` and `ClientBuilder`.
+
+## Resolution
+
+Resolved in PR #6 on 2026-11-27.
+
+- `webdiff/Cargo.toml` no longer declares the `cache` feature.
+- `webdiff/src/lib.rs` defines `Client` and `ClientBuilder` with no
+  condition.
+- `cargo clippy --workspace --all-targets --all-features -- -D warnings`
+  passes with Rust 1.100.0.

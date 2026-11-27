@@ -1,7 +1,8 @@
 ---
 title: 'B0001: Clippy fails with two lints in the webdiff crate'
 alias: b0001
-state: open
+state: resolved
+fixed_in: 'PR #6'
 affects: webdiff crate, every clippy lane of the quality gate
 file_refs:
   - webdiff/src/lib.rs
@@ -12,7 +13,7 @@ uid: 01a21f0e-67d2-738d-82a5-ce5dacf382d2
 
 # B0001: Clippy fails with two lints in the webdiff crate
 
-**Status:** Open
+**Status:** Resolved (2026-11-27)
 **Priority:** P2. The quality gate in AGENTS.md cannot pass, so CI (f0001)
 cannot start green
 **Affects:** the `webdiff` crate, with the default features and with all
@@ -54,3 +55,14 @@ compile webdiff`.
 - Replace the `match` at `utils/mod.rs:85` with `if let Ok(text) = item`.
   That code also drops stream errors. b0008 changes the same lines, so fix
   both in one PR, or fix b0001 first.
+
+## Resolution
+
+Resolved in PR #6 on 2026-11-27.
+
+- `webdiff/src/lib.rs`: the orphan doc comment is gone, and the doc comment
+  of the `CaseInsensitiveString` re-export describes that item.
+- `webdiff/src/utils/mod.rs`: `if let Ok(text) = item` replaces the `match`.
+  A comment marks the dropped stream error for b0008.
+- `cargo clippy --workspace --all-targets -- -D warnings` passes with Rust
+  1.100.0.

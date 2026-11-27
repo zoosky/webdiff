@@ -3,11 +3,10 @@ pub extern crate tokio;
 pub extern crate tokio_stream;
 pub extern crate url;
 
-/// A page scraped.
-
 /// Application utils.
 pub mod utils;
-/// A website to crawl.
+/// A case-insensitive string, used for the budget paths and the external
+/// domains of a [`configuration::Configuration`].
 pub use case_insensitive_string::CaseInsensitiveString;
 
 pub extern crate string_concat;
@@ -15,8 +14,6 @@ pub extern crate string_concat;
 /// Configuration structure for `Website`.
 pub mod configuration;
 /// The asynchronous Client to make requests with.
-#[cfg(not(feature = "cache"))]
 pub type Client = reqwest::Client;
-#[cfg(not(feature = "cache"))]
 /// The asynchronous Client Builder.
 pub type ClientBuilder = reqwest::ClientBuilder;

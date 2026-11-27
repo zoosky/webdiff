@@ -114,8 +114,9 @@ quality"). It crawls websites and compares two pages or two sites. It is built o
 Development toolchain: Rust 1.100.0, pinned in `rust-toolchain.toml`. rustup selects it for each cargo
 command in the workspace. Do not pass `+<toolchain>` to cargo, except for an MSRV check.
 
-Rust workspace, edition 2024, `rust-version = 1.85` (too low for the locked dependencies, see b0004),
-resolver 2. `rust-version` is the minimum supported version, not the development toolchain. The crates:
+Rust workspace, edition 2024, `rust-version = 1.88`, resolver 3. Resolver 3 prefers dependency versions that
+fit `rust-version`. `rust-version` is the minimum supported version, not the development toolchain. The
+crates:
 
 | Directory   | Package            | Purpose                                                              |
 |-------------|--------------------|----------------------------------------------------------------------|
@@ -123,10 +124,10 @@ resolver 2. `rust-version` is the minimum supported version, not the development
 | `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`               |
 | `examples/` | `webdiff_examples` | Internal examples (`example`, `crawl`), `publish = false`            |
 
-The `webdiff` crate has Cargo features `cache`, `cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap`. All
-are off by default. Some of them remove items: `cache` removes the `Client`/`ClientBuilder` aliases, and
-`chrome` removes `Configuration::new()`. Each feature combination must compile (see
-[Known issues](#known-issues-on-main)).
+The `webdiff` crate has Cargo features `cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap`. All are off
+by default, and none has an implementation yet (f0003). Some of them remove items: `cache_chrome_hybrid`
+removes `utils::put_hybrid_cache`, and `chrome` removes `Configuration::new()`. Each feature combination must
+compile, so the quality gate lints with `--all-features` and with the defaults.
 
 ### Running
 
@@ -209,6 +210,11 @@ cargo test --workspace
 
 # 5. Build the docs
 cargo doc --workspace --no-deps
+
+# 6. Check the minimum supported Rust version (rust-version). A separate target
+#    directory keeps the cache of the development toolchain intact. Install the
+#    toolchain once with `rustup toolchain install 1.88.0`.
+CARGO_TARGET_DIR=target-msrv cargo +1.88.0 check --workspace --all-targets
 ```
 
 `rustfmt.toml` sets `wrap_comments` and `comment_width`. These options are nightly-only. Stable `cargo fmt`
@@ -219,8 +225,6 @@ ignores them with a warning. Run `cargo +nightly fmt --all` to apply them.
 These failures exist before your change. The bug reports in `specs/content/bugs/` record them, and
 `b0000-bug-status.md` lists the open ones:
 
-- Steps 2 and 3 fail on two clippy lints (b0001).
-- Step 3 also fails to compile, because the `cache` feature removes `crate::Client` (b0002).
 - `webdiff page` panics in debug builds, because two options claim the short flag `-u` (b0003).
 - The workspace has no tests yet. `cargo test --workspace` passes with 0 tests (f0002).
 
@@ -269,7 +273,8 @@ Put a new optional capability behind a Cargo feature in `webdiff/Cargo.toml` and
 - Pin major versions in `Cargo.toml`.
 - Add a comment that explains why a dependency is necessary when the reason is not obvious.
 - Keep shared dependencies on the same version in all three crates (for example `spider = "2"`).
-- A dependency bump that needs a newer Rust than 1.85 also needs a `rust-version` bump in all three manifests.
+- A dependency bump that needs a newer Rust than 1.88 also needs a `rust-version` bump in all three manifests,
+  and in the MSRV check of the quality gate (step 6).
 
 ## Crate documentation lookup
 

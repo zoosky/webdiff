@@ -1,7 +1,8 @@
 ---
 title: 'B0004: rust-version 1.85 is lower than the dependencies need'
 alias: b0004
-state: open
+state: resolved
+fixed_in: 'PR #6'
 affects: All crates
 file_refs:
   - webdiff/Cargo.toml
@@ -15,7 +16,7 @@ uid: 01a21f0e-67d3-7267-b714-fcb09f508273
 
 # B0004: rust-version 1.85 is lower than the dependencies need
 
-**Status:** Open
+**Status:** Resolved (2026-11-27)
 **Priority:** P2. The manifests promise a minimum Rust version that the
 locked dependencies do not support
 **Affects:** all three crates
@@ -50,3 +51,14 @@ build is expected to fail.
 - Set `resolver = "3"` in the workspace, so future updates stay inside the
   declared version.
 - Add the MSRV job of f0001, so CI finds the next drift.
+
+## Resolution
+
+Resolved in PR #6 on 2026-11-27.
+
+- The three manifests declare `rust-version = "1.88"`.
+- The workspace sets `resolver = "3"`. `Cargo.lock` did not change.
+- `cargo +1.88.0 check --workspace --all-targets` passes. With 1.87.0,
+  cargo refuses the build: `cli@0.1.0 requires rustc 1.88`.
+- AGENTS.md adds this check as step 6 of the quality gate. f0001 adds it to
+  CI as the `msrv` job.

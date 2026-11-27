@@ -44,9 +44,10 @@ of them: `unused dependency minijinja`, `serde-xml-rs`, and `spider`. No code
 in `webdiff/src` names `strum` or `smallvec` either, but cargo does not warn
 about these two.
 
-They add compile time and supply-chain surface. The five Cargo features
-`cache`, `cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap` have no
-dependencies and enable nothing real. `cache` breaks the build (b0002).
+They add compile time and supply-chain surface. The four Cargo features
+`cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap` have no
+dependencies and enable nothing real. A fifth feature, `cache`, broke the
+build, and the fix of b0002 removed it.
 
 ## Proposal
 
@@ -56,7 +57,7 @@ dependencies and enable nothing real. `cache` breaks the build (b0002).
   `put_hybrid_cache` stub.
 - Keep `fetch_page_html_raw` until f0015 defines the public API. Fix b0008
   in it before then.
-- Remove the five features. Add a feature again when a spec needs one, for
+- Remove the four features. Add a feature again when a spec needs one, for
   example `visual` for f0012.
 - Remove the `pub extern crate` re-exports that are not a deliberate part of
   the API.

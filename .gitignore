@@ -13,3 +13,6 @@ urls.txt
 # Accent CMS caches of the specs site (specs/.accent/ ignores itself)
 /specs/.diagram-cache/
 /specs/.media-cache/
+
+# Extra cargo target directories, for example target-msrv/ of the MSRV check
+/target-*/

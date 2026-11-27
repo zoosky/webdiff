@@ -12,7 +12,7 @@ categories = ["web-programming", "command-line-utilities"]
 license = "MIT"
 documentation = "https://docs.rs/webdiff"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 publish = false
 
 [badges]

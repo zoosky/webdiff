@@ -6,4 +6,4 @@ members = [
     "examples",
     #"experiment"
 ]
-resolver = "2"
+resolver = "3"

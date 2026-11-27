@@ -82,9 +82,9 @@ pub async fn fetch_page_html_raw(target_url: &str, client: &Client) -> PageRespo
             let mut data: BytesMut = BytesMut::new();
 
             while let Some(item) = stream.next().await {
-                match item {
-                    Ok(text) => data.put(text),
-                    _ => (),
+                // A failed chunk is dropped here; see bug b0008.
+                if let Ok(text) = item {
+                    data.put(text)
                 }
             }
 

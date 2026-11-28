@@ -1,11 +1,12 @@
 mod crawl;
 pub mod options;
+mod output;
+mod page;
 mod report;
 mod site;
 
 use clap::Parser;
 use options::{Cli, Commands};
-use std::io::{self, Write};
 use std::process::ExitCode;
 
 #[tokio::main]
@@ -22,31 +23,14 @@ async fn main() -> ExitCode {
     }
 
     match &cli.command {
-        Some(Commands::Page { url1, url2 }) => {
-            println!("Comparing pages: {} and {}", url1, url2);
-
-            let mut website = match crawl::website(url1, &cli) {
-                Ok(website) => website,
-                Err(message) => {
-                    eprintln!("{message}");
-                    // Bug b0007: the exit status is 0 after this error.
-                    return ExitCode::SUCCESS;
-                }
-            };
-
-            website.crawl().await;
-
-            let links: Vec<String> = website
-                .get_links()
-                .iter()
-                .map(|l| l.inner().to_string())
-                .collect();
-
-            io::stdout()
-                .write_all(format!("{:?}", links).as_bytes())
-                .unwrap();
-        }
-        Some(Commands::Site {
+        Commands::Page { url1, url2 } => match page::run(&cli, url1, url2).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(message) => {
+                eprintln!("{message}");
+                ExitCode::from(2)
+            }
+        },
+        Commands::Site {
             old,
             new,
             map,
@@ -54,7 +38,7 @@ async fn main() -> ExitCode {
             format,
             output,
             fail_on,
-        }) => {
+        } => {
             let args = site::SiteArgs {
                 old,
                 new,
@@ -66,18 +50,14 @@ async fn main() -> ExitCode {
             };
             // The exit status of f0006: 0 for no result over the
             // thresholds, 1 for a result over them, 2 for a failed run.
-            return match site::run(&cli, &args).await {
+            match site::run(&cli, &args).await {
                 Ok(false) => ExitCode::SUCCESS,
                 Ok(true) => ExitCode::from(1),
                 Err(message) => {
                     eprintln!("{message}");
                     ExitCode::from(2)
                 }
-            };
-        }
-        None => {
-            eprintln!("No command provided.");
+            }
         }
     }
-    ExitCode::SUCCESS
 }

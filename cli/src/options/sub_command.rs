@@ -11,13 +11,15 @@ use webdiff::url::Url;
     reason = "clap parses the command line one time, so the size of the enum does not matter"
 )]
 pub enum Commands {
-    /// compare two pages html markup or visual diff.
+    /// Crawl the site of --url1 and print the URLs of its pages. The
+    /// command does not use --url2 yet.
     Page {
         /// URL of the first page
         #[clap(short, long)]
         url1: String,
         /// URL of the second page
-        #[clap(short, long)]
+        // No short flag: `-u` is the short flag of `--url1` (b0003).
+        #[clap(long)]
         url2: String,
     },
     /// Compare the page inventory of an old site and a new site.

@@ -1,7 +1,6 @@
 //! The `site` command: the page inventory comparison of two sites.
 
 use std::fmt::Write as _;
-use std::io::{self, Write as _};
 use std::path::PathBuf;
 
 use webdiff::inventory::{
@@ -11,6 +10,7 @@ use webdiff::url::Url;
 
 use crate::crawl::{self, Crawl, shown};
 use crate::options::{Cli, FailClass, Format};
+use crate::output;
 use crate::report::{self, Report};
 
 /// The number of entries of each class that the text output lists. The
@@ -158,16 +158,7 @@ fn write_result(output: Option<&PathBuf>, rendered: &str) -> Result<(), String> 
     match output {
         Some(path) => std::fs::write(path, rendered)
             .map_err(|error| format!("{} cannot be written: {error}", path.display())),
-        None => {
-            let mut stdout = io::stdout().lock();
-            match stdout
-                .write_all(rendered.as_bytes())
-                .and_then(|()| stdout.flush())
-            {
-                Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-                result => result.map_err(|error| format!("The result cannot be written: {error}")),
-            }
-        }
+        None => output::write_stdout(rendered),
     }
 }
 
@@ -179,20 +170,12 @@ fn write_result(output: Option<&PathBuf>, rendered: &str) -> Result<(), String> 
 /// the site. Then the site cannot be reached, and a comparison would report
 /// each page of the other site as missing or new.
 fn site(start: &Url, crawl: Crawl) -> Result<Site<'_>, String> {
-    let first = crawl.pages.first().map(|page| page.status);
+    let reason = crawl.failure_reason();
     let inventory = Inventory::new(start, crawl.pages);
     if inventory.pages().iter().any(CrawledPage::is_success) {
         return Ok(Site { start, inventory });
     }
-    let reason = match (crawl.first_error, first) {
-        (Some(error), _) => error,
-        (None, Some(status)) => format!("the start URL gave HTTP {status}"),
-        (None, None) => "the crawl sent no request".to_owned(),
-    };
-    Err(format!(
-        "The crawl of {} found no page: {reason}. Make sure that the URL is correct and that the site is available.",
-        shown(start)
-    ))
+    Err(crawl::no_page_message(&shown(start), &reason))
 }
 
 /// The text summary of the comparison: a header line, the notes about the

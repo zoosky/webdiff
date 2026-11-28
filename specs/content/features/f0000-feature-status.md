@@ -59,8 +59,9 @@ Checks on each matched page pair.
 | [f0009](f0009-compare-the-seo-metadata-of-matched-pages.md) | Compare the SEO metadata of matched pages | Proposed | P2 |
 | [f0010](f0010-compare-the-content-of-matched-pages.md) | Compare the content of matched pages | Proposed | P3 |
 | [f0011](f0011-check-the-links-and-assets-of-the-new-site.md) | Check the links and assets of the new site | Proposed | P3 |
+| [f0020](f0020-compare-two-pages-with-webdiff-page.md) | Compare two pages with webdiff page | Proposed | P4 |
 
-**Progress: 0/3 done**
+**Progress: 0/4 done**
 
 ---
 
@@ -99,7 +100,7 @@ A public API, releases, user documentation, and the performance record across re
 |-------|------|-------------|------------------|
 | Foundation | 4 | 0 | 0 |
 | Migration check | 2 | 0 | 3 |
-| Page comparison | 0 | 0 | 3 |
+| Page comparison | 0 | 0 | 4 |
 | Visual and regression | 0 | 0 | 3 |
 | Library and distribution | 1 | 0 | 3 |
-| **Total** | **7** | **0** | **12** |
+| **Total** | **7** | **0** | **13** |

@@ -1,7 +1,8 @@
 ---
 title: 'B0007: The CLI exits with status 0 after an error'
 alias: b0007
-state: open
+state: resolved
+fixed_in: 'PR #16'
 affects: cli
 file_refs:
   - cli/src/main.rs
@@ -11,7 +12,7 @@ uid: 01a21f0e-67d5-7393-960a-c0dcb50aa1c3
 
 # B0007: The CLI exits with status 0 after an error
 
-**Status:** Open
+**Status:** Resolved (2026-11-28, PR #16)
 **Priority:** P2. A script or a CI job sees success when the run failed
 **Affects:** the `webdiff` binary
 **Date:** 2026-11-27
@@ -49,3 +50,23 @@ Result: "No command provided." and `0`.
   prints the help when the subcommand is missing.
 - Treat a broken pipe on stdout as a normal end.
 - Add a CLI test for each error path.
+
+## Resolution
+
+- The field `Cli::command` is a required subcommand, with
+  `arg_required_else_help`. A run with no arguments prints the help on
+  stderr. A run with options but no subcommand gives a usage error. Both
+  exit with status 2.
+- `webdiff page` moved to `cli/src/page.rs`. It returns an error, and
+  `main` exits with status 2, in these cases:
+  - The crawl cannot start.
+  - The crawl finds no page with a 2xx status, for example on a closed
+    port. The first version of the PR missed this case, and the code
+    review found it.
+  - stdout cannot be written. A closed stdout is not an error.
+- `webdiff site` has the exit statuses of f0006 since PR #14.
+- `cli/tests/page.rs` tests each error path: no arguments, an option with
+  no subcommand, a URL that cannot be parsed, a site that cannot be
+  reached, a closed stdout, and a full stdout (`/dev/full`, on Linux only).
+  With the old `.unwrap()`, the closed stdout test fails with exit status
+  101.

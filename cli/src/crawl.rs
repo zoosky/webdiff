@@ -30,6 +30,37 @@ pub struct Crawl {
     pub first_error: Option<String>,
 }
 
+impl Crawl {
+    /// True when the crawl found a page with a 2xx status.
+    pub fn found_a_page(&self) -> bool {
+        self.pages.iter().any(CrawledPage::is_success)
+    }
+
+    /// The reason why the crawl found no page: the first request error, or
+    /// the status of the start URL.
+    pub fn failure_reason(&self) -> String {
+        match (&self.first_error, self.pages.first()) {
+            (Some(error), _) => error.clone(),
+            (None, Some(page)) => format!("the start URL gave HTTP {}", page.status),
+            (None, None) => "the crawl sent no request".to_owned(),
+        }
+    }
+}
+
+/// The message for a crawl of `start` that found no page, with `reason`
+/// from [`Crawl::failure_reason`].
+pub fn no_page_message(start: &str, reason: &str) -> String {
+    format!(
+        "The crawl of {start} found no page: {reason}. Make sure that the URL is correct and that the site is available."
+    )
+}
+
+/// `text` for a message or for the output, with `***` in place of a
+/// password when `text` is a URL.
+pub fn shown_text(text: &str) -> String {
+    Url::parse(text).map_or_else(|_| text.to_owned(), |url| shown(&url))
+}
+
 /// `url` for a message or for the output, with `***` in place of a
 /// password. A CI log must not show the credentials of a staging site.
 pub fn shown(url: &Url) -> String {
@@ -59,8 +90,10 @@ pub fn website(url: &str, cli: &Cli) -> Result<Website, String> {
     }
 
     website.build().map_err(|_| {
-        let url = Url::parse(url).map_or_else(|_| url.to_owned(), |url| shown(&url));
-        format!("The crawl of {url} cannot start: spider cannot parse the URL.")
+        format!(
+            "The crawl of {} cannot start: spider cannot parse the URL.",
+            shown_text(url)
+        )
     })
 }
 

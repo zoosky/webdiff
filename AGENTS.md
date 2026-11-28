@@ -246,11 +246,9 @@ ignores them with a warning. Run `cargo +nightly fmt --all` to apply them.
 
 ### Known issues on `main`
 
-These failures exist before your change. The bug reports in `specs/content/bugs/` record them, and
-`b0000-bug-status.md` lists the open ones:
-
-- `webdiff page` panics in debug builds, because two options claim the short flag `-u` (b0003). So the CLI
-  has no test of `webdiff page` yet.
+No test or check of the quality gate fails on `main`. The bug reports in `specs/content/bugs/` record the
+known defects, and `b0000-bug-status.md` lists the open ones. When a bug makes a check fail, add the failure
+here. Then the next change does not see it as a new failure.
 
 ### Testing requirements
 

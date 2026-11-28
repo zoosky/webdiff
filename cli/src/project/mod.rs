@@ -33,7 +33,11 @@ use yqr::fidelity::Path as NodePath;
 use crate::options::sub_command::{FailClass, Format, RedirectClass};
 use reader::{Node, Reader};
 
-/// The default name of the project file, in the current directory.
+/// The name of the file that `webdiff init` writes with no `--output`.
+/// webdiff reads a project file only with `--config`: the user decided on
+/// 2026-11-28 that a file in the current directory, for example of a cloned
+/// repository, does nothing until the user names it. The guard trusts the
+/// hosts of the file as it trusts those of the command line.
 pub const DEFAULT_FILE: &str = "webdiff.yml";
 
 /// The commented example that `webdiff init` writes.
@@ -129,22 +133,6 @@ impl Project {
     }
 }
 
-/// The project file to read: the file of `--config`, else `webdiff.yml` in
-/// the current directory when it exists, else none. `--no-config` gives
-/// none.
-pub fn file(config: Option<&Path>, no_config: bool) -> Option<PathBuf> {
-    if no_config {
-        return None;
-    }
-    match config {
-        Some(path) => Some(path.to_path_buf()),
-        None => {
-            let default = PathBuf::from(DEFAULT_FILE);
-            default.is_file().then_some(default)
-        }
-    }
-}
-
 /// Reads the project file at `path`.
 ///
 /// # Errors
@@ -198,6 +186,16 @@ pub fn load(path: &Path) -> Result<Project, String> {
         if let Some(relative) = output.take() {
             *output = Some(dir.join(relative));
         }
+    }
+    // A source path of the file is relative to the directory of the file
+    // too, and it must stay in it, as an output must.
+    if let Some(from) = &project.redirects.from
+        && !from.starts_with("http://")
+        && !from.starts_with("https://")
+    {
+        let path = dir.join(from);
+        project.check_output(&path)?;
+        project.redirects.from = Some(path.display().to_string());
     }
     Ok(project)
 }
@@ -327,7 +325,7 @@ fn read_rule(reader: &Reader<'_>, node: &Node<'_>) -> Result<MapRule, String> {
             }
             // `\x3D` is `=` in a regular expression, so the first `=` of the
             // text form separates FROM and TO.
-            regex.replace('=', r"\x3D")
+            escape_equals(&regex)
         }
         _ => return Err(reader.error(&node.path, "a rule needs `prefix` or `regex`, but not both")),
     };
@@ -387,7 +385,7 @@ fn read_site_section(reader: &Reader<'_>, node: &Node<'_>) -> Result<SiteSection
             }
             "format" => section.format = Some(choice(reader, &value)?),
             "output" => section.output = Some(read_output(reader, &value)?),
-            _ => section.fail_on = Some(choices(reader, &value)?),
+            _ => section.fail_on = Some(fail_on(reader, &value, FailClass::None)?),
         }
     }
     Ok(section)
@@ -421,6 +419,19 @@ fn read_output(reader: &Reader<'_>, node: &Node<'_>) -> Result<PathBuf, String> 
         ));
     }
     Ok(path)
+}
+
+/// The `redirects.from` of the file: an `http` or `https` URL, or a path
+/// with the limits of an `output` (see [`read_output`]). A source file is
+/// printed in an error message, so the file cannot name a file of the user
+/// outside its directory, for example `/proc/self/environ`. [`load`] puts
+/// the path in the directory of the project file.
+fn read_from(reader: &Reader<'_>, node: &Node<'_>) -> Result<String, String> {
+    let text = reader.string(node)?;
+    if webdiff::url::Url::parse(text).is_ok_and(|url| matches!(url.scheme(), "http" | "https")) {
+        return Ok(text.to_owned());
+    }
+    read_output(reader, node).map(|path| path.display().to_string())
 }
 
 impl Project {
@@ -489,7 +500,7 @@ fn read_redirects(reader: &Reader<'_>, node: &Node<'_>) -> Result<RedirectsSecti
     ];
     for (key, value) in reader.mapping(node, &keys)? {
         match key {
-            "from" => section.from = Some(reader.string(&value)?.to_owned()),
+            "from" => section.from = Some(read_from(reader, &value)?),
             "host" => section.host = Some(read_url(reader, &value)?),
             "target" => section.target = Some(read_url(reader, &value)?),
             "max_redirects" => {
@@ -500,7 +511,7 @@ fn read_redirects(reader: &Reader<'_>, node: &Node<'_>) -> Result<RedirectsSecti
             }
             "format" => section.format = Some(choice(reader, &value)?),
             "output" => section.output = Some(read_output(reader, &value)?),
-            _ => section.fail_on = Some(choices(reader, &value)?),
+            _ => section.fail_on = Some(fail_on(reader, &value, RedirectClass::None)?),
         }
     }
     Ok(section)
@@ -527,6 +538,63 @@ fn choice<T: ValueEnum>(reader: &Reader<'_>, node: &Node<'_>) -> Result<T, Strin
             ),
         )
     })
+}
+
+/// The `fail_on` list at `node`: not empty, and `none` only alone. `none`
+/// is the value of `none`.
+///
+/// # Errors
+///
+/// Returns a message with the position for an empty list, for `none` with
+/// an other value, and for an unknown value.
+fn fail_on<T: ValueEnum + PartialEq>(
+    reader: &Reader<'_>,
+    node: &Node<'_>,
+    none: T,
+) -> Result<Vec<T>, String> {
+    let values: Vec<T> = choices(reader, node)?;
+    if values.is_empty() {
+        return Err(reader.error(
+            &node.path,
+            &format!(
+                "`{}` is empty. Give `[none]` for no exit status 1",
+                Reader::name(&node.path)
+            ),
+        ));
+    }
+    if values.contains(&none) && values.len() > 1 {
+        return Err(reader.error(
+            &node.path,
+            &format!(
+                "`{}` has `none` with an other value",
+                Reader::name(&node.path)
+            ),
+        ));
+    }
+    Ok(values)
+}
+
+/// `regex` with each `=` as `\x3D`, an escaped `\=` too, so the first `=`
+/// of the text form of a rule separates FROM and TO. An escaped backslash
+/// `\\` stays as it is.
+fn escape_equals(regex: &str) -> String {
+    let mut escaped = String::with_capacity(regex.len());
+    let mut chars = regex.chars();
+    while let Some(char) = chars.next() {
+        match char {
+            '\\' => match chars.next() {
+                Some('=') => escaped.push_str(r"\x3D"),
+                Some(next) => {
+                    escaped.push('\\');
+                    escaped.push(next);
+                }
+                None => escaped.push('\\'),
+            },
+            '=' => escaped.push_str(r"\x3D"),
+            other => escaped.push(other),
+        }
+    }
+    escaped
 }
 
 /// The list of choices at `node`.
@@ -818,6 +886,35 @@ mod tests {
             assert!(error.starts_with(start), "{text:?}: {error}");
             assert!(error.contains(part), "{text:?}: {error}");
         }
+    }
+
+    #[test]
+    fn an_escaped_equals_sign_of_a_regex_rule_matches() {
+        assert_eq!(escape_equals(r"^/a\=b$"), r"^/a\x3Db$");
+        assert_eq!(escape_equals("^/a=b$"), r"^/a\x3Db$");
+        assert_eq!(escape_equals(r"^/a\\=b$"), r"^/a\\\x3Db$");
+        let project = load_text("map:\n  - regex: '^/a\\=b$'\n    to: /c\n").unwrap();
+        assert_eq!(project.map.unwrap()[0].apply("/a=b").as_deref(), Some("/c"));
+    }
+
+    #[test]
+    fn a_section_with_each_key_in_a_comment_is_empty() {
+        let project = load_text("crawl:\n  # limit: 5\nredirects:\n").unwrap();
+        assert_eq!(project.crawl.limit, None);
+        // A site with no keys needs a url, and the message has a position.
+        let error = load_text("sites:\n  old:\n").unwrap_err();
+        assert!(error.starts_with("DIR/webdiff.yml:2:3: "), "{error}");
+        assert!(error.contains("needs a `url`"), "{error}");
+    }
+
+    #[test]
+    fn fail_on_cannot_be_empty_or_have_none_with_an_other_value() {
+        let error = load_text("site:\n  fail_on: []\n").unwrap_err();
+        assert!(error.contains("is empty. Give `[none]`"), "{error}");
+        let error = load_text("redirects:\n  fail_on: [none, loop]\n").unwrap_err();
+        assert!(error.starts_with("DIR/webdiff.yml:2:12: "), "{error}");
+        assert!(error.contains("has `none` with an other value"), "{error}");
+        assert!(load_text("site:\n  fail_on: [none]\n").is_ok());
     }
 
     #[test]

@@ -28,12 +28,12 @@ async fn main() -> ExitCode {
 
     let command = cli.command.clone();
     if let Commands::Init { output } = &command {
-        return init(output.as_deref());
+        return init(output.as_deref().or(cli.config.as_deref()));
     }
 
-    // The project file (f0007): an option of the command line overrides the
-    // same value of the file.
-    let project = match project::file(cli.config.as_deref(), cli.no_config) {
+    // The project file (f0007), only with --config: an option of the command
+    // line overrides the same value of the file.
+    let project = match cli.config.clone() {
         Some(path) => match project::load(&path) {
             Ok(project) => {
                 if project.crawl.accept_invalid_certs == Some(true) && !cli.accept_invalid_certs {
@@ -117,7 +117,12 @@ async fn main() -> ExitCode {
                 .or_else(|| project.old.as_ref().map(ToString::to_string));
             let host = host
                 .clone()
-                .or_else(|| section.host.clone())
+                .or_else(|| {
+                    section
+                        .host
+                        .clone()
+                        .map(|host| with_site_credentials(host, project.new.as_ref()))
+                })
                 .or_else(|| project.new.clone());
             let (Some(from), Some(host)) = (from, host) else {
                 eprintln!(
@@ -192,6 +197,26 @@ fn output_of(
     }
 }
 
+/// `host` with the user name and the password of `site`, when `host` has
+/// none and is on the origin of `site`. So `redirects.host` of the project
+/// file gets the `basic_auth` of `sites.new`.
+fn with_site_credentials(
+    mut host: webdiff::url::Url,
+    site: Option<&webdiff::url::Url>,
+) -> webdiff::url::Url {
+    if let Some(site) = site
+        && host.username().is_empty()
+        && host.password().is_none()
+        && host.origin() == site.origin()
+    {
+        // The URLs have the same origin, so `host` can have credentials, and
+        // these calls do not fail.
+        let _ = host.set_username(site.username());
+        let _ = host.set_password(site.password());
+    }
+    host
+}
+
 /// The mapping rules: those of `--map`, else those of the project file.
 fn rules(
     flags: &[webdiff::inventory::MapRule],
@@ -205,7 +230,8 @@ fn rules(
 }
 
 /// `webdiff init`: writes the commented example of the project file into
-/// `output`, or into `webdiff.yml`. An existing file stays as it is.
+/// `output` (the file of `--output` or of `--config`), or into
+/// `webdiff.yml`. An existing file stays as it is.
 fn init(output: Option<&std::path::Path>) -> ExitCode {
     let path = output.unwrap_or(std::path::Path::new(project::DEFAULT_FILE));
     let written = std::fs::OpenOptions::new()

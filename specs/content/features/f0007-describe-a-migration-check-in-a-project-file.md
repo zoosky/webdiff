@@ -80,9 +80,12 @@ above:
   feed `site`, a `redirects` section feeds `redirects`, and `map` and
   `crawl` apply to both.
 - **A mapping rule** has `prefix` or `regex`, and `to`.
-- **The default file** is `webdiff.yml` in the current directory, when it
-  exists. `--config <PATH>` names an other file, and `--no-config`
-  ignores the default file.
+- **Only with `--config`.** The user first chose `webdiff.yml` of the
+  current directory as the default. The code review of PR #26 found that
+  the guard trusts the hosts of the file, so a `webdiff.yml` of a cloned
+  repository could send the crawl to an internal service. The user then
+  decided on 2026-11-28 that webdiff reads a project file only with
+  `--config <PATH>`. `webdiff init` writes `webdiff.yml` by default.
 
 The implementation follows these rules:
 
@@ -156,8 +159,9 @@ redirects:
   command line, else from the file, else from the default. So the
   options `--format`, `--fail-on`, and `--max-redirects` have no default
   of clap any more.
-- `--config` and `--no-config` are global, so they can come after the
-  subcommand: `webdiff site --config webdiff.yml`.
+- `--config` is global, so it can come after the subcommand:
+  `webdiff site --config webdiff.yml`. `webdiff init --config <PATH>`
+  writes that file.
 - `webdiff init` writes `cli/src/project/template.yml`. A unit test loads
   the template, and a CLI test runs `site` with it.
 - f0021 records the driller plan, which the user wants as a later
@@ -178,4 +182,21 @@ redirects:
   names `.git` with no `.`. Now the check of the real path refuses each
   part that starts with `.`, and a path of the file cannot have `~` or
   `:`, which also stops an NTFS alternate data stream.
+
+The code review of PR #26 found these points too, and the PR closes them:
+
+- A regex rule with an escaped `\=` stopped matching, because the rewrite
+  of `=` to `\x3D` also changed the `=` after the backslash.
+  `escape_equals` reads the escapes now.
+- A section with each key in a comment is YAML null. The reader reads it
+  as an empty mapping, and an error of a value with no text has the
+  position of its key.
+- `redirects.from` has the limits of `output`, and it is relative to the
+  directory of the file. So a file cannot print `/proc/self/environ` in
+  an error message.
+- `fail_on` of the file cannot be empty or have `none` with an other
+  value, and the message has the position, not the name of a flag.
+- A `redirects.host` on the origin of `sites.new` gets its `basic_auth`.
+- The usage lines of `cli/README.md` show `OLD`, `NEW`, `--from`, and
+  `--host` as optional.
 

@@ -5,8 +5,8 @@
 ### Added
 
 - The project file `webdiff.yml` describes a migration check (f0007): the sites, the mapping rules, the
-  crawl settings, and the options of `site` and `redirects`. webdiff reads it in the current directory, or
-  the file of `--config`. An option of the command line overrides the same value of the file. A placeholder
+  crawl settings, and the options of `site` and `redirects`. webdiff reads it only with `--config`, so a
+  file of a cloned repository does nothing until you name it. An option of the command line overrides the same value of the file. A placeholder
   `${NAME}` in `basic_auth` takes the value of an environment variable that starts with `WEBDIFF_`.
   `webdiff init` writes a commented example. The reader is the YAML library yqr, so each error names its
   line and column.

@@ -1,6 +1,6 @@
 # The project file of webdiff: one migration check, for `webdiff site` and
-# `webdiff redirects`. A command line option overrides the same value here.
-# cli/README.md describes each key.
+# `webdiff redirects`. Run them with `--config webdiff.yml`. A command line
+# option overrides the same value here. cli/README.md describes each key.
 
 sites:
   # The site before the migration.

@@ -37,16 +37,21 @@ impl<'a> Reader<'a> {
     /// `key` is true. With no position, the file name only.
     pub fn position(&self, path: &NodePath, key: bool) -> String {
         let source = self.engine.source();
-        let offset = if key {
+        let key_offset = || {
             self.engine
                 .key_bytes(0, path)
                 .ok()
                 .flatten()
                 .and_then(|bytes| offset_in(source, bytes))
+        };
+        // A value with no bytes of its own, for example a null with no
+        // text, gets the position of its key.
+        let offset = if key {
+            key_offset()
         } else {
             match self.engine.resolve(0, path) {
-                Ok(Resolved::Found { span, .. }) => Some(span.start),
-                _ => None,
+                Ok(Resolved::Found { span, bytes }) if !bytes.is_empty() => Some(span.start),
+                _ => key_offset(),
             }
         };
         match offset {
@@ -94,6 +99,11 @@ impl<'a> Reader<'a> {
         node: &Node<'a>,
         keys: &[&str],
     ) -> Result<Vec<(&'a str, Node<'a>)>, String> {
+        // A section with each key in a comment is YAML null, an empty
+        // mapping for the reader.
+        if matches!(node.value, Value::Null) {
+            return Ok(Vec::new());
+        }
         let Value::Mapping(mapping) = node.value else {
             return Err(self.error(
                 &node.path,

@@ -66,7 +66,6 @@ fn the_project_file_runs_the_same_check_as_the_command_line() {
             "/de/produkte/=/de/products/",
             "--format",
             "json",
-            "--no-config",
         ],
     );
 
@@ -81,7 +80,9 @@ fn the_project_file_runs_the_same_check_as_the_command_line() {
 }
 
 #[test]
-fn webdiff_yml_in_the_current_directory_is_the_default() {
+fn webdiff_reads_a_project_file_only_with_config() {
+    // A webdiff.yml of an other person, for example in a cloned repository,
+    // does nothing until the user names it (the decision of 2026-11-28).
     let dir = tempfile::tempdir().unwrap();
     let (old, new) = (
         FixtureServer::start("site-a").unwrap(),
@@ -89,20 +90,23 @@ fn webdiff_yml_in_the_current_directory_is_the_default() {
     );
     std::fs::write(dir.path().join("webdiff.yml"), project(&old, &new)).unwrap();
 
-    let output = webdiff_in(dir.path(), &["site", "--format", "json"]);
-    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert_eq!(
-        json(&output)["options"]["rules"][0],
-        "/de/produkte/=/de/products/"
-    );
-
-    // --no-config ignores the file, so the sites are missing.
-    let output = webdiff_in(dir.path(), &["site", "--no-config"]);
+    let output = webdiff_in(dir.path(), &["site"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(
         stderr(&output).contains("webdiff site needs OLD and NEW"),
         "{}",
         stderr(&output)
+    );
+    assert!(old.requested_paths().is_empty());
+
+    let output = webdiff_in(
+        dir.path(),
+        &["site", "--config", "webdiff.yml", "--format", "json"],
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(
+        json(&output)["options"]["rules"][0],
+        "/de/produkte/=/de/products/"
     );
 }
 
@@ -119,6 +123,8 @@ fn a_flag_overrides_the_value_of_the_file() {
         dir.path(),
         &[
             "site",
+            "--config",
+            "webdiff.yml",
             "--map",
             "/news/=/archive/",
             "--fail-on",
@@ -147,7 +153,10 @@ fn the_crawl_section_applies_to_the_crawls() {
     let text = format!("{}crawl:\n  exclude: [/about]\n", project(&old, &new));
     std::fs::write(dir.path().join("webdiff.yml"), text).unwrap();
 
-    let output = webdiff_in(dir.path(), &["site", "--format", "json"]);
+    let output = webdiff_in(
+        dir.path(),
+        &["site", "--config", "webdiff.yml", "--format", "json"],
+    );
 
     assert_ne!(output.status.code(), Some(2), "{}", stderr(&output));
     for server in [&old, &new] {
@@ -171,7 +180,7 @@ fn an_unknown_key_names_the_key_and_its_line() {
     )
     .unwrap();
 
-    let output = webdiff_in(dir.path(), &["site"]);
+    let output = webdiff_in(dir.path(), &["site", "--config", "webdiff.yml"]);
 
     assert_eq!(output.status.code(), Some(2));
     assert!(
@@ -192,7 +201,7 @@ fn a_placeholder_with_no_variable_names_the_variable() {
     .unwrap();
 
     let output = Command::new(env!("CARGO_BIN_EXE_webdiff"))
-        .args(["site"])
+        .args(["site", "--config", "webdiff.yml"])
         .current_dir(dir.path())
         .env_remove("WEBDIFF_TEST_UNSET_PASSWORD")
         .output()
@@ -225,7 +234,15 @@ fn basic_auth_reaches_a_staging_site() {
     .unwrap();
 
     let output = Command::new(env!("CARGO_BIN_EXE_webdiff"))
-        .args(["site", "--fail-on", "none", "--format", "json"])
+        .args([
+            "site",
+            "--config",
+            "webdiff.yml",
+            "--fail-on",
+            "none",
+            "--format",
+            "json",
+        ])
         .current_dir(dir.path())
         .env("WEBDIFF_TEST_STAGING_PASSWORD", "fixture")
         .output()
@@ -260,7 +277,7 @@ fn the_redirects_command_reads_its_section() {
     )
     .unwrap();
 
-    let output = webdiff_in(dir.path(), &["redirects"]);
+    let output = webdiff_in(dir.path(), &["redirects", "--config", "webdiff.yml"]);
 
     // The loop is not in fail_on, so the exit status is 0.
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
@@ -287,7 +304,15 @@ fn init_writes_a_file_that_site_accepts() {
     let (old_url, new_url) = (format!("{}/", old.url()), format!("{}/", new.url()));
     let output = webdiff_in(
         dir.path(),
-        &["site", &old_url, &new_url, "--format", "json"],
+        &[
+            "site",
+            &old_url,
+            &new_url,
+            "--config",
+            "webdiff.yml",
+            "--format",
+            "json",
+        ],
     );
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert_eq!(
@@ -324,11 +349,58 @@ fn the_file_cannot_disable_the_certificate_check_with_no_sign() {
     )
     .unwrap();
 
-    let output = webdiff_in(dir.path(), &["site"]);
+    let output = webdiff_in(dir.path(), &["site", "--config", "webdiff.yml"]);
 
     assert!(
         stderr(&output)
             .contains("the project file webdiff.yml disables the check of TLS certificates"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn init_writes_the_file_of_config() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let output = webdiff_in(dir.path(), &["init", "--config", "migration.yml"]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(dir.path().join("migration.yml").is_file());
+    assert!(!dir.path().join("webdiff.yml").exists());
+}
+
+#[test]
+fn a_source_file_of_the_project_is_in_its_directory() {
+    // `from` is relative to the directory of the project file, as `output`
+    // is, and it cannot leave it.
+    let root = tempfile::tempdir().unwrap();
+    let ci = root.path().join("ci");
+    std::fs::create_dir(&ci).unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+    std::fs::write(ci.join("urls.txt"), "http://www.old.example/about.html\n").unwrap();
+    std::fs::write(
+        ci.join("check.yml"),
+        format!(
+            "sites:\n  new:\n    url: {}/\nredirects:\n  from: urls.txt\n  format: json\n",
+            new.url()
+        ),
+    )
+    .unwrap();
+
+    let output = webdiff_in(root.path(), &["redirects", "--config", "ci/check.yml"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(json(&output)["summary"]["urls"], 1);
+
+    std::fs::write(
+        ci.join("bad.yml"),
+        "redirects:\n  from: /proc/self/environ\n",
+    )
+    .unwrap();
+    let output = webdiff_in(root.path(), &["redirects", "--config", "ci/bad.yml"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("must be a relative path"),
         "{}",
         stderr(&output)
     );

@@ -1,0 +1,113 @@
+# The benchmark of webdiff across releases.
+#
+# This workflow runs webdiff-bench (bench/) for each release tag, and on
+# demand. It compares the result with the result file of the previous
+# release in benchmarks/results/, and warns about each metric that is worse
+# by more than 10 percent. A warning does not fail the job, because shared
+# runners can differ by 10 to 20 percent between two runs of the same code.
+#
+# The job uploads the result file as an artifact. The release steps in
+# AGENTS.md commit it to benchmarks/results/ in a pull request, because a
+# workflow of this repository cannot open a pull request.
+
+name: Benchmark
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  benchmark:
+    name: benchmark
+    # A fixed image, so the results of two releases come from the same kind
+    # of machine.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the development toolchain (rust-toolchain.toml)
+        run: rustup toolchain install "$(.github/scripts/ci.sh --toolchain)" --profile minimal
+
+      - name: Cache the cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: benchmark
+
+      - name: Find the runner image
+        id: image
+        run: echo "os=${ImageOS:-$RUNNER_OS}" >> "$GITHUB_OUTPUT"
+
+      - name: Build the benchmark runner
+        run: cargo build --release --locked -p webdiff-bench
+
+      # The runner refuses an other hyperfine version, so the version comes
+      # from the runner itself.
+      - name: Find the hyperfine version
+        id: hyperfine
+        run: echo "version=$(target/release/webdiff-bench hyperfine-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore hyperfine
+        id: hyperfine-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.local/hyperfine
+          key: hyperfine-${{ steps.hyperfine.outputs.version }}-${{ steps.image.outputs.os }}
+
+      - name: Install hyperfine
+        if: steps.hyperfine-cache.outputs.cache-hit != 'true'
+        env:
+          HYPERFINE_VERSION: ${{ steps.hyperfine.outputs.version }}
+        run: cargo install hyperfine --locked --version "$HYPERFINE_VERSION" --root ~/.local/hyperfine
+
+      - name: Save hyperfine
+        if: steps.hyperfine-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.local/hyperfine
+          key: hyperfine-${{ steps.hyperfine.outputs.version }}-${{ steps.image.outputs.os }}
+
+      - name: Add hyperfine to the PATH
+        run: echo "$HOME/.local/hyperfine/bin" >> "$GITHUB_PATH"
+
+      # A release tag (v0.2.0) names the result. A run on demand is
+      # "unreleased".
+      - name: Find the version of the run
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            echo "version=$REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=unreleased" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run the benchmarks
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: target/release/webdiff-bench run --version "$VERSION" --output "results/$VERSION.json"
+
+      - name: Compare with the previous release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: target/release/webdiff-bench compare "results/$VERSION.json"
+
+      - name: Upload the result file
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-${{ steps.version.outputs.version }}
+          path: results/${{ steps.version.outputs.version }}.json
+          if-no-files-found: error

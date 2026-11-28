@@ -1,47 +1,39 @@
-//! The `page` command: it crawls the site of the first URL and prints its
-//! links.
+//! The `page` command: it crawls the site of the first URL and prints the
+//! URLs of its pages.
 //!
-//! The command does not use the second URL yet. f0010 compares the content
-//! of two pages.
+//! The command does not use the second URL yet. f0020 describes the
+//! comparison of two pages.
 
-use std::io::{self, Write as _};
-
-use crate::crawl;
+use crate::crawl::{self, shown, shown_text};
 use crate::options::Cli;
+use crate::output;
 
-/// Crawls the site of `url1` and prints its links on stdout.
+/// Crawls the site of `url1` and prints the URLs of its pages on stdout.
+///
+/// A status line goes to stderr, so stdout holds only the result. Each URL
+/// hides its password.
 ///
 /// # Errors
 ///
-/// Returns a message for the user when the crawl cannot start, or when the
-/// result cannot be written. A closed stdout (for example
-/// `webdiff page ... | head`) is not an error (b0007).
+/// Returns a message for the user when the crawl cannot start, when it
+/// finds no page with a 2xx status, or when the result cannot be written. A
+/// closed stdout is not an error.
 pub async fn run(cli: &Cli, url1: &str, url2: &str) -> Result<(), String> {
-    write_out(&format!("Comparing pages: {url1} and {url2}\n"))?;
+    eprintln!(
+        "Comparing pages: {} and {}",
+        shown_text(url1),
+        shown_text(url2)
+    );
 
-    let mut website = crawl::website(url1, cli)?;
-    website.crawl().await;
-
-    let links: Vec<String> = website
-        .get_links()
-        .iter()
-        .map(|link| link.inner().to_string())
-        .collect();
-    write_out(&format!("{links:?}"))
-}
-
-/// Writes `text` to stdout.
-///
-/// # Errors
-///
-/// Returns a message when the write fails. A closed stdout is not an error.
-fn write_out(text: &str) -> Result<(), String> {
-    let mut stdout = io::stdout().lock();
-    match stdout
-        .write_all(text.as_bytes())
-        .and_then(|()| stdout.flush())
-    {
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-        result => result.map_err(|error| format!("The result cannot be written: {error}")),
+    let website = crawl::website(url1, cli)?;
+    let crawl = crawl::crawl(website).await;
+    if !crawl.found_a_page() {
+        return Err(crawl::no_page_message(
+            &shown_text(url1),
+            &crawl.failure_reason(),
+        ));
     }
+
+    let urls: Vec<String> = crawl.pages.iter().map(|page| shown(&page.url)).collect();
+    output::write_stdout(&format!("{urls:?}\n"))
 }

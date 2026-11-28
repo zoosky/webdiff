@@ -247,8 +247,8 @@ ignores them with a warning. Run `cargo +nightly fmt --all` to apply them.
 ### Known issues on `main`
 
 No test or check of the quality gate fails on `main`. The bug reports in `specs/content/bugs/` record the
-known defects, and `b0000-bug-status.md` lists the open ones. Add a failure here when a bug makes a check
-fail, so the next change does not take it for a new failure.
+known defects, and `b0000-bug-status.md` lists the open ones. When a bug makes a check fail, add the failure
+here. Then the next change does not see it as a new failure.
 
 ### Testing requirements
 

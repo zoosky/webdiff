@@ -3,8 +3,9 @@ use clap::Parser;
 
 /// program to crawl a website and gather valid web urls.
 ///
-/// Without a subcommand, the program prints the help and exits with status 2
-/// (b0007).
+/// With no arguments, the program prints the help and exits with status 2.
+/// With options but no subcommand, clap gives a usage error, also with
+/// status 2 (b0007).
 #[derive(Parser)]
 #[clap(author, version, about, long_about = None, arg_required_else_help = true)]
 pub struct Cli {

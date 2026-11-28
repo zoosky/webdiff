@@ -66,9 +66,14 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 
 - `webdiff page` panicked in a debug build, also with `--help`, because `--url1` and `--url2` both had the
   short flag `-u` (b0003). `--url2` has no short flag now.
-- The CLI exited with status 0 after an error (b0007). A run without a subcommand prints the help and exits
-  with status 2. `webdiff page` exits with status 2 when its crawl cannot start. A closed stdout, for example
-  `webdiff page ... | head`, ends the program normally, with no panic.
+- The CLI exited with status 0 after an error (b0007):
+  - A run with no arguments prints the help and exits with status 2. A run with options but no subcommand
+    gives a usage error with status 2.
+  - `webdiff page` exits with status 2 when its crawl cannot start, when the crawl finds no page, or when
+    stdout cannot be written.
+  - A closed stdout, for example `webdiff page ... | head`, ends the program normally, with no panic.
+- `webdiff page` writes its status line to stderr, so stdout holds only the URLs. It hides the password of
+  each URL, and its help text says that it does not use `--url2` yet (f0020).
 - A fast crawl of `webdiff site` lost pages, so the comparison reported false missing and new pages (b0012).
   The CLI now collects each page in a callback of `spider`, in the crawl task of the page, with no channel
   that can overflow.

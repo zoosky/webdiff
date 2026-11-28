@@ -1,5 +1,6 @@
 mod crawl;
 pub mod options;
+mod output;
 mod page;
 mod report;
 mod site;

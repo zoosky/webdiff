@@ -51,18 +51,18 @@ With a channel capacity of 1, each run lost hundreds of pages.
 
 The CLI no longer uses the page channel. It collects each page with
 `Website::with_on_should_crawl_callback_closure`. `spider` calls this
-callback in the crawl task of each page, before it sends the page to the
-channel and before it follows the links of the page. The callback copies the
-URL, the status, the redirect target, and the content type into the
-inventory under a short mutex lock, and returns `true`. With no subscriber,
+callback in the crawl task of each page. The call comes before the send to
+the channel, and before the crawl follows the links of the page. The
+callback copies the URL, the status, the redirect target, and the content
+type into the inventory under a short mutex lock, and returns `true`. With no subscriber,
 `spider` keeps no page for the channel. So there is no queue that can
 overflow, and a fast crawl cannot lose a page.
 
 A first fix limited the concurrency and took the channel guard of `spider`
 (`subscribe_guard`). The code review of PR #12 showed that the guard does
-not hold a crawl task after each page: `channel_send_page` only counts the
-page, and `ChannelGuard::lock` runs only between two crawl waves, for at
-most 250 ms. Under load (16 test processes at the same time), a capacity
+not hold a crawl task after each page. `channel_send_page` only counts the
+page. `ChannelGuard::lock` runs only between two crawl waves, for at most
+250 ms. Under load, with 16 test processes at the same time, a capacity
 test of that fix failed in 23 of 48 runs. The callback replaces the channel
 and the guard.
 
@@ -71,5 +71,5 @@ Checks:
 - `cli/tests/large_site.rs` crawls generated sites of 1,000 articles and
   checks the exact counts. A lost page changes them.
 - 16 copies of the test binary at the same time, 3 rounds: 0 of 48 failed.
-- The concurrency limit of b0013 stays. It does not protect against a
-  lost page, but it lowers the load.
+- The concurrency limit of b0013 stays. It does not prevent a lost page,
+  but it lowers the load.

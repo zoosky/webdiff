@@ -33,7 +33,9 @@ yet.
 
 ## Proposal
 
-- Apply the four existing flags (b0005).
+- Apply the four existing flags (b0005, done). `--depth` of `spider` counts
+  the path segments of a URL, not the links from the start page. A depth by
+  links needs a design: `spider` 2.54.2 has no such setting.
 - Add crawl controls:
   - `--concurrency <N>`: the maximum number of requests that the crawl of one
     site sends at the same time. See [Concurrency](#concurrency).
@@ -85,7 +87,8 @@ crawl opened a new TCP connection for almost each request.
 - [ ] `--concurrency 0` exits with status 2 and an error message.
 - [ ] `--concurrency 1` crawls all pages of the generated sites, or exits
       with status 2 and an error message.
-- [ ] A crawl with `--limit 10` sends no more than 10 page requests.
+- [x] A crawl with `--limit 10` sends no more than 10 page requests (b0005,
+      tested with `--limit 2`).
 - [ ] `--resolve` reaches a fixture host name that has no DNS entry.
 - [ ] Without `--ignore-robots`, the crawl requests no path that
       `robots.txt` disallows.

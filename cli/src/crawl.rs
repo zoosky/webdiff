@@ -81,6 +81,9 @@ pub struct Crawler {
     website: Website,
     /// The guard of the client (b0011, b0014).
     guard: guard::Guard,
+    /// The patterns of `--blacklist-url`. The crawl adds them to the
+    /// patterns of the guard (see [`refuse_links`]).
+    blacklist: Vec<String>,
 }
 
 /// Builds the crawl of the site at `url` with the global crawl options.
@@ -101,9 +104,17 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
 
     website.with_tld(cli.tld);
     website.with_concurrency_limit(Some(CONCURRENCY));
+    // `configure_http_client_builder` below reads this setting.
+    website.with_danger_accept_invalid_certs(cli.accept_invalid_certs);
 
     if let Some(delay) = cli.delay {
         website.with_delay(delay);
+    }
+    if let Some(limit) = cli.limit {
+        website.with_limit(limit);
+    }
+    if let Some(depth) = cli.depth {
+        website.with_depth(depth);
     }
 
     let mut website = website.build().map_err(|_| {
@@ -128,18 +139,22 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
             )
         })?;
     website.configure_headers();
-    let limit = website.configuration.redirect_limit;
+    let redirect_limit = website.configuration.redirect_limit;
     let (builder, guard) = guard::apply(
         website.configure_http_client_builder(),
         &start,
-        limit,
+        redirect_limit,
         proxy_hosts,
     );
     let client = builder
         .build()
         .map_err(|error| format!("The crawl of {} cannot start: {error}.", shown_text(url)))?;
     website.set_http_client(client);
-    Ok(Crawler { website, guard })
+    Ok(Crawler {
+        website,
+        guard,
+        blacklist: cli.blacklist_url.clone(),
+    })
 }
 
 /// Crawls the site of `crawler` and collects each page that the crawl
@@ -153,9 +168,13 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
 /// with the earlier page channel (b0012). Also, `spider` holds no page for a
 /// subscriber.
 pub async fn crawl(crawler: Crawler) -> Crawl {
-    let Crawler { mut website, guard } = crawler;
+    let Crawler {
+        mut website,
+        guard,
+        blacklist,
+    } = crawler;
     guard.learn().await;
-    if let Err(error) = refuse_links(&mut website, &guard) {
+    if let Err(error) = refuse_links(&mut website, &guard, blacklist) {
         return Crawl {
             pages: Vec::new(),
             first_error: Some(error),
@@ -183,19 +202,25 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
 }
 
 /// Gives `website` the blacklist of the links that the crawl must not
-/// follow (b0019, see [`guard::Guard::link_blacklist`]). Call it after
-/// [`guard::Guard::learn`]. `spider` compiles the blacklist when the crawl
-/// starts.
+/// follow: the patterns of the guard (b0019, see
+/// [`guard::Guard::link_blacklist`]) and the patterns of `--blacklist-url`
+/// in `user` (b0005). Call it after [`guard::Guard::learn`]. `spider`
+/// compiles the blacklist when the crawl starts.
 ///
 /// # Errors
 ///
 /// Returns a message when a pattern is not a valid regular expression.
 /// `spider` uses an empty blacklist in that case, with no error, so the
 /// crawl must not start.
-fn refuse_links(website: &mut Website, guard: &guard::Guard) -> Result<(), String> {
-    let patterns = guard.link_blacklist();
+fn refuse_links(
+    website: &mut Website,
+    guard: &guard::Guard,
+    user: Vec<String>,
+) -> Result<(), String> {
+    let mut patterns = guard.link_blacklist();
+    patterns.extend(user);
     regex::RegexSet::new(&patterns)
-        .map_err(|error| format!("the link blacklist of the guard is not valid: {error}"))?;
+        .map_err(|error| format!("the link blacklist is not valid: {error}"))?;
     let blacklist: Vec<CompactString> = patterns.into_iter().map(CompactString::from).collect();
     website.with_blacklist_url(Some(blacklist));
     Ok(())
@@ -254,9 +279,11 @@ mod tests {
     async fn spider_refuses_the_links_of_the_guard() {
         // The start host is internal by its URL, so `learn` needs no lookup.
         let crawler = prepare_with("http://10.0.0.5/", &cli(false), Vec::new()).unwrap();
-        let Crawler { mut website, guard } = crawler;
+        let Crawler {
+            mut website, guard, ..
+        } = crawler;
         guard.learn().await;
-        refuse_links(&mut website, &guard).unwrap();
+        refuse_links(&mut website, &guard, vec!["/private/".to_owned()]).unwrap();
         // `spider` does this step when the crawl starts.
         website.configuration.configure_allowlist();
 
@@ -264,6 +291,8 @@ mod tests {
         for link in [
             "http://10.0.0.5:2375/containers/json",
             "http://169.254.169.254/latest/meta-data/",
+            // A pattern of `--blacklist-url`.
+            "http://10.0.0.5/private/a",
         ] {
             assert!(refused(&website, link), "{link}");
         }

@@ -144,6 +144,16 @@ The crawl follows links with the same rules. It does not follow a link to these 
 - A name that is internal by its form, for example `localhost` or `printer.local`.
 - An IP address other than the start host.
 
-The global options `--tld` and `--delay` apply to the crawls of both sites. With `--tld`, the crawl also
-finds pages on other top-level domains, but the comparison ignores them. Put them before `site`, for
-example `webdiff --delay 200 site <OLD> <NEW>`.
+The global options apply to the crawls of both sites. Put them before `site`, for example
+`webdiff --delay 200 site <OLD> <NEW>`.
+
+| Option | Effect |
+|--------|--------|
+| `--tld` | The crawl also finds pages on other top-level domains, but the comparison ignores them |
+| `--delay <MS>` | The crawl waits this number of milliseconds between two requests |
+| `--limit <N>` | The crawl of each site requests at most N pages. N must be 1 or more |
+| `--depth <N>` | The crawl requests no URL with more than N path segments. `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`. 0 means no limit, and the default is 25 |
+| `-b`, `--blacklist-url <REGEX>` | The crawl does not request a URL that matches the regular expression, for example `/private/`. Give the option one time for each expression |
+| `-a`, `--accept-invalid-certs` | The crawl accepts a TLS certificate that is not valid, for example the self-signed certificate of a staging host |
+
+`--accept-invalid-certs` turns off a security check. Use it only for a site that you trust.

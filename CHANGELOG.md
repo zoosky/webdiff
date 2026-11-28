@@ -64,6 +64,13 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 
 ### Fixed
 
+- The global options `--limit`, `--depth`, `--blacklist-url`, and `--accept-invalid-certs` had no effect
+  (b0005). The crawl now applies them:
+  - `--limit` must be 1 or more.
+  - `--depth` counts the path segments of a URL, as spider does, not the links from the start page.
+  - `--blacklist-url` takes one regular expression, and you can give it more than one time. It was a
+    comma-separated list, but a regular expression can contain a comma. A pattern that is not valid is a
+    usage error.
 - A link could send the crawl to an internal service (b0019). Examples are an other port of an internal start
   host, and with `--tld`, a proxy host or the cloud metadata service. The crawl now gives spider a blacklist
   with the rules of the redirect guard. The CLI turns on the `regex` feature of spider for it.

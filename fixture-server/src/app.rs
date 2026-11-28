@@ -21,6 +21,11 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 
+use tokio::net::TcpStream;
+use tokio_rustls::TlsAcceptor;
+use tokio_rustls::server::TlsStream;
+use tokio_util::either::Either;
+
 use crate::files;
 use crate::routes::Routes;
 use crate::{RecordedRequest, RequestLog};
@@ -105,32 +110,56 @@ impl Connected<axum::serve::IncomingStream<'_, CountingListener>> for Connection
 }
 
 /// A TCP listener that counts the connections that it accepts, also the
-/// connections that close with no request.
+/// connections that close with no request. With a TLS acceptor, it serves
+/// HTTPS (see `Options::tls`).
 pub(crate) struct CountingListener {
     inner: tokio::net::TcpListener,
     accepted: Arc<std::sync::atomic::AtomicUsize>,
+    tls: Option<TlsAcceptor>,
 }
 
+/// The longest time that the TLS handshake of one connection can take. The
+/// listener does the handshakes one by one, so a client that sends nothing
+/// must not stop the server.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+
 impl CountingListener {
-    /// Wraps `inner`, and adds 1 to `accepted` for each connection.
+    /// Wraps `inner`, and adds 1 to `accepted` for each connection. With
+    /// `tls`, each connection starts with a TLS handshake.
     pub(crate) fn new(
         inner: tokio::net::TcpListener,
         accepted: Arc<std::sync::atomic::AtomicUsize>,
+        tls: Option<TlsAcceptor>,
     ) -> Self {
-        Self { inner, accepted }
+        Self {
+            inner,
+            accepted,
+            tls,
+        }
     }
 }
 
 impl axum::serve::Listener for CountingListener {
-    type Io = tokio::net::TcpStream;
+    type Io = Either<TcpStream, TlsStream<TcpStream>>;
     type Addr = SocketAddr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        // The accept of axum retries after an error, so each result is a
-        // connection.
-        let accepted = axum::serve::Listener::accept(&mut self.inner).await;
-        self.accepted.fetch_add(1, Ordering::AcqRel);
-        accepted
+        loop {
+            // The accept of axum retries after an error, so each result is
+            // a connection.
+            let (stream, addr) = axum::serve::Listener::accept(&mut self.inner).await;
+            self.accepted.fetch_add(1, Ordering::AcqRel);
+            let Some(tls) = &self.tls else {
+                return (Either::Left(stream), addr);
+            };
+            // A client that refuses the certificate closes the connection
+            // in the handshake. Then the listener waits for the next one.
+            if let Ok(Ok(stream)) =
+                tokio::time::timeout(HANDSHAKE_TIMEOUT, tls.accept(stream)).await
+            {
+                return (Either::Right(stream), addr);
+            }
+        }
     }
 
     fn local_addr(&self) -> io::Result<Self::Addr> {

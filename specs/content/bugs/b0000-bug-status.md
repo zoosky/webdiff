@@ -30,3 +30,5 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0002](b0002-the-cache-feature-does-not-compile.md) | The cache feature does not compile | [PR #6](https://github.com/zoosky/webdiff/pull/6) |
 | [b0004](b0004-rust-version-1-85-is-lower-than-the-dependencies-need.md) | rust-version 1.85 is lower than the dependencies need | [PR #6](https://github.com/zoosky/webdiff/pull/6) |
 | [b0006](b0006-webdiff-website-creates-an-empty-directory-and-discards-the-scrape.md) | webdiff website creates an empty directory and discards the scrape | [PR #10](https://github.com/zoosky/webdiff/pull/10) |
+| [b0012](b0012-a-fast-crawl-loses-pages-and-the-comparison-is-wrong.md) | A fast crawl loses pages, and the comparison is wrong | [PR #12](https://github.com/zoosky/webdiff/pull/12) |
+| [b0013](b0013-a-crawl-opens-a-new-tcp-connection-for-almost-each-request.md) | A crawl opens a new TCP connection for almost each request | [PR #12](https://github.com/zoosky/webdiff/pull/12) |

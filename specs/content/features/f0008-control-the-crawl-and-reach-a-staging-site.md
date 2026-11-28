@@ -9,7 +9,8 @@ acceptance: []
 file_refs:
   - cli/src/options/args.rs
   - cli/src/main.rs
-related: [f0007]
+  - cli/src/crawl.rs
+related: [f0007, b0012, b0013]
 uid: 01a21f0e-67be-730d-b328-e93cc97b81d2
 ---
 
@@ -34,7 +35,8 @@ yet.
 
 - Apply the four existing flags (b0005).
 - Add crawl controls:
-  - `--concurrency <N>`.
+  - `--concurrency <N>`: the maximum number of requests that the crawl of one
+    site sends at the same time. See [Concurrency](#concurrency).
   - `--user-agent <TEXT>`, default `webdiff/<version>`.
   - Respect for `robots.txt`, on by default. `--ignore-robots` switches it
     off, for a site that you operate.
@@ -49,9 +51,40 @@ yet.
   different settings. The CLI flags apply to both. The project file can set
   them for each site.
 
+### Concurrency
+
+Since b0013, the crawl of each site sends at most 16 requests at the same
+time (`crawl::CONCURRENCY` in `cli/src/crawl.rs`). Without a limit, the
+crawl opened a new TCP connection for almost each request.
+`--concurrency <N>` makes the limit a setting:
+
+- The default stays 16. N must be 1 or more. A value of 0 is a usage error
+  (exit status 2).
+- The limit applies to each crawl. `webdiff site` crawls two sites at the
+  same time, so it sends up to N requests to each host, and 2 × N in total.
+- No value of N can lose a page: the CLI collects each page in a callback
+  of `spider`, in the crawl task of the page, with no channel (b0012).
+- With a limit of N, a crawl opens about N connections for each site. b0013
+  measured 4, 16 to 17, and 69 to 72 connections for N = 4, 16, and 64.
+- With N = 1, `spider` 2.54.2 crawled only 22 of the 1,021 pages of a
+  generated site (b0013). The option must crawl all pages with N = 1, or
+  refuse the value with an error.
+- A low value is polite to a small server, and a high value finishes a
+  large site sooner. The help text says so.
+- The project file (f0007) can set the concurrency for each site, for
+  example 4 for a staging host and 16 for the old production site.
+
 ## Acceptance criteria
 
 - [ ] Each flag has a test against the fixture server (f0002).
+- [ ] With `--concurrency 4`, a crawl of the generated sites of 1,000
+      articles uses at most 8 connections for each site
+      (`FixtureServer::connections`).
+- [ ] With `--concurrency 256`, a crawl of the same sites loses no page, and
+      gives the counts of `generated::generate`.
+- [ ] `--concurrency 0` exits with status 2 and an error message.
+- [ ] `--concurrency 1` crawls all pages of the generated sites, or exits
+      with status 2 and an error message.
 - [ ] A crawl with `--limit 10` sends no more than 10 page requests.
 - [ ] `--resolve` reaches a fixture host name that has no DNS entry.
 - [ ] Without `--ignore-robots`, the crawl requests no path that

@@ -356,3 +356,44 @@ fn an_invalid_route_table_is_an_error() {
         other => panic!("expected Routes, got {other:?}"),
     }
 }
+
+#[tokio::test]
+async fn the_log_counts_the_connections() {
+    let server = FixtureServer::start("site-a").expect("start site-a");
+
+    // One client keeps its connection alive for both requests.
+    let shared = client();
+    for path in ["/", "/about.html"] {
+        let response = shared
+            .get(server.url_for(path))
+            .send()
+            .await
+            .expect("send the request");
+        response.bytes().await.expect("read the body");
+    }
+    assert_eq!(server.connections(), 1);
+
+    // A new client opens a new connection.
+    get(&server, "/faq.html").await;
+    assert_eq!(server.connections(), 2);
+    assert!(server.requests().iter().all(|r| r.connection.is_some()));
+}
+
+#[test]
+fn a_connection_with_no_request_counts() {
+    let server = FixtureServer::start("site-a").expect("start site-a");
+
+    let stream = std::net::TcpStream::connect(server.addr()).expect("connect");
+    drop(stream);
+
+    // The server accepts the connection on its own thread.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.connections() == 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(server.connections(), 1);
+    assert!(server.requests().is_empty());
+
+    server.clear_requests();
+    assert_eq!(server.connections(), 0);
+}

@@ -70,6 +70,8 @@ Before the comparison, webdiff gives each URL a normal form:
 
 The output hides the password of a URL with credentials, for example `https://review:***@staging.example/`.
 
+The crawl of each site sends at most 16 requests at the same time, and reuses its connections.
+
 The global options `--tld` and `--delay` apply to the crawls of both sites. With `--tld`, the crawl also
 finds pages on other top-level domains, but the comparison ignores them. Put them before `site`, for
 example `webdiff --delay 200 site <OLD> <NEW>`.

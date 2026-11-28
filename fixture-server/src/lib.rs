@@ -18,6 +18,8 @@
 //!   contain absolute URLs.
 //! - Each server records the requests that it receives. See
 //!   [`FixtureServer::requests`].
+//! - [`generated`] writes an old site and a new site of any size, for the
+//!   tests of a large crawl.
 //! - `GET /login?user=example&password=3x4mpl3` starts a cookie session, and
 //!   `GET /counter` gives 403 without it.
 //!
@@ -46,6 +48,7 @@
 //! ```
 
 pub mod files;
+pub mod generated;
 pub mod routes;
 
 mod app;
@@ -53,13 +56,14 @@ mod app;
 use std::future::IntoFuture;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use tokio::sync::oneshot;
 
-pub use app::{SESSION_PASSWORD, SESSION_USER};
+pub use app::{Connection, SESSION_PASSWORD, SESSION_USER};
 
 /// The errors of [`FixtureServer::start`] and [`FixtureServer::start_with`].
 #[derive(Debug, thiserror::Error)]
@@ -137,6 +141,11 @@ pub struct RecordedRequest {
     /// process share the clock, so a test can compare the times of two
     /// servers, for example to see that two crawls overlap.
     pub received: Instant,
+    /// The TCP connection that sent the request, with its ID and the
+    /// address of the client. It is `None` only when the router runs
+    /// without the connect info of [`FixtureServer`], for example in a unit
+    /// test of the router.
+    pub connection: Option<Connection>,
 }
 
 impl RecordedRequest {
@@ -170,6 +179,7 @@ impl RequestLog {
 pub struct FixtureServer {
     addr: SocketAddr,
     log: RequestLog,
+    accepted: Arc<AtomicUsize>,
     shutdown: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -210,18 +220,23 @@ impl FixtureServer {
         let addr = listener.local_addr()?;
 
         let log = RequestLog::default();
+        let accepted = Arc::new(AtomicUsize::new(0));
         let state = app::AppState::new(site_dir, routes, options.delay, addr, log.clone());
         let (shutdown, stop) = oneshot::channel::<()>();
         let (ready, started) = mpsc::channel::<std::io::Result<()>>();
 
         let thread = std::thread::Builder::new()
             .name(format!("fixture-server-{site}"))
-            .spawn(move || serve(listener, state, stop, ready))?;
+            .spawn({
+                let accepted = Arc::clone(&accepted);
+                move || serve(listener, state, accepted, stop, ready)
+            })?;
 
         match started.recv() {
             Ok(Ok(())) => Ok(Self {
                 addr,
                 log,
+                accepted,
                 shutdown: Some(shutdown),
                 thread: Some(thread),
             }),
@@ -256,9 +271,21 @@ impl FixtureServer {
         self.log.lock().iter().map(|r| r.path.clone()).collect()
     }
 
-    /// Removes all requests from the log.
+    /// The number of TCP connections that the server accepted since it
+    /// started, or since the last [`clear_requests`](Self::clear_requests).
+    ///
+    /// The count includes the connections that closed with no request. A
+    /// client can open such a connection and drop it, and the socket then
+    /// stays in `TIME_WAIT` on the machine of the client (b0013).
+    pub fn connections(&self) -> usize {
+        self.accepted.load(Ordering::Acquire)
+    }
+
+    /// Removes all requests from the log, and sets the count of
+    /// [`connections`](Self::connections) to 0.
     pub fn clear_requests(&self) {
         self.log.lock().clear();
+        self.accepted.store(0, Ordering::Release);
     }
 }
 
@@ -281,6 +308,7 @@ impl Drop for FixtureServer {
 fn serve(
     listener: std::net::TcpListener,
     state: app::AppState,
+    accepted: Arc<AtomicUsize>,
     stop: oneshot::Receiver<()>,
     ready: mpsc::Sender<std::io::Result<()>>,
 ) {
@@ -303,7 +331,10 @@ fn serve(
             }
         };
         let _ = ready.send(Ok(()));
-        let server = axum::serve(listener, app::router(state)).into_future();
+        // Count each accepted connection, also one that sends no request.
+        let listener = app::CountingListener::new(listener, accepted);
+        let app = app::router(state).into_make_service_with_connect_info::<Connection>();
+        let server = axum::serve(listener, app).into_future();
         tokio::select! {
             _ = server => {}
             _ = stop => {}

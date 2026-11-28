@@ -518,6 +518,7 @@ dependencies = [
  "clap",
  "env_logger",
  "spider",
+ "tempfile",
  "tokio",
  "webdiff",
  "webdiff-fixture-server",

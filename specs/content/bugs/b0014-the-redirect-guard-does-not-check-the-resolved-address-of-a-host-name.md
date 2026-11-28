@@ -61,29 +61,53 @@ policy resolves the name.
 
 ## Resolution
 
-The guard moved from `cli/src/crawl.rs` into `cli/src/guard.rs`, and it has
-a second part:
+The guard moved from `cli/src/crawl.rs` into `cli/src/guard.rs`. It has a
+second part, `GuardedResolver`, the DNS resolver of the client:
 
-- `GuardedResolver` is the DNS resolver of the client. It wraps the DNS
-  cache of `spider` (`spider::utils::dns_cache::shared_dns_cache`), so the
-  crawl keeps the cache. For each host other than the start host, it refuses
-  the lookup when an address of the answer is internal. The check runs at
-  each new connection, so the address that it checks is the address that
-  the client connects to. This stops DNS rebinding.
-- The start host can be internal, as the user names it. The resolver
-  records when its name resolves to an internal address. Then the redirect
-  policy treats an other port of that name as an other internal service,
-  with the rule of b0011 that an other port is an other site. Example: a
-  crawl of `http://staging.company.example:8080/`, where the name resolves
-  to `10.0.0.5`, refuses a redirect to port 2375 of the same name.
+- It wraps the DNS cache of `spider`
+  (`spider::utils::dns_cache::shared_dns_cache`), so the crawl keeps the
+  cache.
+- For each host other than the start host, it refuses a lookup when an
+  address of the answer is internal. It runs at each new connection, so it
+  checks the address that the client connects to.
+- The start host can be internal, as the user names it. The first answer
+  sets its class, public or internal. When the class is public, the resolver
+  refuses a later internal answer, so DNS rebinding of the start host does
+  not pass. The code review of PR #19 found this case.
+- The redirect policy reads the class. So an other port of a start name
+  with an internal address is an other internal service. Example: a crawl of
+  `http://staging.company.example:8080/`, where the name resolves to
+  `10.0.0.5`, refuses a redirect to port 2375 of the name.
 - The client calls the resolver only for a host name. The redirect policy
   checks an IP address in the URL, as before.
-- Tests:
-  - 3 unit tests of the resolver, with a fixed inner resolver, so no test
-    needs DNS: an internal answer, a mixed answer, a public answer, and an
-    internal start host.
-  - 1 unit test of the port rule for a start name with an internal address.
-  - `a_start_host_name_that_resolves_to_loopback_is_crawled` crawls
-    `http://localhost:<port>/` through the resolver. With a resolver that
-    refuses the start host too, the test fails.
+
+The user decided three points on 2026-11-28, after the code review of
+PR #19:
+
+- **Proxy:** the crawl uses the proxy of the environment or of the system,
+  as before. The resolver lets the proxy hosts pass. It asks the proxy
+  matcher of `hyper-util`, which reqwest uses too, for the proxy of an
+  `http` URL and of an `https` URL. Through a proxy, the proxy resolves the
+  names of the targets, so only the redirect policy applies. `cli/README.md`
+  says so.
+- **Scheme:** an other scheme of the start host is an other site, as an
+  other port is. So the policy refuses a redirect from `http` to `https` on
+  an internal start host. `same_service` compares the scheme too.
+- **Related names:** only the exact start host can resolve to an internal
+  address. `www.<start>` and the other names of the same domain cannot.
+
+Tests:
+
+- 6 unit tests of the resolver, with a fixed inner resolver, so no test
+  needs DNS. They cover an internal answer, a mixed answer, a public answer,
+  an internal start host, DNS rebinding of a public start host, a start
+  host that stays internal, and a proxy host.
+- Unit tests of the port rule and of the scheme rule for an internal start.
+- `apply_installs_the_resolver_and_shares_the_class_with_the_policy` builds
+  a client with `apply_with` and sends requests to a fixture server. A name
+  that is not the start host fails, and a redirect to an other port of the
+  start host fails. The test fails with no resolver, and with a policy that
+  has its own record of the class.
+- `a_start_host_name_that_resolves_to_loopback_is_crawled` crawls
+  `http://localhost:<port>/` through the resolver.
 - The benchmark uses IP addresses, so it does not use the resolver.

@@ -1,6 +1,6 @@
 //! The guard of the crawl against requests to internal services.
 //!
-//! A crawl starts on a host that the user names, and the user can name an
+//! A crawl starts on a host that the user names. The user can name an
 //! internal host, for example a staging site on `10.0.0.5` or `localhost`.
 //! But a page of a site must not send the crawl to an other internal service,
 //! for example a cloud metadata service. The guard has two parts:
@@ -10,12 +10,15 @@
 //!   URL (b0011).
 //! - The DNS resolver ([`GuardedResolver`]) checks the addresses that a host
 //!   name resolves to, when the client connects (b0014). So a name that
-//!   resolves to an internal address does not pass, also when the answer of
-//!   DNS changes between two lookups.
+//!   resolves to an internal address does not pass. A start host that
+//!   resolved to public addresses cannot change to an internal address.
+//!
+//! Through a proxy, the proxy resolves the names of the targets, so only
+//! the redirect policy applies (see [`proxy_hosts`]).
 
 use std::net::IpAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use spider::reqwest::ClientBuilder;
 use spider::reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -26,46 +29,114 @@ use webdiff::url::Url;
 /// redirect policy, and the DNS resolver around the DNS cache of `spider`.
 /// `limit` is the redirect limit of `spider`.
 pub fn apply(builder: ClientBuilder, start: &Url, limit: usize) -> ClientBuilder {
-    let resolved_internal = Arc::new(AtomicBool::new(false));
+    apply_with(
+        builder,
+        start,
+        limit,
+        spider::utils::dns_cache::shared_dns_cache(),
+        proxy_hosts(),
+    )
+}
+
+/// [`apply`] with a given inner resolver and given proxy hosts, for the
+/// tests. The redirect policy and the resolver share one record of the
+/// start host.
+fn apply_with(
+    builder: ClientBuilder,
+    start: &Url,
+    limit: usize,
+    inner: Arc<dyn Resolve>,
+    proxy_hosts: Vec<String>,
+) -> ClientBuilder {
+    let start_class = Arc::new(AtomicU8::new(UNKNOWN));
     let resolver = GuardedResolver {
-        inner: spider::utils::dns_cache::shared_dns_cache(),
+        inner,
         start_host: start.host_str().unwrap_or_default().to_owned(),
-        start_internal: Arc::clone(&resolved_internal),
+        start_class: Arc::clone(&start_class),
+        proxy_hosts,
     };
     builder
-        .redirect(redirect_policy(start, limit, resolved_internal))
+        .redirect(redirect_policy(start, limit, start_class))
         .dns_resolver(Arc::new(resolver))
 }
+
+/// The hosts of the proxies that the client uses: from `HTTP_PROXY`,
+/// `HTTPS_PROXY`, and `ALL_PROXY`, and from the proxy settings of the system.
+///
+/// reqwest finds its proxies with the same matcher of `hyper-util`. Through
+/// a proxy, the client resolves only the proxy host, and the proxy resolves
+/// the target. So the resolver lets the proxy hosts pass, and it cannot
+/// check the targets.
+fn proxy_hosts() -> Vec<String> {
+    let matcher = hyper_util::client::proxy::matcher::Matcher::from_system();
+    let mut hosts = Vec::new();
+    for sample in ["http://webdiff.invalid/", "https://webdiff.invalid/"] {
+        let Ok(uri) = sample.parse::<http::Uri>() else {
+            continue;
+        };
+        let host = matcher
+            .intercept(&uri)
+            .and_then(|intercept| intercept.uri().host().map(str::to_ascii_lowercase));
+        if let Some(host) = host
+            && !hosts.contains(&host)
+        {
+            hosts.push(host);
+        }
+    }
+    hosts
+}
+
+/// The class of the start host is not known yet.
+const UNKNOWN: u8 = 0;
+/// The first answer for the start host had only public addresses.
+const PUBLIC: u8 = 1;
+/// The first answer for the start host had an internal address.
+const INTERNAL: u8 = 2;
 
 /// A DNS resolver that refuses an internal address for each host other than
 /// the start host (b0014).
 ///
 /// The client calls the resolver for each new connection to a host name,
-/// not for an IP address in the URL. The redirect policy checks those. The
-/// resolver also records whether the start host resolves to an internal
-/// address, so the redirect policy can treat an other port of that host as
-/// an other internal service.
+/// not for an IP address in the URL. The redirect policy checks those.
+///
+/// The start host can be internal, but its class cannot change. The first
+/// answer sets the class. When it was public, a later internal answer is DNS
+/// rebinding, and the resolver refuses it. The redirect policy reads the
+/// class: an other port of an internal start host is an other internal
+/// service.
 struct GuardedResolver {
     /// The resolver that does the lookup: the DNS cache of `spider`.
     inner: Arc<dyn Resolve>,
-    /// The host of the start URL. Its addresses can be internal.
+    /// The host of the start URL.
     start_host: String,
-    /// Set to true when the start host resolves to an internal address.
-    start_internal: Arc<AtomicBool>,
+    /// The class of the start host: [`UNKNOWN`], [`PUBLIC`], or [`INTERNAL`].
+    start_class: Arc<AtomicU8>,
+    /// The hosts of the proxies (see [`proxy_hosts`]). They pass with no check.
+    proxy_hosts: Vec<String>,
 }
 
 impl Resolve for GuardedResolver {
     fn resolve(&self, name: Name) -> Resolving {
-        let host = name.as_str().to_owned();
+        let host = name.as_str().to_ascii_lowercase();
         let start = host.eq_ignore_ascii_case(&self.start_host);
+        let proxy = self.proxy_hosts.contains(&host);
         let inner = Arc::clone(&self.inner);
-        let start_internal = Arc::clone(&self.start_internal);
+        let start_class = Arc::clone(&self.start_class);
         Box::pin(async move {
             let addrs: Vec<std::net::SocketAddr> = inner.resolve(name).await?.collect();
             let internal = addrs.iter().any(|addr| internal_ip(addr.ip()));
-            if start {
-                if internal {
-                    start_internal.store(true, Ordering::Release);
+            if proxy {
+                // The proxy resolves the target. See `proxy_hosts`.
+            } else if start {
+                let class = if internal { INTERNAL } else { PUBLIC };
+                let first = start_class
+                    .compare_exchange(UNKNOWN, class, Ordering::AcqRel, Ordering::Acquire)
+                    .unwrap_or_else(|known| known);
+                if first == PUBLIC && internal {
+                    return Err(format!(
+                        "the start host {host} resolved to public addresses first, and now to an internal address"
+                    )
+                    .into());
                 }
             } else if internal {
                 return Err(format!(
@@ -99,8 +170,9 @@ enum Redirect {
 
 /// Decides about a redirect to `target` in a crawl that started at `start`.
 ///
-/// `start_internal` is true when the start host is internal, by its address
-/// or by the addresses of its name (see [`GuardedResolver`]).
+/// `start_internal` is true when the start host is internal: by the IP
+/// address in its URL, or by the addresses of its name (see
+/// [`GuardedResolver`]).
 ///
 /// `chain` is the number of URLs that the redirect chain requested so far,
 /// with the first URL. So it is 1 at the first redirect, as
@@ -140,26 +212,28 @@ fn redirect_decision(
     Redirect::Follow
 }
 
-/// True when `target` is on the host and the port of `start`.
+/// True when `target` has the scheme, the host, and the port of `start`.
 ///
-/// An other port of the same host is an other site: an old site and a new
-/// site can run on one host, and an other port can be an other service, for
-/// example the Docker API on port 2375. So a redirect from `http` to `https`
-/// on an internal host (port 80 to port 443) leaves the site, too.
+/// The user decided that an other port or an other scheme of the same host
+/// is an other site. An old site and a new site can run on one host, and an
+/// other port can be an other service, for example the Docker API on port
+/// 2375. So a redirect from `http` to `https` on an internal host leaves the
+/// site, too.
 fn same_service(start: &Url, target: &Url) -> bool {
     start.host_str().is_some()
+        && target.scheme() == start.scheme()
         && target.host_str() == start.host_str()
         && target.port_or_known_default() == start.port_or_known_default()
 }
 
 /// The redirect policy of the crawl that starts at `start`, with the decision
-/// of [`redirect_decision`]. `resolved_internal` is the record of
-/// [`GuardedResolver`] for the start host.
-fn redirect_policy(start: &Url, limit: usize, resolved_internal: Arc<AtomicBool>) -> Policy {
+/// of [`redirect_decision`]. `start_class` is the class of the start host,
+/// from [`GuardedResolver`].
+fn redirect_policy(start: &Url, limit: usize, start_class: Arc<AtomicU8>) -> Policy {
     let start = start.clone();
     let literal_internal = is_internal(&start);
     Policy::custom(move |attempt| {
-        let start_internal = literal_internal || resolved_internal.load(Ordering::Acquire);
+        let start_internal = literal_internal || start_class.load(Ordering::Acquire) == INTERNAL;
         match redirect_decision(
             &start,
             attempt.url(),
@@ -448,13 +522,14 @@ mod tests {
         }
     }
 
-    /// A guarded resolver for the start host `start.example`, around a
-    /// resolver that gives `ips`.
+    /// A guarded resolver for the start host `start.example` and the proxy
+    /// host `proxy.example`, around a resolver that gives `ips`.
     fn guarded(ips: &[&str]) -> GuardedResolver {
         GuardedResolver {
             inner: Arc::new(Fixed(ips.iter().map(|ip| ip.parse().unwrap()).collect())),
             start_host: "start.example".to_owned(),
-            start_internal: Arc::new(AtomicBool::new(false)),
+            start_class: Arc::new(AtomicU8::new(UNKNOWN)),
+            proxy_hosts: vec!["proxy.example".to_owned()],
         }
     }
 
@@ -485,7 +560,7 @@ mod tests {
         let resolver = guarded(&["93.184.215.14", "2606:2800:21f:cb07:6820:80da:af6b:8b2c"]);
         let ips = lookup(&resolver, "www.new.example").await.unwrap();
         assert_eq!(ips.len(), 2);
-        assert!(!resolver.start_internal.load(Ordering::Acquire));
+        assert_eq!(resolver.start_class.load(Ordering::Acquire), UNKNOWN);
     }
 
     #[tokio::test]
@@ -493,6 +568,125 @@ mod tests {
         let resolver = guarded(&["10.0.0.5"]);
         let ips = lookup(&resolver, "START.example").await.unwrap();
         assert_eq!(ips, ["10.0.0.5".parse::<IpAddr>().unwrap()]);
-        assert!(resolver.start_internal.load(Ordering::Acquire));
+        assert_eq!(resolver.start_class.load(Ordering::Acquire), INTERNAL);
+    }
+
+    #[tokio::test]
+    async fn a_public_start_host_cannot_change_to_an_internal_address() {
+        // DNS rebinding: the first answer is public, a later one internal.
+        let resolver = guarded(&["93.184.215.14"]);
+        lookup(&resolver, "start.example").await.unwrap();
+        assert_eq!(resolver.start_class.load(Ordering::Acquire), PUBLIC);
+
+        let rebound = GuardedResolver {
+            inner: Arc::new(Fixed(vec!["169.254.169.254".parse().unwrap()])),
+            ..resolver
+        };
+        let error = lookup(&rebound, "start.example").await.unwrap_err();
+        assert!(error.contains("public addresses first"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn an_internal_start_host_stays_internal() {
+        let resolver = guarded(&["10.0.0.5"]);
+        lookup(&resolver, "start.example").await.unwrap();
+        let public = GuardedResolver {
+            inner: Arc::new(Fixed(vec!["93.184.215.14".parse().unwrap()])),
+            ..resolver
+        };
+        lookup(&public, "start.example").await.unwrap();
+        assert_eq!(public.start_class.load(Ordering::Acquire), INTERNAL);
+    }
+
+    #[tokio::test]
+    async fn a_proxy_host_passes_also_with_an_internal_address() {
+        let resolver = guarded(&["10.1.2.3"]);
+        assert!(lookup(&resolver, "proxy.example").await.is_ok());
+        assert!(lookup(&resolver, "other.example").await.is_err());
+    }
+
+    #[test]
+    fn an_other_scheme_on_the_same_port_is_an_other_site() {
+        assert!(matches!(
+            first("http://10.0.0.5:8443/", "https://10.0.0.5:8443/"),
+            Redirect::Refuse(_)
+        ));
+        assert!(!same_service(
+            &url("http://a.example/"),
+            &url("https://a.example/")
+        ));
+    }
+
+    /// The messages of an error and of each of its sources.
+    fn chain(error: &dyn std::error::Error) -> String {
+        let mut text = error.to_string();
+        let mut source = error.source();
+        while let Some(inner) = source {
+            text.push_str(" | ");
+            text.push_str(&inner.to_string());
+            source = inner.source();
+        }
+        text
+    }
+
+    #[tokio::test]
+    async fn apply_installs_the_resolver_and_shares_the_class_with_the_policy() {
+        // A site with a redirect to an other port of the start host.
+        let dir = tempfile::tempdir().unwrap();
+        let site = dir.path().join("guard");
+        std::fs::create_dir_all(&site).unwrap();
+        std::fs::write(site.join("index.html"), "<html><body>start</body></html>").unwrap();
+        std::fs::write(
+            site.join("_routes.toml"),
+            "[[redirect]]\nfrom = \"/to-other-port\"\nto = \"http://start.test:1/x\"\nstatus = 301\n",
+        )
+        .unwrap();
+        let options = webdiff_fixture_server::Options {
+            sites_dir: dir.path().to_path_buf(),
+            ..Default::default()
+        };
+        let server = webdiff_fixture_server::FixtureServer::start_with("guard", options).unwrap();
+        let port = server.addr().port();
+
+        // Each name resolves to the fixture server on 127.0.0.1.
+        let start = url(&format!("http://start.test:{port}/"));
+        let client = apply_with(
+            ClientBuilder::new().no_proxy(),
+            &start,
+            7,
+            Arc::new(Fixed(vec!["127.0.0.1".parse().unwrap()])),
+            Vec::new(),
+        )
+        .build()
+        .unwrap();
+
+        // The start host can be internal.
+        let response = client.get(start.as_str()).send().await.unwrap();
+        assert!(response.status().is_success());
+
+        // An other name with an internal address: the resolver refuses it.
+        let error = client
+            .get(format!("http://other.test:{port}/"))
+            .send()
+            .await
+            .unwrap_err();
+        assert!(
+            chain(&error).contains("resolves to an internal address"),
+            "{}",
+            chain(&error)
+        );
+
+        // The start host resolved to an internal address, so the policy
+        // refuses an other port of it.
+        let error = client
+            .get(format!("http://start.test:{port}/to-other-port"))
+            .send()
+            .await
+            .unwrap_err();
+        assert!(
+            chain(&error).contains("an other internal service"),
+            "{}",
+            chain(&error)
+        );
     }
 }

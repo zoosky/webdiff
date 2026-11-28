@@ -93,7 +93,7 @@ cargo doc-md -p spider -p reqwest
 
   The folder does not name the version. When the API differs between the
   versions, read the source of the version that you need.
-- The Markdown files leave out the generic parameters of a type, for
+- The Markdown files do not show the generic parameters of a type, for
   example the `Output` of a boxed `Future`. For an exact signature, read
   the source in `~/.cargo/registry/src/`, in the folder of the version in
   `Cargo.lock`.

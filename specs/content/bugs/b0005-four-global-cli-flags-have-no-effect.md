@@ -32,8 +32,8 @@ a full crawl
 
 clap parses them, and the program ignores them. The help does not say so.
 
-The help of `--verbose` says "Print page visited on standard output". The
-flag turns on `info` logs through `env_logger`, which writes to stderr.
+The help text of `--verbose` said "Print page visited on standard output",
+but the logs go to stderr. f0006 (PR #14) corrected it.
 
 ## Reproduction
 
@@ -45,6 +45,5 @@ in the CLI.
 
 - Apply each flag to the `spider` `Website`. f0008 defines the full set of
   crawl controls, so fix this bug as the first step of f0008.
-- Correct the help text of `--verbose`.
 - Add a test for each flag against the fixture server of f0002. For example,
   `--limit 3` requests no more than three pages.

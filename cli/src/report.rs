@@ -1,0 +1,224 @@
+//! The JSON report of the `site` command.
+//!
+//! `cli/README.md` describes the schema. Change [`SCHEMA_VERSION`] when a
+//! field changes its meaning, or when you remove a field. A new field does
+//! not need a new version. The report hides the password of each URL, as the text output
+//! does.
+
+use serde::Serialize;
+use webdiff::inventory::{Comparison, Inventory};
+use webdiff::url::Url;
+
+use crate::crawl::shown;
+
+/// The version of the schema of the JSON report.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// The JSON report of one `site` comparison.
+#[derive(Debug, Serialize)]
+pub struct Report {
+    /// The schema version ([`SCHEMA_VERSION`]).
+    pub schema_version: u32,
+    /// The program that wrote the report.
+    pub tool: Tool,
+    /// The command, `site`.
+    pub command: &'static str,
+    /// The two sites.
+    pub sites: Sites,
+    /// The options of the comparison.
+    pub options: Options,
+    /// The number of entries of each result class.
+    pub summary: Summary,
+    /// The result classes that give exit status 1.
+    pub fail_on: Vec<&'static str>,
+    /// True when a class of `fail_on` has an entry, so the exit status is 1.
+    pub failed: bool,
+    /// The entries of each result class, sorted by URL.
+    pub results: Results,
+}
+
+/// The program that wrote the report.
+#[derive(Debug, Serialize)]
+pub struct Tool {
+    /// `webdiff`.
+    pub name: &'static str,
+    /// The version of the CLI.
+    pub version: &'static str,
+}
+
+/// The old site and the new site.
+#[derive(Debug, Serialize)]
+pub struct Sites {
+    /// The old site.
+    pub old: Site,
+    /// The new site.
+    pub new: Site,
+}
+
+/// One site of the comparison.
+#[derive(Debug, Serialize)]
+pub struct Site {
+    /// The start URL, in the normal form of the URL parser, with the
+    /// password hidden.
+    pub start: String,
+    /// The origin where the crawl landed, after the redirects of the start
+    /// URL.
+    pub origin: String,
+    /// The number of pages of the site.
+    pub pages: usize,
+    /// The number of crawled URLs on other hosts, which the comparison
+    /// ignores.
+    pub other_hosts: usize,
+}
+
+/// The options of the comparison.
+#[derive(Debug, Serialize)]
+pub struct Options {
+    /// The mapping rules, in order, in the form `FROM=TO`.
+    pub rules: Vec<String>,
+    /// `ignore` or `keep`: the rule for a trailing slash.
+    pub trailing_slash: &'static str,
+}
+
+/// The number of entries of each result class.
+#[derive(Debug, Serialize)]
+pub struct Summary {
+    /// The pages of the old site that exist on the new site.
+    pub matched: usize,
+    /// The pages of the old site that do not exist on the new site.
+    pub missing: usize,
+    /// The pages of the new site that no page of the old site maps to.
+    pub new: usize,
+}
+
+/// The entries of each result class.
+#[derive(Debug, Serialize)]
+pub struct Results {
+    /// The matched pages.
+    pub matched: Vec<Matched>,
+    /// The missing pages.
+    pub missing: Vec<Missing>,
+    /// The new pages.
+    pub new: Vec<New>,
+}
+
+/// A page of the old site that exists on the new site.
+#[derive(Debug, Serialize)]
+pub struct Matched {
+    /// The URL of the page on the old site.
+    pub old: String,
+    /// The URL on the new site that matched the expected URL.
+    pub new: String,
+    /// The final URL, when `new` redirects to an other location. It is
+    /// `null` when the page is at the expected URL.
+    pub redirect: Option<String>,
+}
+
+/// A page of the old site that does not exist on the new site.
+#[derive(Debug, Serialize)]
+pub struct Missing {
+    /// The URL of the page on the old site.
+    pub old: String,
+    /// The URL where the page was expected on the new site.
+    pub expected: String,
+    /// The HTTP status of the expected URL. It is `null` when the crawl of
+    /// the new site did not find the URL.
+    pub status: Option<u16>,
+}
+
+/// A page of the new site that no page of the old site maps to.
+#[derive(Debug, Serialize)]
+pub struct New {
+    /// The URL of the page.
+    pub url: String,
+}
+
+/// The two crawled sites of a comparison, with their start URLs.
+pub struct Input<'a> {
+    /// The start URL and the inventory of the old site.
+    pub old: (&'a Url, &'a Inventory),
+    /// The start URL and the inventory of the new site.
+    pub new: (&'a Url, &'a Inventory),
+    /// The mapping rules, in their text form.
+    pub rules: Vec<String>,
+    /// True for `--strict-trailing-slash`.
+    pub strict_trailing_slash: bool,
+    /// The names of the classes of `--fail-on`.
+    pub fail_on: Vec<&'static str>,
+    /// True when a class of `--fail-on` has an entry.
+    pub failed: bool,
+}
+
+impl Report {
+    /// The report of `comparison`.
+    pub fn new(input: Input<'_>, comparison: &Comparison) -> Self {
+        let site = |(start, inventory): (&Url, &Inventory), pages| Site {
+            start: shown(start),
+            origin: shown(inventory.origin()),
+            pages,
+            other_hosts: inventory.other_hosts().len(),
+        };
+        Self {
+            schema_version: SCHEMA_VERSION,
+            tool: Tool {
+                name: "webdiff",
+                version: env!("CARGO_PKG_VERSION"),
+            },
+            command: "site",
+            sites: Sites {
+                old: site(input.old, comparison.old_pages),
+                new: site(input.new, comparison.new_pages),
+            },
+            options: Options {
+                rules: input.rules,
+                trailing_slash: if input.strict_trailing_slash {
+                    "keep"
+                } else {
+                    "ignore"
+                },
+            },
+            summary: Summary {
+                matched: comparison.matched.len(),
+                missing: comparison.missing.len(),
+                new: comparison.new.len(),
+            },
+            fail_on: input.fail_on,
+            failed: input.failed,
+            results: Results {
+                matched: comparison
+                    .matched
+                    .iter()
+                    .map(|matched| Matched {
+                        old: shown(matched.old.location()),
+                        new: shown(&matched.found),
+                        redirect: matched.redirect.as_ref().map(shown),
+                    })
+                    .collect(),
+                missing: comparison
+                    .missing
+                    .iter()
+                    .map(|missing| Missing {
+                        old: shown(missing.old.location()),
+                        expected: shown(&missing.expected),
+                        status: missing.status,
+                    })
+                    .collect(),
+                new: comparison
+                    .new
+                    .iter()
+                    .map(|page| New {
+                        url: shown(page.location()),
+                    })
+                    .collect(),
+            },
+        }
+    }
+
+    /// The report as pretty JSON, with a final newline.
+    pub fn to_json(&self) -> String {
+        // A struct of strings, numbers, and lists always serializes.
+        let mut json = serde_json::to_string_pretty(self).unwrap_or_default();
+        json.push('\n');
+        json
+    }
+}

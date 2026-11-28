@@ -14,7 +14,10 @@
   - `--strict-trailing-slash` treats `/blog/` and `/blog` as different pages.
   - The comparison ignores pages on other hosts, for example the target of a link to another site.
   - The output hides the password of a URL with credentials.
-  - An invalid argument, or a site with no reachable page, gives exit status 2.
+  - `--format json` writes the full JSON report (schema version 1), and `--output <FILE>` writes the result
+    into a file. The text output lists the first 20 entries of each class.
+  - The exit status is 0 for a complete comparison. It is 1 when a class of `--fail-on` (default `missing`)
+    has an entry. It is 2 for an invalid argument, or for a site with no reachable page.
 - The `inventory` module of the `webdiff` crate: `CrawledPage`, `Inventory`, `Normalizer`, `MapRule`,
   `UrlMapper`, and `compare`. It does no network I/O, so another tool can compare the crawls that it makes
   itself.

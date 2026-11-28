@@ -25,12 +25,21 @@ fn servers(dir: &std::path::Path) -> (Expected, FixtureServer, FixtureServer) {
     (expected, old, new)
 }
 
-/// Runs `webdiff site` on the two servers.
-fn site(old: &FixtureServer, new: &FixtureServer) -> Output {
+/// Runs `webdiff site` on the two servers, with `extra` arguments. The
+/// generated sites have missing pages, so `--fail-on none` keeps the exit
+/// status at 0.
+fn site_with(old: &FixtureServer, new: &FixtureServer, extra: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_webdiff"))
-        .args(["site", &old.url(), &new.url(), "--map", MAP_RULE])
+        .args(["site", &old.url(), &new.url(), "--fail-on", "none"])
+        .args(extra)
         .output()
         .expect("run webdiff")
+}
+
+/// Runs `webdiff site` on the two servers, with the mapping rule of the
+/// generated sites.
+fn site(old: &FixtureServer, new: &FixtureServer) -> Output {
+    site_with(old, new, &["--map", MAP_RULE])
 }
 
 /// Asserts the counts of the generated sites. A lost page changes them.
@@ -83,4 +92,43 @@ fn the_crawl_reuses_its_connections() {
             requests.len()
         );
     }
+}
+
+#[test]
+fn the_text_lists_the_first_20_entries_of_a_class() {
+    let dir = tempfile::tempdir().expect("create a temporary directory");
+    let (expected, old, new) = servers(dir.path());
+
+    // Without the rule, the 51 pages of the moved section are missing and
+    // new. One of them on each side is a known difference already, so each
+    // class gets 50 more entries.
+    let output = site_with(&old, &new, &[]);
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+    let missing = expected.missing + 50;
+    let new_pages = expected.new + 50;
+    assert_eq!(
+        stdout.lines().filter(|l| l.starts_with("missing ")).count(),
+        20
+    );
+    assert_eq!(stdout.lines().filter(|l| l.starts_with("new ")).count(), 20);
+    assert!(
+        stdout.contains(&format!(
+            "... and {} other missing pages. The JSON report (--format json) lists all of them.",
+            missing - 20
+        )),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains(&format!("... and {} other new pages.", new_pages - 20)),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains(&format!(
+            "Matched: {}. Missing: {missing}. New: {new_pages}.",
+            expected.matched - 50
+        )),
+        "{stdout}"
+    );
 }

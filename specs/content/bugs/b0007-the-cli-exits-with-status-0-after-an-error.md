@@ -25,11 +25,11 @@ command (f0004) exits with status 2 after an error. The other error paths
 print a message and return `ExitCode::SUCCESS`, so the exit status is 0:
 
 - With no subcommand, `main` prints "No command provided." and returns
-  (`main.rs:66`).
+  (`main.rs:79`).
 - When `Website::build()` fails for `webdiff page`, `main` prints the
-  message of `crawl::website` and returns (`main.rs:29-33`).
+  message of `crawl::website` and returns (`main.rs:30-34`).
 
-Also, `main.rs:46` calls `.unwrap()` on the write to stdout. A closed pipe
+Also, `main.rs:47` calls `.unwrap()` on the write to stdout. A closed pipe
 makes the program panic with exit status 101, not end cleanly.
 
 ## Reproduction

@@ -6,6 +6,7 @@ Use webdiff as command line program.
 
 ```bash
 webdiff site <OLD> <NEW> [--map <RULE>]... [--strict-trailing-slash]
+             [--format text|json] [--output <FILE>] [--fail-on <CLASSES>]
 ```
 
 The command crawls the old site and the new site at the same time, with the same crawl settings. Then it
@@ -29,7 +30,8 @@ A page is a response with a 2xx status. A broken link (for example a 404) is not
 page on an other host, for example the target of a link that redirects to another site, is not part of the
 comparison. The output says how many of these pages the comparison ignores.
 
-The output has one line for each missing page and each new page, and the counts:
+The text output (`--format text`, the default) has one line for each missing page and each new page, and
+the counts. It lists the first 20 entries of each class, and says how many other entries there are:
 
 ```text
 Compared 9 pages of https://www.old.example/ with 9 pages of https://www.new.example/.
@@ -37,6 +39,10 @@ missing  https://www.old.example/team.html -> https://www.new.example/team.html 
 new      https://www.new.example/blog/
 Matched: 8. Missing: 1. New: 1.
 ```
+
+`--format json` writes the full JSON report (see [JSON report](#json-report)). `--output <FILE>` writes the
+result into a file, in either format, and nothing to stdout. The logs of `--verbose` go to stderr, so stdout
+holds only the result.
 
 ### Mapping rules
 
@@ -65,8 +71,45 @@ Before the comparison, webdiff gives each URL a normal form:
 
 | Status | Meaning |
 |--------|---------|
-| 0 | The comparison is complete. Missing pages and new pages do not change the status yet (f0006) |
-| 2 | An invalid argument, or a site with no reachable page |
+| 0 | The comparison is complete, and no class of `--fail-on` has an entry |
+| 1 | The comparison is complete, and a class of `--fail-on` has one or more entries |
+| 2 | The run failed: an invalid argument, or a site with no reachable page |
+
+`--fail-on` names the result classes that give exit status 1, separated by commas: `missing`, `new`, or
+both. The default is `missing`. `--fail-on none` gives exit status 0 for each complete comparison. With exit
+status 1, a line on stderr names the classes and their counts:
+
+```text
+webdiff: the comparison found 1 missing page. The exit status is 1, because of --fail-on missing.
+```
+
+A CI job can use the exit status directly:
+
+```bash
+webdiff site https://www.old.example/ https://staging.new.example/ --map /de/produkte/=/de/products/ \
+  --format json --output webdiff-report.json
+```
+
+### JSON report
+
+The report has the schema version 1. A change of the meaning of a field, or the removal of a field, gives a
+new version. A new field does not. `cli/tests/data/site-report.json` is a complete example, from the fixture sites.
+
+| Field | Content |
+|-------|---------|
+| `schema_version` | `1` |
+| `tool` | `name` (`webdiff`) and `version` |
+| `command` | `site` |
+| `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, and `other_hosts` (the crawled URLs on other hosts, which the comparison ignores) |
+| `options` | `rules` (the mapping rules in the form `FROM=TO`, in order) and `trailing_slash` (`ignore` or `keep`) |
+| `summary` | The counts `matched`, `missing`, and `new` |
+| `fail_on` | The classes of `--fail-on`. `--fail-on none` gives `[]` |
+| `failed` | `true` when the exit status is 1 |
+| `results.matched` | `old`, `new` (the URL on the new site that matched the expected URL), and `redirect` (the final URL when `new` redirects, else `null`) |
+| `results.missing` | `old`, `expected` (the expected URL on the new site), and `status` (its HTTP status, or `null` when the crawl did not find it) |
+| `results.new` | `url` |
+
+The lists are sorted by URL. Each URL hides its password (`***`), as in the text output.
 
 The output hides the password of a URL with credentials, for example `https://review:***@staging.example/`.
 

@@ -57,6 +57,7 @@ uploads the result file as an artifact, and the release steps in
 
 A change of more than 10 percent gives a warning, not a failure. Shared
 runners can differ by 10 to 20 percent between two runs of the same code.
-The instruction count changes less than the wall time, so look at it
-first. `compare` also says when the two runs come from different machines
-or toolchains.
+On a machine with access to the CPU counters, the instruction count
+changes less than the wall time, so look at it first. The GitHub runners
+give no access, so their result files have no instruction count. `compare`
+also says when the two runs come from different machines or toolchains.

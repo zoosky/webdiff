@@ -65,9 +65,16 @@ pub use self::pages::{CrawledPage, Inventory};
 pub struct Matched {
     /// The page of the old site.
     pub old: CrawledPage,
-    /// The page of the new site. Its [`url`](CrawledPage::url) can redirect
-    /// to a different [`location`](CrawledPage::location).
+    /// The crawled page of the new site. Its [`url`](CrawledPage::url) can
+    /// redirect to a different [`location`](CrawledPage::location).
     pub new: CrawledPage,
+    /// The URL on the new site that matched the expected URL: the location
+    /// of [`new`](Self::new) when the page is at the expected URL, else the
+    /// requested URL of `new`, which redirects.
+    pub found: Url,
+    /// The final URL when [`found`](Self::found) redirects to an other
+    /// location, or `None` when the page is at the expected URL.
+    pub redirect: Option<Url>,
 }
 
 /// A page of the old site that does not exist on the new site.
@@ -153,15 +160,22 @@ pub fn compare(
         let expected = mapper.map(&normalizer.normalize(page.location()));
         let expected_key = normalizer.key(&expected);
         let found = index.get(&expected_key).map(|&i| &new_pages[i]);
-        reached.insert(expected_key);
+        reached.insert(expected_key.clone());
         match found {
             Some(found) => {
                 reached.insert(normalizer.key(&found.url));
                 reached.insert(normalizer.key(found.location()));
                 if found.is_success() {
+                    let direct = normalizer.key(found.location()) == expected_key;
                     result.matched.push(Matched {
                         old: page.clone(),
                         new: found.clone(),
+                        found: if direct {
+                            found.location().clone()
+                        } else {
+                            found.url.clone()
+                        },
+                        redirect: (!direct).then(|| found.location().clone()),
                     });
                 } else {
                     result.missing.push(Missing {
@@ -218,16 +232,23 @@ fn by_url(a: &CrawledPage, b: &CrawledPage) -> Ordering {
 /// When two pages have the same key, the better page wins, so the result
 /// does not depend on the crawl order:
 ///
-/// 1. A 2xx page with its location at the key, with no redirect away.
-/// 2. A 2xx page that redirects from the key to an other location.
-/// 3. A page with an other status.
+/// 1. A 2xx page that the crawl requested at the key, with no redirect.
+/// 2. A 2xx page at the key that the crawl reached with a redirect from an
+///    other URL.
+/// 3. A 2xx page that redirects from the key to an other location.
+/// 4. A page with an other status.
 ///
 /// Between two pages of the same rank, the page with the lower URL wins.
 fn index_by_key(pages: &[CrawledPage], normalizer: &Normalizer) -> HashMap<String, usize> {
-    let rank = |page: &CrawledPage, key: &str| match page.is_success() {
-        true if normalizer.key(page.location()) == key => 0,
-        true => 1,
-        false => 2,
+    let rank = |page: &CrawledPage, key: &str| {
+        let at_key = normalizer.key(page.location()) == key;
+        let requested = normalizer.key(&page.url) == key;
+        match (page.is_success(), at_key, requested) {
+            (true, true, true) => 0,
+            (true, true, false) => 1,
+            (true, false, _) => 2,
+            (false, _, _) => 3,
+        }
     };
     let mut index: HashMap<String, usize> = HashMap::new();
     for (i, page) in pages.iter().enumerate() {
@@ -450,6 +471,44 @@ mod tests {
         assert_eq!(one, other);
         assert_eq!(one.matched[0].new.url.as_str(), "http://new.example/x");
         assert_eq!(paths(&one.new), ["/y"]);
+    }
+
+    #[test]
+    fn a_direct_page_wins_over_an_alias_that_redirects_to_it() {
+        // `/a-old` redirects to `/about.html`, and sorts before it.
+        let old = [page("http://old.example/about.html", 200)];
+        let alias = page("http://new.example/a-old", 200)
+            .with_redirect(url("http://new.example/about.html"));
+        let direct = page("http://new.example/about.html", 200);
+
+        for new in [
+            [alias.clone(), direct.clone()],
+            [direct.clone(), alias.clone()],
+        ] {
+            let result = run(&old, &new, &[], &Normalizer::new());
+            assert_eq!(result.matched.len(), 1);
+            let matched = &result.matched[0];
+            assert_eq!(matched.found.as_str(), "http://new.example/about.html");
+            assert_eq!(matched.redirect, None);
+            // The index picks the direct page, not the alias.
+            assert_eq!(matched.new.url.as_str(), "http://new.example/about.html");
+        }
+    }
+
+    #[test]
+    fn a_match_through_a_redirect_names_the_redirect() {
+        let old = [page("http://old.example/de/produkte/", 200)];
+        let new = [page("http://new.example/de/produkte/", 200)
+            .with_redirect(url("http://new.example/de/products/"))];
+
+        let result = run(&old, &new, &[], &Normalizer::new());
+
+        let matched = &result.matched[0];
+        assert_eq!(matched.found.as_str(), "http://new.example/de/produkte/");
+        assert_eq!(
+            matched.redirect.as_ref().map(Url::as_str),
+            Some("http://new.example/de/products/")
+        );
     }
 
     #[test]

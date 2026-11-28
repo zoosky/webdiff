@@ -35,6 +35,23 @@ fn lines(output: &Output, kind: &str, old: &FixtureServer, new: &FixtureServer) 
         .collect()
 }
 
+/// Asserts exit status 1: the default `--fail-on missing` and a missing
+/// page.
+fn assert_missing_fails(output: &Output) {
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("The exit status is 1, because of --fail-on missing."),
+        "{stderr}"
+    );
+}
+
 fn assert_success(output: &Output) {
     assert!(
         output.status.success(),
@@ -47,7 +64,7 @@ fn assert_success(output: &Output) {
 /// Asserts the result of a run with a rule for the moved path: only the
 /// known missing page and the known new page.
 fn assert_known_differences(output: &Output, old: &FixtureServer, new: &FixtureServer) {
-    assert_success(output);
+    assert_missing_fails(output);
     assert_eq!(
         lines(output, "missing", old, new),
         ["old:/team.html -> new:/team.html (not found in the crawl)"]
@@ -99,7 +116,7 @@ fn without_a_rule_the_moved_path_is_missing_and_new() {
 
     let output = site(&old, &new, &[]);
 
-    assert_success(&output);
+    assert_missing_fails(&output);
     assert_eq!(
         lines(&output, "missing", &old, &new),
         [
@@ -126,7 +143,7 @@ fn the_crawls_of_the_two_sites_overlap() {
     let old = FixtureServer::start_with("site-a", options.clone()).expect("start site-a");
     let new = FixtureServer::start_with("site-b", options).expect("start site-b");
 
-    let output = site(&old, &new, &[]);
+    let output = site(&old, &new, &["--fail-on", "none"]);
 
     assert_success(&output);
     let span = |server: &FixtureServer| {

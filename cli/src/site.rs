@@ -1,6 +1,8 @@
 //! The `site` command: the page inventory comparison of two sites.
 
-use std::io::{self, Write};
+use std::fmt::Write as _;
+use std::io::{self, Write as _};
+use std::path::PathBuf;
 
 use webdiff::inventory::{
     Comparison, CrawledPage, Inventory, MapRule, Normalizer, TrailingSlash, compare,
@@ -8,7 +10,12 @@ use webdiff::inventory::{
 use webdiff::url::Url;
 
 use crate::crawl::{self, Crawl, shown};
-use crate::options::Cli;
+use crate::options::{Cli, FailClass, Format};
+use crate::report::{self, Report};
+
+/// The number of entries of each class that the text output lists. The
+/// JSON report lists all entries.
+const TEXT_LIST_LIMIT: usize = 20;
 
 /// The arguments of the `site` command.
 pub struct SiteArgs<'a> {
@@ -20,6 +27,12 @@ pub struct SiteArgs<'a> {
     pub rules: &'a [MapRule],
     /// True when `/blog/` and `/blog` are different pages.
     pub strict_trailing_slash: bool,
+    /// The output format.
+    pub format: Format,
+    /// The output file, or `None` for stdout.
+    pub output: Option<PathBuf>,
+    /// The result classes that give exit status 1.
+    pub fail_on: &'a [FailClass],
 }
 
 /// One crawled site: its start URL and its inventory.
@@ -29,14 +42,22 @@ struct Site<'a> {
 }
 
 /// Crawls the two sites at the same time, compares their inventories, and
-/// prints the result on stdout.
+/// writes the result to stdout or to the output file.
+///
+/// Returns `true` when a class of `--fail-on` has an entry, so the exit
+/// status must be 1.
 ///
 /// # Errors
 ///
-/// Returns a message for the user when a crawl cannot start, when a crawl
-/// finds no page, or when the result cannot be written. A closed stdout
-/// (for example `webdiff site ... | head`) is not an error.
-pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<(), String> {
+/// Returns a message for the user when `--fail-on` combines `none` with an
+/// other class, when a crawl cannot start, when a crawl finds no page, or
+/// when the result cannot be written. A closed stdout (for example
+/// `webdiff site ... | head`) is not an error.
+pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<bool, String> {
+    let fail_on = fail_classes(args.fail_on)?;
+    if let Some(path) = &args.output {
+        check_output_dir(path)?;
+    }
     let old_site = crawl::website(args.old.as_str(), cli)?;
     let new_site = crawl::website(args.new.as_str(), cli)?;
     let (old_crawl, new_crawl) = tokio::join!(crawl::crawl(old_site), crawl::crawl(new_site));
@@ -50,9 +71,103 @@ pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<(), String> {
     });
     let comparison = compare(&old.inventory, &new.inventory, args.rules, &normalizer);
 
-    match print(&mut io::stdout().lock(), &old, &new, &comparison) {
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-        result => result.map_err(|error| format!("The result cannot be written: {error}")),
+    let count = |class: &FailClass| match class {
+        FailClass::Missing => comparison.missing.len(),
+        FailClass::New => comparison.new.len(),
+        FailClass::None => 0,
+    };
+    let failing: Vec<FailClass> = fail_on
+        .iter()
+        .copied()
+        .filter(|class| count(class) > 0)
+        .collect();
+    let rendered = match args.format {
+        Format::Text => text(&old, &new, &comparison),
+        Format::Json => Report::new(
+            report::Input {
+                old: (old.start, &old.inventory),
+                new: (new.start, &new.inventory),
+                rules: args.rules.iter().map(ToString::to_string).collect(),
+                strict_trailing_slash: args.strict_trailing_slash,
+                fail_on: fail_on.iter().map(|class| class.name()).collect(),
+                failed: !failing.is_empty(),
+            },
+            &comparison,
+        )
+        .to_json(),
+    };
+    write_result(args.output.as_ref(), &rendered)?;
+
+    if !failing.is_empty() {
+        let found: Vec<String> = failing
+            .iter()
+            .map(|class| match class {
+                FailClass::Missing => entries(count(class), "missing page"),
+                _ => entries(count(class), "new page"),
+            })
+            .collect();
+        let names: Vec<&str> = failing.iter().map(|class| class.name()).collect();
+        eprintln!(
+            "webdiff: the comparison found {}. The exit status is 1, because of --fail-on {}.",
+            found.join(" and "),
+            names.join(",")
+        );
+    }
+    Ok(!failing.is_empty())
+}
+
+/// The classes of `--fail-on`, with `none` as the empty list.
+///
+/// # Errors
+///
+/// Returns a message when `none` comes with an other class.
+fn fail_classes(classes: &[FailClass]) -> Result<Vec<FailClass>, String> {
+    if classes.contains(&FailClass::None) {
+        if classes.iter().any(|class| *class != FailClass::None) {
+            return Err("Do not use --fail-on none with an other class.".to_owned());
+        }
+        return Ok(Vec::new());
+    }
+    let mut unique = Vec::new();
+    for class in classes {
+        if !unique.contains(class) {
+            unique.push(*class);
+        }
+    }
+    Ok(unique)
+}
+
+/// Fails before the crawls when the directory of `path` does not exist, so
+/// a long crawl does not end with a result that cannot be written.
+fn check_output_dir(path: &std::path::Path) -> Result<(), String> {
+    match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() && !dir.is_dir() => Err(format!(
+            "The directory of --output {} does not exist.",
+            path.display()
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Writes `rendered` into `output`, or to stdout.
+///
+/// # Errors
+///
+/// Returns a message when the write fails. A closed stdout is not an error.
+fn write_result(output: Option<&PathBuf>, rendered: &str) -> Result<(), String> {
+    match output {
+        Some(path) => std::fs::write(path, rendered)
+            .map_err(|error| format!("{} cannot be written: {error}", path.display())),
+        None => {
+            let mut stdout = io::stdout().lock();
+            match stdout
+                .write_all(rendered.as_bytes())
+                .and_then(|()| stdout.flush())
+            {
+                Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+                result => result.map_err(|error| format!("The result cannot be written: {error}")),
+            }
+        }
     }
 }
 
@@ -80,64 +195,84 @@ fn site(start: &Url, crawl: Crawl) -> Result<Site<'_>, String> {
     ))
 }
 
-/// Writes the comparison: a header line, the notes about the crawls, one
-/// line for each missing page and each new page, and the counts.
-fn print(
-    out: &mut impl Write,
-    old: &Site<'_>,
-    new: &Site<'_>,
-    comparison: &Comparison,
-) -> io::Result<()> {
-    writeln!(
+/// The text summary of the comparison: a header line, the notes about the
+/// crawls, one line for each of the first [`TEXT_LIST_LIMIT`] missing pages
+/// and new pages, and the counts.
+fn text(old: &Site<'_>, new: &Site<'_>, comparison: &Comparison) -> String {
+    // A write to a String does not fail.
+    let mut out = String::new();
+    let _ = writeln!(
         out,
         "Compared {} of {} with {} of {}.",
         pages(comparison.old_pages),
         shown(old.start),
         pages(comparison.new_pages),
         shown(new.start)
-    )?;
+    );
     for site in [old, new] {
         let origin = site.inventory.origin();
         if origin.origin() != site.start.origin() {
-            writeln!(
+            let _ = writeln!(
                 out,
                 "The start URL {} redirects to {origin}. The comparison uses {origin}.",
                 shown(site.start)
-            )?;
+            );
         }
         let others = site.inventory.other_hosts().len();
         if others > 0 {
-            writeln!(
+            let _ = writeln!(
                 out,
                 "The comparison ignores {} of the crawl of {} on other hosts.",
                 pages(others),
                 shown(site.start)
-            )?;
+            );
         }
     }
-    for missing in &comparison.missing {
+    for missing in comparison.missing.iter().take(TEXT_LIST_LIMIT) {
         let reason = match missing.status {
             Some(status) => format!("HTTP {status}"),
             None => "not found in the crawl".to_owned(),
         };
-        writeln!(
+        let _ = writeln!(
             out,
             "missing  {} -> {} ({reason})",
             shown(missing.old.location()),
             shown(&missing.expected)
-        )?;
+        );
     }
-    for page in &comparison.new {
-        writeln!(out, "new      {}", shown(page.location()))?;
+    more(&mut out, comparison.missing.len(), "missing page");
+    for page in comparison.new.iter().take(TEXT_LIST_LIMIT) {
+        let _ = writeln!(out, "new      {}", shown(page.location()));
     }
-    writeln!(
+    more(&mut out, comparison.new.len(), "new page");
+    let _ = writeln!(
         out,
         "Matched: {}. Missing: {}. New: {}.",
         comparison.matched.len(),
         comparison.missing.len(),
         comparison.new.len()
-    )?;
-    out.flush()
+    );
+    out
+}
+
+/// A line for the entries over [`TEXT_LIST_LIMIT`], when there are any.
+fn more(out: &mut String, count: usize, noun: &str) {
+    if count > TEXT_LIST_LIMIT {
+        let _ = writeln!(
+            out,
+            "         ... and {}. The JSON report (--format json) lists all of them.",
+            entries(count - TEXT_LIST_LIMIT, &format!("other {noun}"))
+        );
+    }
+}
+
+/// "1 missing page" or "N missing pages".
+fn entries(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
+    }
 }
 
 /// "1 page" or "N pages".

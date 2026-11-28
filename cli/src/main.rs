@@ -1,5 +1,6 @@
 mod crawl;
 pub mod options;
+mod report;
 mod site;
 
 use clap::Parser;
@@ -50,17 +51,29 @@ async fn main() -> ExitCode {
             new,
             map,
             strict_trailing_slash,
+            format,
+            output,
+            fail_on,
         }) => {
             let args = site::SiteArgs {
                 old,
                 new,
                 rules: map,
                 strict_trailing_slash: *strict_trailing_slash,
+                format: *format,
+                output: output.clone(),
+                fail_on,
             };
-            if let Err(message) = site::run(&cli, &args).await {
-                eprintln!("{message}");
-                return ExitCode::from(2);
-            }
+            // The exit status of f0006: 0 for no result over the
+            // thresholds, 1 for a result over them, 2 for a failed run.
+            return match site::run(&cli, &args).await {
+                Ok(false) => ExitCode::SUCCESS,
+                Ok(true) => ExitCode::from(1),
+                Err(message) => {
+                    eprintln!("{message}");
+                    ExitCode::from(2)
+                }
+            };
         }
         None => {
             eprintln!("No command provided.");

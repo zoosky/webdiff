@@ -22,7 +22,8 @@ new      https://www.new.example/blog/
 Matched: 8. Missing: 1. New: 1.
 ```
 
-See [`cli/README.md`](cli/README.md) for the mapping rules and the options. Crawl only sites that you own or
+A missing page gives exit status 1, so a CI job fails. `--format json` writes the full report. See
+[`cli/README.md`](cli/README.md) for the mapping rules, the JSON report, and the options. Crawl only sites that you own or
 have permission to test.
 
 ## How to run the examples

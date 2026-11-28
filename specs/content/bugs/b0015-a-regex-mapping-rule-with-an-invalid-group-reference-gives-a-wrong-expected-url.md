@@ -2,7 +2,8 @@
 title: 'B0015: A regex mapping rule with an invalid group reference gives a wrong expected URL'
 uid: 01a221e8-9a63-7590-bcea-3a279ec0e756
 alias: b0015
-state: open
+state: resolved
+fixed_in: ""
 affects: webdiff library, webdiff site
 file_refs:
   - webdiff/src/inventory/mapping.rs
@@ -11,7 +12,7 @@ related: [f0004]
 
 # B0015: A regex mapping rule with an invalid group reference gives a wrong expected URL
 
-**Status:** Open
+**Status:** Resolved (2026-11-28)
 **Priority:** P2. A typo in a rule gives a wrong comparison, with no error
 **Affects:** `MapRule` of `webdiff::inventory`, and `webdiff site --map`
 **Date:** 2026-11-28
@@ -65,3 +66,39 @@ assert_eq!(rule.apply("/a/x").as_deref(), Some("/b/"));
   `${1}x`.
 - Unit tests for each row of the table above and for each rule of the
   first bullet, and a CLI test of the error.
+
+## Resolution
+
+`MapRule::from_str` checks each group reference of TO, with the rules of
+the `regex` crate:
+
+- `pieces` reads TO as `Regex::replace` reads it, with the rules of the
+  first bullet of the fix. A property test compares its result with
+  `Regex::replace` for random replacement texts. A check of the test: when
+  the name rule leaves out `_`, the test fails with the minimal input `$_`.
+- `check_references` refuses a reference to a group that the regular
+  expression does not have, with `RuleError::UnknownGroup`. This includes
+  `${}` and a braced name that does not exist, for example `${1x}`.
+- When a reference with no braces starts with the name of a group, the
+  error is `RuleError::UnclearReference`. It gives the form with braces:
+  `$1x` gives `${1}x`, and `$idd` with the group `id` gives `${id}d`.
+
+The table of the problem gives these results now:
+
+| Rule | Result |
+|------|--------|
+| `^/a/(.*)$=/b/$2` | `UnknownGroup`: the expression has no group `$2` |
+| `^/a/(.*)$=/b/$1x` | `UnclearReference`: write `${1}x` |
+| `^/a/(?<id>.*)$=/b/$idd` | `UnclearReference`: write `${id}d` |
+| `^/a/(.*)$=/b/${1}x` | `/a/x` becomes `/b/xx` |
+
+Tests:
+
+- Unit tests for each row of the table, for each rule of the parser, and
+  for the error messages.
+- Two property tests: the pieces expand as `Regex::replace` does, and a
+  rule that parses refers only to groups that exist.
+- `a_rule_with_a_group_that_does_not_exist_is_a_usage_error` in
+  `cli/tests/site.rs` checks the exit status 2 and the message.
+
+`cli/README.md` describes the rules for `$` in TO.

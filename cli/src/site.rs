@@ -55,6 +55,9 @@ struct Site<'a> {
 /// `webdiff site ... | head`) is not an error.
 pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<bool, String> {
     let fail_on = fail_classes(args.fail_on)?;
+    if let Some(path) = &args.output {
+        check_output_dir(path)?;
+    }
     let old_site = crawl::website(args.old.as_str(), cli)?;
     let new_site = crawl::website(args.new.as_str(), cli)?;
     let (old_crawl, new_crawl) = tokio::join!(crawl::crawl(old_site), crawl::crawl(new_site));
@@ -121,13 +124,29 @@ pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<bool, String> {
 fn fail_classes(classes: &[FailClass]) -> Result<Vec<FailClass>, String> {
     if classes.contains(&FailClass::None) {
         if classes.iter().any(|class| *class != FailClass::None) {
-            return Err("--fail-on none cannot come with an other class.".to_owned());
+            return Err("Do not use --fail-on none with an other class.".to_owned());
         }
         return Ok(Vec::new());
     }
-    let mut unique = classes.to_vec();
-    unique.dedup();
+    let mut unique = Vec::new();
+    for class in classes {
+        if !unique.contains(class) {
+            unique.push(*class);
+        }
+    }
     Ok(unique)
+}
+
+/// Fails before the crawls when the directory of `path` does not exist, so
+/// a long crawl does not end with a result that cannot be written.
+fn check_output_dir(path: &std::path::Path) -> Result<(), String> {
+    match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() && !dir.is_dir() => Err(format!(
+            "The directory of --output {} does not exist.",
+            path.display()
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Writes `rendered` into `output`, or to stdout.

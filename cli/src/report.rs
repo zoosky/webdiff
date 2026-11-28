@@ -1,8 +1,8 @@
 //! The JSON report of the `site` command.
 //!
 //! `cli/README.md` describes the schema. Change [`SCHEMA_VERSION`] when a
-//! field changes its meaning or goes away. A new field does not need a new
-//! version. The report hides the password of each URL, as the text output
+//! field changes its meaning, or when you remove a field. A new field does
+//! not need a new version. The report hides the password of each URL, as the text output
 //! does.
 
 use serde::Serialize;
@@ -58,7 +58,8 @@ pub struct Sites {
 /// One site of the comparison.
 #[derive(Debug, Serialize)]
 pub struct Site {
-    /// The start URL, as the user gave it.
+    /// The start URL, in the normal form of the URL parser, with the
+    /// password hidden.
     pub start: String,
     /// The origin where the crawl landed, after the redirects of the start
     /// URL.
@@ -106,9 +107,10 @@ pub struct Results {
 pub struct Matched {
     /// The URL of the page on the old site.
     pub old: String,
-    /// The URL on the new site that matched.
+    /// The URL on the new site that matched the expected URL.
     pub new: String,
-    /// The final URL, when `new` redirects to an other URL. Else `null`.
+    /// The final URL, when `new` redirects to an other location. It is
+    /// `null` when the page is at the expected URL.
     pub redirect: Option<String>,
 }
 
@@ -188,8 +190,8 @@ impl Report {
                     .iter()
                     .map(|matched| Matched {
                         old: shown(matched.old.location()),
-                        new: shown(&matched.new.url),
-                        redirect: matched.new.redirect.as_ref().map(shown),
+                        new: shown(&matched.found),
+                        redirect: matched.redirect.as_ref().map(shown),
                     })
                     .collect(),
                 missing: comparison

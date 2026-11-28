@@ -79,12 +79,17 @@ fn stdout_holds_only_the_json_also_with_verbose() {
         &new.url(),
         "--format",
         "json",
+        "--fail-on",
+        "none",
     ]);
 
+    assert_eq!(output.status.code(), Some(0));
     let report = report(&output, &old, &new);
     assert_eq!(report["schema_version"], 1);
-    // The logs of --verbose go to stderr.
-    assert!(!output.stderr.is_empty());
+    // The logs of --verbose go to stderr. With --fail-on none, no other
+    // line goes there.
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("INFO"), "{stderr}");
 }
 
 #[test]
@@ -110,6 +115,45 @@ fn output_writes_the_report_into_a_file() {
             .expect("parse the report");
     assert_eq!(report["summary"]["missing"], 0);
     assert_eq!(report["failed"], false);
+}
+
+#[test]
+fn output_into_a_missing_directory_fails_before_the_crawl() {
+    let old = FixtureServer::start("site-a").expect("start site-a");
+    let dir = tempfile::tempdir().expect("create a temporary directory");
+    let file = dir.path().join("none").join("report.json");
+
+    let output = webdiff(&[
+        "site",
+        &old.url(),
+        &old.url(),
+        "--output",
+        file.to_str().expect("a UTF-8 path"),
+    ]);
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("does not exist"), "{stderr}");
+    assert!(old.requests().is_empty(), "the crawl started");
+}
+
+#[test]
+fn a_class_of_fail_on_counts_one_time() {
+    let old = FixtureServer::start("site-a").expect("start site-a");
+    let new = FixtureServer::start("site-b").expect("start site-b");
+
+    let output = webdiff(&[
+        "site",
+        &old.url(),
+        &new.url(),
+        "--fail-on",
+        "missing,new,missing",
+        "--format",
+        "json",
+    ]);
+
+    let report = report(&output, &old, &new);
+    assert_eq!(report["fail_on"], serde_json::json!(["missing", "new"]));
 }
 
 #[test]
@@ -172,7 +216,7 @@ fn exit_status_2_for_a_failed_run() {
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("--fail-on none cannot come with an other class."),
+        stderr.contains("Do not use --fail-on none with an other class."),
         "{stderr}"
     );
 

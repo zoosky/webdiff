@@ -11,7 +11,7 @@ pub struct Cli {
     /// Allow all tlds for domain.
     #[clap(short, long)]
     pub tld: bool,
-    /// Print page visited on standard output
+    /// Write log messages to stderr. stdout keeps only the result
     #[clap(short, long)]
     pub verbose: bool,
     /// Polite crawling delay in milli seconds

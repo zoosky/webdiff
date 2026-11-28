@@ -92,20 +92,20 @@ webdiff site https://www.old.example/ https://staging.new.example/ --map /de/pro
 
 ### JSON report
 
-The report has the schema version 1. A field that changes its meaning or goes away gives a new version. A
-new field does not. `cli/tests/data/site-report.json` is a complete example, from the fixture sites.
+The report has the schema version 1. A change of the meaning of a field, or the removal of a field, gives a
+new version. A new field does not. `cli/tests/data/site-report.json` is a complete example, from the fixture sites.
 
 | Field | Content |
 |-------|---------|
 | `schema_version` | `1` |
 | `tool` | `name` (`webdiff`) and `version` |
 | `command` | `site` |
-| `sites.old`, `sites.new` | `start` (the start URL), `origin` (where the crawl landed), `pages`, and `other_hosts` (the crawled URLs on other hosts, which the comparison ignores) |
+| `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, and `other_hosts` (the crawled URLs on other hosts, which the comparison ignores) |
 | `options` | `rules` (the mapping rules in the form `FROM=TO`, in order) and `trailing_slash` (`ignore` or `keep`) |
 | `summary` | The counts `matched`, `missing`, and `new` |
 | `fail_on` | The classes of `--fail-on`. `--fail-on none` gives `[]` |
 | `failed` | `true` when the exit status is 1 |
-| `results.matched` | `old`, `new` (the URL on the new site that matched), and `redirect` (the final URL when `new` redirects, else `null`) |
+| `results.matched` | `old`, `new` (the URL on the new site that matched the expected URL), and `redirect` (the final URL when `new` redirects, else `null`) |
 | `results.missing` | `old`, `expected` (the expected URL on the new site), and `status` (its HTTP status, or `null` when the crawl did not find it) |
 | `results.new` | `url` |
 

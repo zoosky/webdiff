@@ -283,12 +283,16 @@ fn cli_benchmark(
     };
     let (old, new) = (start(site::OLD)?, start(site::NEW)?);
     let program = webdiff.to_string_lossy();
+    // The generated sites have missing pages. `--fail-on none` keeps the
+    // exit status at 0, so the check and hyperfine accept the run.
     let args = [
         "site".to_owned(),
         format!("{}/", old.url()),
         format!("{}/", new.url()),
         "--map".to_owned(),
         site::MAP_RULE.to_owned(),
+        "--fail-on".to_owned(),
+        "none".to_owned(),
     ];
 
     let output = Command::new(webdiff)

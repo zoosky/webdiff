@@ -24,7 +24,17 @@ log = "0.4"
 # `StreamExt` reads the streamed body of a page.
 tokio-stream = "0.1"
 bytes = "1"
+# The URLs of the inventory comparison: parse, normalize, and map.
+url = "2"
+# The regular expression rules of the URL mapping.
+regex = "1"
+# The mapping rules match the decoded path.
+percent-encoding = "2"
+# The error types of the library.
+thiserror = "2"
 
 [dev-dependencies]
+# Property tests of the URL normalization and the mapping rules.
+proptest = "1"
 tokio = { version = "1", features = ["macros", "rt"] }
 webdiff-fixture-server = { path = "../fixture-server" }

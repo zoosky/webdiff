@@ -10,7 +10,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::{Body, Bytes};
@@ -97,6 +97,7 @@ async fn record(State(state): State<AppState>, request: Request, next: Next) -> 
         path: request.uri().path().to_owned(),
         query: request.uri().query().map(str::to_owned),
         headers,
+        received: Instant::now(),
     });
     next.run(request).await
 }

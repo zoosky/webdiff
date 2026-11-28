@@ -122,8 +122,8 @@ crates:
 
 | Directory   | Package            | Purpose                                                              |
 |-------------|--------------------|----------------------------------------------------------------------|
-| `webdiff/`  | `webdiff`          | The library: crawl configuration (`configuration.rs`), HTTP utilities (`utils/`) |
-| `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`. It calls `spider` directly and does not use the library yet (f0015) |
+| `webdiff/`  | `webdiff`          | The library: the inventory comparison (`inventory/`), crawl configuration (`configuration.rs`), HTTP utilities (`utils/`) |
+| `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`. It crawls with `spider` directly (`crawl.rs`) and compares with the library (f0015 moves the crawl into the library) |
 | `examples/` | `webdiff_examples` | Internal examples (`example`, `crawl`), `publish = false`            |
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
 
@@ -140,8 +140,8 @@ cargo run -p cli -- --help
 # Compare two pages
 cargo run -p cli -- page --url1 https://a.example --url2 https://b.example
 
-# Scrape a website
-cargo run -p cli -- website --domain1 https://a.example --domain2 https://b.example
+# Compare the page inventory of an old site and a new site
+cargo run -p cli -- site https://a.example https://b.example --map /de/produkte/=/de/products/
 
 # Examples (add --release for speed)
 cargo run --example example
@@ -248,7 +248,7 @@ These failures exist before your change. The bug reports in `specs/content/bugs/
 `b0000-bug-status.md` lists the open ones:
 
 - `webdiff page` panics in debug builds, because two options claim the short flag `-u` (b0003). So the CLI
-  tests use `webdiff website` for now.
+  has no test of `webdiff page` yet.
 
 ### Testing requirements
 
@@ -268,8 +268,8 @@ These failures exist before your change. The bug reports in `specs/content/bugs/
   - `fixture-server/sites/README.md` lists the sites (`site-a`, `site-b`, `staging`) and each known
     difference between them. A change to a fixture site updates that list in the same commit.
   - A site defines redirects, status codes, delays, truncated bodies, and Basic Auth in its `_routes.toml`.
-  - Each server records its requests (`requests()`, `requested_paths()`), so a test can check what a crawl
-    sent.
+  - Each server records its requests (`requests()`, `requested_paths()`) with the time of arrival
+    (`received`), so a test can check what a crawl sent, and when.
   - A CLI test runs the binary with `Command::new(env!("CARGO_BIN_EXE_webdiff"))`.
   - To look at a site by hand: `cargo run -p webdiff-fixture-server -- --site site-b --port 9000`.
 - **Property-based tests:** Use `proptest` for complex logic, for example URL normalization.
@@ -339,8 +339,8 @@ Key crates: `spider` (crawler, used by the CLI), `reqwest` (HTTP client), `tokio
 webdiff follows [SemVer 2.0.0](https://semver.org/). To prepare a release:
 
 1. Move the `## Unreleased` entries in `CHANGELOG.md` to a new `## X.Y.Z - YYYY-MM-DD` section.
-2. Bump `version` in `webdiff/Cargo.toml`, `cli/Cargo.toml`, and `examples/Cargo.toml`. If `cli` depends
-   on `webdiff` again (f0015), bump that dependency version too.
+2. Bump `version` in `webdiff/Cargo.toml`, `cli/Cargo.toml`, and `examples/Cargo.toml`. Bump the version
+   of the `webdiff` dependency in `cli/Cargo.toml` too.
 3. Run `cargo check` to update `Cargo.lock`.
 4. Commit with the message `chore: release vX.Y.Z` on a release branch, and merge it through a pull request.
 5. Tag the merge commit: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, then `git push origin vX.Y.Z`.

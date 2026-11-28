@@ -14,11 +14,11 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 |----|-------|---------|
 | [b0003](b0003-webdiff-page-panics-because-two-options-use-the-short-flag-u.md) | (P2) webdiff page panics because two options use the short flag -u | cli, debug builds |
 | [b0005](b0005-four-global-cli-flags-have-no-effect.md) | (P2) Four global CLI flags have no effect | cli |
-| [b0006](b0006-webdiff-website-creates-an-empty-directory-and-discards-the-scrape.md) | (P2) webdiff website creates an empty directory and discards the scrape | cli |
 | [b0007](b0007-the-cli-exits-with-status-0-after-an-error.md) | (P2) The CLI exits with status 0 after an error | cli |
 | [b0008](b0008-a-failed-request-in-fetch-page-html-raw-looks-like-200-ok.md) | (P2) A failed request in fetch_page_html_raw looks like 200 OK | webdiff library |
 | [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | (P2) fetch_page_html_raw reports a redirect that did not happen | webdiff library |
 | [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | (P2) fetch_page_html_raw loses the final URL of an error status | webdiff library |
+| [b0011](b0011-spider-refuses-each-redirect-on-a-loopback-or-private-host.md) | (P2) spider refuses each redirect on a loopback or private host | cli |
 
 ## Closed
 
@@ -29,3 +29,4 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0001](b0001-clippy-fails-with-two-lints-in-the-webdiff-crate.md) | Clippy fails with two lints in the webdiff crate | [PR #6](https://github.com/zoosky/webdiff/pull/6) |
 | [b0002](b0002-the-cache-feature-does-not-compile.md) | The cache feature does not compile | [PR #6](https://github.com/zoosky/webdiff/pull/6) |
 | [b0004](b0004-rust-version-1-85-is-lower-than-the-dependencies-need.md) | rust-version 1.85 is lower than the dependencies need | [PR #6](https://github.com/zoosky/webdiff/pull/6) |
+| [b0006](b0006-webdiff-website-creates-an-empty-directory-and-discards-the-scrape.md) | webdiff website creates an empty directory and discards the scrape | [PR #10](https://github.com/zoosky/webdiff/pull/10) |

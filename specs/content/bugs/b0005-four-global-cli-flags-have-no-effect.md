@@ -5,7 +5,7 @@ state: open
 affects: cli
 file_refs:
   - cli/src/options/args.rs
-  - cli/src/main.rs
+  - cli/src/crawl.rs
 related: [f0008]
 uid: 01a21f0e-67d4-7484-addc-4b898a48d508
 ---
@@ -22,8 +22,8 @@ a full crawl
 ## Problem
 
 `Cli` (`cli/src/options/args.rs`) declares seven global flags.
-`configure_website` (`cli/src/main.rs:14`) applies only two of them:
-`--tld` (line 17) and `--delay` (line 20). No code reads these four:
+`crawl::website` (`cli/src/crawl.rs:34`) applies only two of them: `--tld`
+(line 37) and `--delay` (line 40). No code reads these four:
 
 - `--limit`
 - `--depth`
@@ -37,9 +37,9 @@ flag turns on `info` logs through `env_logger`, which writes to stderr.
 
 ## Reproduction
 
-Read `configure_website` in `cli/src/main.rs:14-30`. The fields `cli.limit`,
+Read `website` in `cli/src/crawl.rs:34-46`. The fields `cli.limit`,
 `cli.depth`, `cli.blacklist_url`, and `cli.accept_invalid_certs` do not occur
-in the file.
+in the CLI.
 
 ## Fix
 

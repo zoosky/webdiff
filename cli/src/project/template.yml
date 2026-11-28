@@ -1,0 +1,51 @@
+# The project file of webdiff: one migration check, for `webdiff site` and
+# `webdiff redirects`. Run them with `--config webdiff.yml`. A command line
+# option overrides the same value here. cli/README.md describes each key.
+
+sites:
+  # The site before the migration.
+  old:
+    url: https://www.old.example/
+  # The site after the migration, for example a staging host.
+  new:
+    url: https://staging.new.example/
+    # Basic Auth of a staging host. Write no secret into this file: a
+    # placeholder `${NAME}` takes the value of the environment variable NAME.
+    # basic_auth:
+    #   user: review
+    #   password: ${WEBDIFF_NEW_PASSWORD}
+
+# The mapping rules from the old paths to the new paths, in order. The first
+# rule that matches applies. A rule has `prefix` or `regex`, and `to`.
+map:
+  - prefix: /de/produkte/
+    to: /de/products/
+  # - regex: ^/news/(\d{4})/(.*)$
+  #   to: /blog/$1-$2
+
+# The crawl of each site.
+crawl:
+  # limit: 5000           # The maximum number of pages of each crawl.
+  # delay_ms: 100         # The wait between two requests.
+  # depth: 25             # The maximum number of path segments of a URL.
+  # tld: false            # Also find the pages of other top-level domains.
+  # accept_invalid_certs: false
+  exclude:                # The URLs that the crawl does not request.
+    - /search
+    - /cart
+
+# The options of `webdiff site`.
+site:
+  fail_on: [missing]      # missing, new, or none
+  # format: json
+  # output: webdiff-report.json
+  # strict_trailing_slash: false
+
+# The options of `webdiff redirects`. By default, the old URLs come from a
+# crawl of sites.old, and the requests go to sites.new.
+redirects:
+  # from: https://www.old.example/sitemap.xml
+  # host: https://staging.new.example
+  # target: https://www.new.example
+  # max_redirects: 2
+  fail_on: [loop, broken, chain_too_long, wrong_target, not_permanent]

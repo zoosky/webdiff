@@ -37,6 +37,10 @@ webdiff = { path = "../webdiff", version = "0.1.0" }
 # A check of the link blacklist of the guard before the crawl (b0019).
 # spider uses an empty blacklist, with no error, when a pattern is not valid.
 regex = "1"
+# Reads the project file webdiff.yml (f0007): the YAML tree, the line of
+# each node for an error, and the syntax diagnostics. No features: the
+# library only, with no CLI and no JSON Schema stack.
+yqr = { version = "0.15", default-features = false }
 
 [[bin]]
 name = "webdiff"

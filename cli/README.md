@@ -5,7 +5,7 @@ Use webdiff as command line program.
 ## Compare the page inventory of two sites
 
 ```bash
-webdiff site <OLD> <NEW> [--map <RULE>]... [--strict-trailing-slash]
+webdiff site [<OLD> <NEW>] [--map <RULE>]... [--strict-trailing-slash]
              [--format text|json] [--output <FILE>] [--fail-on <CLASSES>]
 ```
 
@@ -166,7 +166,7 @@ Use it only for sites that you trust.
 ## Check the redirects of the old URLs
 
 ```bash
-webdiff redirects --from <SOURCE> --host <ORIGIN> [--target <ORIGIN>] [--map <RULE>]...
+webdiff redirects [--from <SOURCE>] [--host <ORIGIN>] [--target <ORIGIN>] [--map <RULE>]...
                   [--max-redirects <N>] [--strict-trailing-slash]
                   [--format text|json] [--output <FILE>] [--fail-on <RESULTS>]
 ```
@@ -233,3 +233,83 @@ complete check.
 | `summary` | `urls`, `skipped` (the URLs that match `--blacklist-url`, with no request), and the count of each result |
 | `fail_on`, `failed` | As for `site` |
 | `results` | For each old URL: `old`, `request`, `expected`, `result`, `final` (the last URL), `error` (or `null`), and `steps`, each with `url`, `status` (or `null` with no response), and `location` (the next URL, or `null`) |
+
+## Project file
+
+A migration check has many inputs. `webdiff.yml` holds them, so a team can commit the check next to its
+migration plan, and run it the same way each time:
+
+```bash
+webdiff init                      # writes a commented example of webdiff.yml
+webdiff site --config webdiff.yml
+webdiff redirects --config migration.yml
+```
+
+webdiff reads a project file only with `--config <FILE>`. A `webdiff.yml` in the current directory, for
+example of a cloned repository, does nothing until you name it. Then webdiff trusts its hosts as it trusts
+the hosts of the command line: a staging host can be internal. `OLD` and `NEW` of `site`, and `--from` and
+`--host` of `redirects`, are optional with a project file. An option of the command line overrides the same
+value of the file:
+`--map` replaces the rules of the file, and `--blacklist-url` replaces `crawl.exclude`. A switch, for
+example `--tld`, can only turn a value on.
+
+```yaml
+sites:
+  old:
+    url: https://www.old.example/
+  new:
+    url: https://staging.new.example/
+    basic_auth:
+      user: review
+      password: ${WEBDIFF_NEW_PASSWORD}
+
+map:
+  - prefix: /de/produkte/
+    to: /de/products/
+  - regex: ^/news/(\d{4})/(.*)$
+    to: /blog/$1-$2
+
+crawl:
+  limit: 5000
+  delay_ms: 100
+  exclude: [/search, /cart]
+
+site:
+  fail_on: [missing]
+
+redirects:
+  from: https://www.old.example/sitemap.xml
+  fail_on: [loop, broken, wrong_target]
+```
+
+| Key | Content |
+|-----|---------|
+| `sites.old`, `sites.new` | `url`, and an optional `basic_auth` with `user` and `password`. `site` compares the two sites |
+| `map` | The mapping rules, in order. Each rule has `prefix` or `regex`, and `to`. A regular expression starts with `^` |
+| `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` (a list of regular expressions), and `accept_invalid_certs`, as the global options |
+| `site` | `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `site` |
+| `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. A `host` on the origin of `sites.new` gets its `basic_auth` |
+
+Write no secret into the file. A placeholder `${NAME}` in `basic_auth` takes the value of the environment
+variable `NAME`. The name must start with `WEBDIFF_`. When the variable does not exist, the run fails with a
+message that names it. The reports hide the password.
+
+A project file can come from an other person, for example in a cloned repository. So the file has limits
+for your local files and your secrets:
+
+- A placeholder reads only a variable that starts with `WEBDIFF_`, so the file cannot send an other secret
+  of your environment to a site of its choice.
+- An `output` of the file is a relative path in the directory of the file, with no `..`, no part that starts
+  with `.`, and no `~` or `:`, so it cannot write into `.git/hooks/`, also with a Windows short name such as
+  `GIT~1`. Before the write, webdiff checks the real directory of the output, so a symbolic link cannot
+  lead out of the directory. `--output` on the command line has no limit.
+- A path in `redirects.from` has the same limits, and it is relative to the directory of the file too. So
+  the file cannot print a local file in an error message, for example `/proc/self/environ`.
+- When the file sets `crawl.accept_invalid_certs`, a message on stderr says that the check of TLS
+  certificates is off.
+
+An unknown key or a value of the wrong type is an error that names its position, for example:
+
+```text
+webdiff.yml:12:3: unknown key `limt` in `crawl`. The keys are: limit, delay_ms, depth, tld, exclude, accept_invalid_certs
+```

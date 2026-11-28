@@ -5,7 +5,7 @@ use webdiff::inventory::MapRule;
 use webdiff::url::Url;
 
 /// The subcommands of `webdiff`.
-#[derive(Subcommand)]
+#[derive(Subcommand, Clone)]
 pub enum Commands {
     /// Crawl the site of --url1 and print the URLs of its pages. The
     /// command does not use --url2 yet.
@@ -24,15 +24,16 @@ pub enum Commands {
     /// of the old site to its expected URL on the new site, and prints the
     /// missing pages and the new pages.
     Site {
-        /// The start URL of the old site.
+        /// The start URL of the old site. The default is `sites.old` of the
+        /// project file.
         #[clap(value_parser = parse_site_url)]
-        old: Url,
+        old: Option<Url>,
         /// The start URL of the new site. The mapping replaces the scheme,
         /// the host, and the port of each old URL with those of this URL.
         /// When this URL redirects to an other origin, the mapping uses that
-        /// origin.
+        /// origin. The default is `sites.new` of the project file.
         #[clap(value_parser = parse_site_url)]
-        new: Url,
+        new: Option<Url>,
         /// A rule that changes the path of the old URLs, in the form FROM=TO.
         /// A FROM that starts with `/` is a path prefix (`/de/produkte/=/de/products/`).
         /// A FROM that starts with `^` is a regular expression, and TO can use
@@ -44,23 +45,18 @@ pub enum Commands {
         /// trailing slash does not change the page.
         #[clap(long)]
         strict_trailing_slash: bool,
-        /// The format of the result: a short text summary, or the full JSON
-        /// report.
-        #[clap(long, value_enum, default_value_t = Format::Text)]
-        format: Format,
+        /// The format of the result: a short text summary (the default), or
+        /// the full JSON report.
+        #[clap(long, value_enum)]
+        format: Option<Format>,
         /// Write the result into this file, not to stdout.
         #[clap(long, value_name = "FILE")]
         output: Option<PathBuf>,
         /// The result classes that give exit status 1, separated by commas.
-        /// `none` gives exit status 0 for each complete comparison.
-        #[clap(
-            long,
-            value_enum,
-            value_delimiter = ',',
-            default_value = "missing",
-            value_name = "CLASSES"
-        )]
-        fail_on: Vec<FailClass>,
+        /// The default is `missing`. `none` gives exit status 0 for each
+        /// complete comparison.
+        #[clap(long, value_enum, value_delimiter = ',', value_name = "CLASSES")]
+        fail_on: Option<Vec<FailClass>>,
     },
     /// Check that each old URL reaches its page with a permanent redirect.
     ///
@@ -72,12 +68,15 @@ pub enum Commands {
         /// The old URLs: a sitemap (an http or https URL that ends with
         /// `.xml`), a site to crawl (an other http or https URL), or a text
         /// file with one URL on each line.
+        /// The default is `redirects.from` of the project file, else a crawl
+        /// of `sites.old`.
         #[clap(long, value_name = "SOURCE")]
-        from: String,
+        from: Option<String>,
         /// The origin that receives the path of each old URL, for example a
-        /// staging host, or the old domain after the cutover.
+        /// staging host, or the old domain after the cutover. The default is
+        /// `redirects.host` of the project file, else `sites.new`.
         #[clap(long, value_parser = parse_site_url, value_name = "ORIGIN")]
-        host: Url,
+        host: Option<Url>,
         /// The origin where each redirect chain must end: the old URL with
         /// the mapping rules, on this origin. The default is --host.
         #[clap(long, value_parser = parse_site_url, value_name = "ORIGIN")]
@@ -87,30 +86,32 @@ pub enum Commands {
         #[clap(long = "map", value_name = "RULE")]
         map: Vec<MapRule>,
         /// The largest number of redirects of a chain that is ok. A chain
-        /// with more is chain_too_long.
-        #[clap(long, default_value_t = 2, value_name = "N")]
-        max_redirects: usize,
+        /// with more is chain_too_long. The default is 2.
+        #[clap(long, value_name = "N")]
+        max_redirects: Option<usize>,
         /// Treat `/blog/` and `/blog` as different pages. By default, a
         /// trailing slash does not change the page.
         #[clap(long)]
         strict_trailing_slash: bool,
-        /// The format of the result: a short text summary, or the full JSON
-        /// report.
-        #[clap(long, value_enum, default_value_t = Format::Text)]
-        format: Format,
+        /// The format of the result: a short text summary (the default), or
+        /// the full JSON report.
+        #[clap(long, value_enum)]
+        format: Option<Format>,
         /// Write the result into this file, not to stdout.
         #[clap(long, value_name = "FILE")]
         output: Option<PathBuf>,
-        /// The results that give exit status 1, separated by commas. `none`
-        /// gives exit status 0 for each complete check.
-        #[clap(
-            long,
-            value_enum,
-            value_delimiter = ',',
-            default_value = "loop,broken,chain_too_long,wrong_target,not_permanent",
-            value_name = "RESULTS"
-        )]
-        fail_on: Vec<RedirectClass>,
+        /// The results that give exit status 1, separated by commas. The
+        /// default is each result other than ok. `none` gives exit status 0
+        /// for each complete check.
+        #[clap(long, value_enum, value_delimiter = ',', value_name = "RESULTS")]
+        fail_on: Option<Vec<RedirectClass>>,
+    },
+    /// Write a commented example of the project file `webdiff.yml`.
+    Init {
+        /// The file to write. The default is `webdiff.yml`. An existing file
+        /// stays as it is, and the command fails.
+        #[clap(long, value_name = "FILE")]
+        output: Option<PathBuf>,
     },
 }
 

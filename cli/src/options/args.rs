@@ -42,6 +42,11 @@ pub struct Cli {
     /// trust.
     #[clap(short, long)]
     pub accept_invalid_certs: bool,
+    /// The project file (f0007), for example `webdiff.yml`. webdiff reads no
+    /// project file with no `--config`. An option of the command line
+    /// overrides the same value of the file.
+    #[clap(long, value_name = "FILE", global = true)]
+    pub config: Option<std::path::PathBuf>,
 }
 
 /// Reads a pattern of `--blacklist-url`. It must be a valid regular

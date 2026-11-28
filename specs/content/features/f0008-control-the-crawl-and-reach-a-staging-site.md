@@ -38,9 +38,9 @@ yet.
     from the start page. A depth by links needs a design: `spider` 2.54.2
     has no such setting.
   - A crawl that stops at `--limit` gives a partial comparison. The reports
-    say so, but the exit status follows `--fail-on`, so a CI job can fail
-    on a correct migration. The user decides whether a partial comparison
-    exits with an other status.
+    say so. The user decided on 2026-11-28 that the exit status keeps
+    following `--fail-on`: a user who sets `--limit` knows that the result
+    is partial.
 - Add crawl controls:
   - `--concurrency <N>`: the maximum number of requests that the crawl of one
     site sends at the same time. See [Concurrency](#concurrency).

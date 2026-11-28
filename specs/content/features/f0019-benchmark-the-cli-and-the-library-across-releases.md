@@ -83,9 +83,9 @@ Delivered in PR #13 on 2026-11-28.
 - The first local run (macOS, 28 CPUs): `site/100` 28 ms, `site/1000`
   195 ms ± 2 ms with 25 MB of peak memory, and `inventory/compare/10000`
   13 ms. A full run takes about one minute.
-- The first run of the workflow on `main` (run 46134795051, on demand,
-  `ubuntu-24.04` with 2 CPUs) passed in about 10 minutes, with the first
-  build of hyperfine. `site/100` took 23 ms, and `site/1000` 152 ms ± 6 ms
+- The first run of the workflow on `main` passed in about 10 minutes, with
+  the first build of hyperfine. It was run 46134795051, on demand, on
+  `ubuntu-24.04` with 2 CPUs. `site/100` took 23 ms, and `site/1000` 152 ms ± 6 ms
   with 17 MiB of peak memory. `inventory/compare/10000` took 17 ms. The
   runner gives no access to the CPU counters, so the result file has no
   instruction count. `compare` reported the first baseline.

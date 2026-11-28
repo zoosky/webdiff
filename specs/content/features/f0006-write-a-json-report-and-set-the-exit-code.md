@@ -69,7 +69,7 @@ later checks add their results to the same report.
     nothing to stdout.
   - `--fail-on <CLASSES>`: `missing`, `new`, or both, separated by commas.
     The default is `missing`. `none` gives exit status 0 for each complete
-    comparison, and it cannot come with an other class.
+    comparison. Do not use it with an other class.
 - Exit status: 0, 1 when a class of `--fail-on` has an entry, and 2 for a
   failed run. With 1, a line on stderr names the classes and their counts.
 - The JSON report (`cli/src/report.rs`) has the schema version 1:
@@ -83,8 +83,10 @@ later checks add their results to the same report.
 - The `page` command and a run without a subcommand still exit with status
   0 after an error. b0007 records these cases, and b0003 blocks a test of
   `page`.
-- Tests: 6 tests in `cli/tests/report.rs` (the golden file, JSON only on
-  stdout with `--verbose`, `--output`, and the exit statuses 0, 1, and 2),
-  and the list limit in `cli/tests/large_site.rs`. The golden file test
+- Tests:
+  - 8 tests in `cli/tests/report.rs`: the golden file, JSON only on stdout
+    with `--verbose`, `--output`, a missing output directory, a repeated
+    class, and the exit statuses 0, 1, and 2.
+  - The list limit in `cli/tests/large_site.rs`. The golden file test
   replaces the random origins of the fixture servers and the version.
   `WEBDIFF_UPDATE_GOLDEN=1` writes the golden file again.

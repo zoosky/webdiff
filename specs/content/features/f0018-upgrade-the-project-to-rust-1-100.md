@@ -72,7 +72,15 @@ Delivered in PR #11 on 2026-11-28.
 - The README badges. The CI badge gives 404 without a login while the
   repository is private. The crates.io, docs.rs, and download badges show
   the published release 0.1.0.
-- AGENTS.md: the versions, and the steps for the next Rust release.
-- CLAUDE.md: the merge command of the work cycle. The ruleset of `main`
-  requires a linear history and a review, so the cycle merges with
-  `--squash --admin`, as the user allowed.
+- AGENTS.md: the versions, the two reasons to raise `rust-version`, and
+  the list of places to change for a new toolchain or a new
+  `rust-version`. Ground rule 4 says that the `/code-review` step of the
+  work cycle is the review.
+- CLAUDE.md: the merge of the work cycle. The ruleset of `main` requires a
+  linear history and a review, but no CI checks. So the cycle first waits
+  for `gh pr checks <N> --watch --fail-fast` to exit with status 0, and
+  then merges with `--squash --admin`. The user allowed `--admin` for
+  `/loop` cycles only.
+- `/code-review` of the PR found 1 important problem and 6 nits, all in the
+  docs. The PR corrects all of them. The important one: the merge command
+  did not make sure that CI passed.

@@ -132,8 +132,9 @@ pub struct Options {
     /// [`Outcome::ChainTooLong`]. The default is 2.
     pub limit: usize,
     /// The number of redirects that the check follows. The default is 10.
-    /// A chain with more is [`Outcome::ChainTooLong`], and the check does not
-    /// request the URL after the last one.
+    /// A chain with one more is [`Outcome::ChainTooLong`], and the check does
+    /// not request its next URL. Set it above [`limit`](Self::limit), or a
+    /// chain within the limit can be too long.
     pub max_steps: usize,
     /// The comparison of the last URL with the expected URL, for example
     /// with or without the trailing slash.
@@ -212,10 +213,14 @@ pub async fn check(
             });
             break;
         }
+        // A browser follows a `Location` with UTF-8 bytes, for example
+        // `/de/über-uns/`, so the check reads UTF-8, not only ASCII. The join
+        // encodes the bytes in the URL.
         let next = location
             .as_ref()
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| url.join(value).ok());
+            .and_then(|value| std::str::from_utf8(value.as_bytes()).ok())
+            .and_then(|value| url.join(value).ok())
+            .map(|next| with_credentials_of(next, &url));
         chain.steps.push(Step {
             url: url.clone(),
             status: Some(status.as_u16()),
@@ -232,7 +237,7 @@ pub async fn check(
             chain.outcome = Outcome::Loop;
             return chain;
         }
-        if redirects >= options.max_steps {
+        if redirects > options.max_steps {
             chain.outcome = Outcome::ChainTooLong;
             return chain;
         }
@@ -266,6 +271,24 @@ fn classify(chain: &Chain, options: &Options) -> Outcome {
     } else {
         Outcome::Ok
     }
+}
+
+/// `next` with the user name and the password of `current`, when `next` is
+/// on the same origin and has none of its own. A browser keeps Basic Auth
+/// on the same origin, so a staging site behind Basic Auth can redirect to
+/// its own pages.
+fn with_credentials_of(mut next: Url, current: &Url) -> Url {
+    if next.username().is_empty()
+        && next.password().is_none()
+        && next.origin() == current.origin()
+        && (!current.username().is_empty() || current.password().is_some())
+    {
+        // A URL on the origin of `current` can have credentials, so these
+        // calls do not fail.
+        let _ = next.set_username(current.username());
+        let _ = next.set_password(current.password());
+    }
+    next
 }
 
 /// `chain` as [`Outcome::Broken`], with `reason`.
@@ -398,6 +421,17 @@ mod tests {
             let chain = chain(&steps, expected);
             assert_eq!(classify(&chain, &options), outcome, "{steps:?}");
         }
+    }
+
+    #[test]
+    fn a_step_on_the_same_origin_keeps_the_credentials() {
+        let current = url("https://review:secret@staging.example/old");
+        let same = with_credentials_of(url("https://staging.example/new"), &current);
+        assert_eq!(same.as_str(), "https://review:secret@staging.example/new");
+        let other = with_credentials_of(url("https://www.new.example/new"), &current);
+        assert_eq!(other.as_str(), "https://www.new.example/new");
+        let own = with_credentials_of(url("https://other@staging.example/new"), &current);
+        assert_eq!(own.as_str(), "https://other@staging.example/new");
     }
 
     #[test]

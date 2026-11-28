@@ -209,9 +209,14 @@ broken         https://www.old.example/team.html -> https://staging.new.example/
 2 ok, 0 not_permanent, 0 wrong_target, 0 chain_too_long, 1 broken, 0 loop.
 ```
 
-The guard of the crawl also decides about each step. So a chain cannot reach an internal service, and a
-refused step is `broken`, with the reason. `--accept-invalid-certs` and `--blacklist-url` apply to the
-requests. The other global options apply to a crawl source.
+The guard of the crawl also decides about each step. It trusts the origins of `--host` and `--target`, which
+you name, also when they are internal. So a chain cannot reach an other internal service, and a refused step
+is `broken`, with the reason. The user name and the password of `--host`, for example
+`https://review:secret@staging.new.example`, go to each request as Basic Auth, also after a redirect on the
+same origin.
+
+`--accept-invalid-certs` applies to the requests. The check sends no request for an old URL that matches
+`--blacklist-url`, and the report counts it as `skipped`. The other global options apply to a crawl source.
 
 The exit status is the same as for `site`. `--fail-on` names the results that give exit status 1, separated
 by commas. The default is each result other than `ok`, and `--fail-on none` gives exit status 0 for each
@@ -225,6 +230,6 @@ complete check.
 | `command` | `redirects` |
 | `source` | The source of the old URLs |
 | `options` | `host`, `target`, `rules`, `max_redirects`, and `trailing_slash` |
-| `summary` | `urls`, and the count of each result |
+| `summary` | `urls`, `skipped` (the URLs that match `--blacklist-url`, with no request), and the count of each result |
 | `fail_on`, `failed` | As for `site` |
 | `results` | For each old URL: `old`, `request`, `expected`, `result`, `final` (the last URL), `error` (or `null`), and `steps`, each with `url`, `status` (or `null` with no response), and `location` (the next URL, or `null`) |

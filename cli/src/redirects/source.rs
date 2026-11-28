@@ -48,20 +48,27 @@ impl Source {
     }
 }
 
-/// The old URLs of `source`, in their order, each one time.
+/// The old URLs of `source`, in their order, each one time. `normalizer`
+/// decides which URLs are the same, so `--strict-trailing-slash` keeps
+/// `/blog` and `/blog/`. `user` has the patterns of `--blacklist-url`, for
+/// the fetch of a sitemap.
 ///
 /// # Errors
 ///
 /// Returns a message for the user when the source cannot be read, when a
 /// line of a text file is not an `http` or `https` URL, or when the source
 /// has no URL.
-pub async fn old_urls(source: &Source, cli: &Cli) -> Result<Vec<Url>, String> {
+pub async fn old_urls(
+    source: &Source,
+    cli: &Cli,
+    normalizer: &Normalizer,
+    user: &RegexSet,
+) -> Result<Vec<Url>, String> {
     let urls = match source {
         Source::File(path) => from_file(path)?,
-        Source::Sitemap(url) => from_sitemap(url, cli).await?,
+        Source::Sitemap(url) => from_sitemap(url, cli, user).await?,
         Source::Crawl(url) => from_crawl(url, cli).await?,
     };
-    let normalizer = Normalizer::new();
     let mut seen = HashSet::new();
     let unique: Vec<Url> = urls
         .into_iter()
@@ -86,6 +93,8 @@ pub fn describe(source: &Source) -> String {
 fn from_file(path: &PathBuf) -> Result<Vec<Url>, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("The file {} cannot be read: {error}.", path.display()))?;
+    // An editor on Windows can write a byte order mark before the text.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let mut urls = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let line = line.trim();
@@ -135,12 +144,12 @@ async fn from_crawl(start: &Url, cli: &Cli) -> Result<Vec<Url>, String> {
 /// URL that the user gave. A sitemap of an index is a URL of the site, so
 /// the guard decides about it as about a redirect: a sitemap on an internal
 /// service of an other host is an error.
-async fn from_sitemap(url: &Url, cli: &Cli) -> Result<Vec<Url>, String> {
+async fn from_sitemap(url: &Url, cli: &Cli, user: &RegexSet) -> Result<Vec<Url>, String> {
     let builder = ClientBuilder::new()
         .danger_accept_invalid_certs(cli.accept_invalid_certs)
         .user_agent(concat!("webdiff/", env!("CARGO_PKG_VERSION")))
         .timeout(super::TIMEOUT);
-    let (builder, guard) = guard::apply(builder, url, 10, guard::proxy_hosts(), RegexSet::empty());
+    let (builder, guard) = guard::apply(builder, url, None, 10, guard::proxy_hosts(), user.clone());
     let client = builder
         .build()
         .map_err(|error| format!("The sitemap {} cannot be read: {error}.", shown(url)))?;

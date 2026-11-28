@@ -7,7 +7,8 @@
 - The `webdiff redirects` command checks the redirects of the old URLs (f0005). It sends the path of each
   old URL to `--host`, follows the chain one step at a time, and gives each URL one result: `ok`,
   `wrong_target`, `not_permanent`, `chain_too_long`, `broken`, or `loop`. The old URLs come from a sitemap,
-  a crawl, or a text file (`--from`). The report is text or JSON, and `--fail-on` sets the exit status.
+  a crawl, or a text file (`--from`). The report is text or JSON, and `--fail-on` sets the exit status. The
+  credentials of `--host` go to each request as Basic Auth.
 - `webdiff::redirects` has the check for the library: `check`, `Chain`, `Step`, and `Outcome`.
 - The `webdiff site OLD NEW` command compares the page inventory of an old site and a new site:
   - It crawls the two sites at the same time, with the same crawl settings.

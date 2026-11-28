@@ -23,7 +23,7 @@ use webdiff::url::Url;
 use crate::guard;
 use crate::options::Cli;
 use crate::options::sub_command::{Format, RedirectClass};
-use crate::site::{check_output_dir, entries, write_result};
+use crate::site::{check_output_dir, write_result};
 use report::Checked;
 use source::Source;
 
@@ -76,31 +76,48 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     if let Some(path) = &args.output {
         check_output_dir(path)?;
     }
+    let normalizer = Normalizer::new().with_trailing_slash(if args.strict_trailing_slash {
+        TrailingSlash::Keep
+    } else {
+        TrailingSlash::Ignore
+    });
+    let user = RegexSet::new(&cli.blacklist_url)
+        .map_err(|error| format!("The patterns of --blacklist-url are not valid: {error}."))?;
     let source = Source::of(args.from);
-    let old_urls = source::old_urls(&source, cli).await?;
+    let old_urls = source::old_urls(&source, cli, &normalizer, &user).await?;
 
     let target = args.target.unwrap_or(args.host);
     let requests = UrlMapper::new(args.host);
     let expected = UrlMapper::new(target).with_rules(args.rules.iter().cloned());
+    // The check must follow a chain of the limit, and one more redirect.
+    let max_steps = MAX_STEPS.max(args.max_redirects.saturating_add(1));
     let options = Options {
         limit: args.max_redirects,
-        max_steps: MAX_STEPS,
-        normalizer: Normalizer::new().with_trailing_slash(if args.strict_trailing_slash {
-            TrailingSlash::Keep
-        } else {
-            TrailingSlash::Ignore
-        }),
+        max_steps,
+        normalizer,
     };
 
+    // A URL that matches --blacklist-url gets no request.
+    let (skipped, old_urls): (Vec<Url>, Vec<Url>) = old_urls
+        .into_iter()
+        .partition(|old| user.is_match(requests.map(old).as_str()));
+
     // The check follows the redirects itself, so the client does not. The
-    // guard of the crawl, with --host as the start, decides about each step.
-    let user = RegexSet::new(&cli.blacklist_url)
-        .map_err(|error| format!("The patterns of --blacklist-url are not valid: {error}."))?;
+    // guard of the crawl decides about each step. It trusts --host and
+    // --target, which the user named.
     let builder = ClientBuilder::new()
         .danger_accept_invalid_certs(cli.accept_invalid_certs)
         .user_agent(concat!("webdiff/", env!("CARGO_PKG_VERSION")))
         .timeout(TIMEOUT);
-    let (builder, guard) = guard::apply(builder, args.host, MAX_STEPS, guard::proxy_hosts(), user);
+    let trusted_target = (target.origin() != args.host.origin()).then_some(target);
+    let (builder, guard) = guard::apply(
+        builder,
+        args.host,
+        trusted_target,
+        max_steps,
+        guard::proxy_hosts(),
+        user,
+    );
     let client = builder
         .redirect(Policy::none())
         .build()
@@ -111,7 +128,7 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     let (client, options, allow) = (&client, &options, &allow);
     let checked: Vec<Checked> = futures_util::stream::iter(old_urls)
         .map(|old| {
-            let request = requests.map(&old);
+            let request = with_credentials(requests.map(&old), args.host);
             let expected = expected.map(&old);
             async move {
                 let chain = redirects::check(client, &request, &expected, options, allow).await;
@@ -133,6 +150,7 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
         .collect();
     let input = report::Input {
         source: source::describe(&source),
+        skipped: skipped.len(),
         host: args.host,
         target,
         rules: args.rules.iter().map(ToString::to_string).collect(),
@@ -151,7 +169,7 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
         let found: Vec<String> = failing
             .iter()
             .filter_map(|class| class.outcome())
-            .map(|outcome| entries(report::count(&checked, outcome), outcome.name()))
+            .map(|outcome| format!("{} {}", report::count(&checked, outcome), outcome.name()))
             .collect();
         let names: Vec<&str> = failing.iter().map(|class| class.name()).collect();
         eprintln!(
@@ -161,6 +179,19 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
         );
     }
     Ok(!failing.is_empty())
+}
+
+/// `request` with the user name and the password of `host`. The mapper
+/// removes them, but a staging host behind Basic Auth needs them. reqwest
+/// sends them as Basic Auth.
+fn with_credentials(mut request: Url, host: &Url) -> Url {
+    if !host.username().is_empty() || host.password().is_some() {
+        // The request has the host of `host`, so it can have credentials,
+        // and these calls do not fail.
+        let _ = request.set_username(host.username());
+        let _ = request.set_password(host.password());
+    }
+    request
 }
 
 /// The results of `--fail-on`, each one time. `none` gives no result.

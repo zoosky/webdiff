@@ -125,3 +125,31 @@ The implementation follows these rules:
   to an internal service. An automated security review found that a new
   guard for each child sitemap trusted the child as a start.
 - Each request has a time limit of 30 seconds.
+
+The code review of PR #25 found these points, and the PR closes them:
+
+- **Basic Auth:** the mapper removed the credentials of `--host`, so a
+  staging host behind Basic Auth gave 401 for each URL. Each request now
+  has the credentials of `--host`, and a step on the same origin keeps
+  them, as a browser does.
+- **An internal `--target`:** the guard trusted only `--host`, so a check
+  after the cutover failed on an internal network. The guard now trusts
+  the service of `--target` too, with its own record of its first DNS
+  answer (`Learned::target_internal`).
+- **The step limit:** the check followed one redirect less than
+  `max_steps`. With `--max-redirects 10`, a good chain of 10 redirects
+  was `chain_too_long`. `max_steps` is now at least `--max-redirects` + 1.
+- **A `Location` with UTF-8 bytes,** for example `/de/über-uns/`, was
+  `broken`. The check now reads the header as UTF-8. The fixture server
+  sends such a target as raw bytes, and it decodes the request path, as a
+  web server does. The check of `..`, `/`, and `\` comes after the decode.
+- **`--strict-trailing-slash`** now applies to the dedup of the source.
+- **`--blacklist-url`:** an old URL that matches gets no request, and the
+  report counts it as `skipped`. The guard of a sitemap fetch has the
+  patterns too.
+- The stderr message names the results with their counts, with no plural
+  form, the report structs have doc comments, and a URL file can start
+  with a byte order mark.
+- A redirect target of the fixture route table can use `{{port}}`, the
+  port of the server, for a redirect to an other host name of the server.
+

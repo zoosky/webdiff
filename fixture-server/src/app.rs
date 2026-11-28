@@ -272,8 +272,12 @@ async fn site(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Re
     let origin = origin(&headers, state.scheme, state.addr);
 
     if let Some((code, to)) = state.routes.redirect(path) {
-        let location = to.replace(files::ORIGIN_PLACEHOLDER, &origin);
-        return match HeaderValue::from_str(&location) {
+        let location = to
+            .replace(files::ORIGIN_PLACEHOLDER, &origin)
+            .replace("{{port}}", &state.addr.port().to_string());
+        // A target with letters outside ASCII goes out as raw UTF-8 bytes,
+        // as many servers send it, for example `/de/über-uns/`.
+        return match HeaderValue::from_bytes(location.as_bytes()) {
             Ok(value) => (*code, [(header::LOCATION, value)]).into_response(),
             Err(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "invalid redirect target").into_response()

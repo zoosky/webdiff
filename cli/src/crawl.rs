@@ -175,6 +175,7 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
     let (builder, guard) = guard::apply(
         website.configure_http_client_builder(),
         &start,
+        None,
         redirect_limit,
         proxy_hosts,
         user,

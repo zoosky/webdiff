@@ -89,8 +89,10 @@ async fn the_check_stops_after_the_max_steps() {
 
     let chain = check(&site, "/chain-1", "/about.html", &options).await;
 
+    // The check follows 2 redirects. The third makes the chain too long, so
+    // the check does not request its next URL.
     assert_eq!(chain.outcome, Outcome::ChainTooLong);
-    assert_eq!(site.requested_paths(), ["/chain-1", "/chain-2"]);
+    assert_eq!(site.requested_paths(), ["/chain-1", "/chain-2", "/chain-3"]);
 }
 
 #[tokio::test]
@@ -140,4 +142,90 @@ async fn a_request_with_no_response_is_broken() {
     assert_eq!(chain.outcome, Outcome::Broken);
     assert_eq!(statuses(&chain), [None]);
     assert!(chain.error.is_some());
+}
+
+#[tokio::test]
+async fn a_chain_of_the_max_steps_is_followed() {
+    // `/chain-1` has 3 redirects to `/about.html`.
+    let site = FixtureServer::start("site-b").expect("start site-b");
+    let options = Options {
+        limit: 3,
+        max_steps: 3,
+        ..Options::default()
+    };
+
+    let chain = check(&site, "/chain-1", "/about.html", &options).await;
+
+    assert_eq!(chain.outcome, Outcome::Ok);
+}
+
+#[tokio::test]
+async fn a_location_with_utf8_bytes_is_followed() {
+    // The fixture server sends the target as raw UTF-8 bytes.
+    let dir = tempfile::tempdir().expect("make a directory");
+    let site = dir.path().join("umlaut");
+    std::fs::create_dir_all(site.join("de/über-uns")).expect("make the site");
+    std::fs::write(site.join("index.html"), "<html></html>").expect("write");
+    std::fs::write(site.join("de/über-uns/index.html"), "<html>über uns</html>").expect("write");
+    std::fs::write(
+        site.join("_routes.toml"),
+        "[[redirect]]\nfrom = \"/de/about-us/\"\nto = \"/de/über-uns/\"\nstatus = 301\n",
+    )
+    .expect("write the routes");
+    let options = webdiff_fixture_server::Options {
+        sites_dir: dir.path().to_path_buf(),
+        ..Default::default()
+    };
+    let server = FixtureServer::start_with("umlaut", options).expect("start the site");
+
+    let chain = check(
+        &server,
+        "/de/about-us/",
+        "/de/%C3%BCber-uns/",
+        &Options::default(),
+    )
+    .await;
+
+    assert_eq!(chain.error, None, "{chain:?}");
+    assert_eq!(
+        chain.steps[0].location.as_ref().unwrap().path(),
+        "/de/%C3%BCber-uns/"
+    );
+    assert_eq!(chain.outcome, Outcome::Ok, "{chain:?}");
+}
+
+#[tokio::test]
+async fn a_staging_site_behind_basic_auth_keeps_the_credentials() {
+    // The staging site needs Basic Auth for each path, also after a
+    // redirect on its own origin.
+    let dir = tempfile::tempdir().expect("make a directory");
+    let site = dir.path().join("guarded");
+    std::fs::create_dir_all(&site).expect("make the site");
+    std::fs::write(site.join("new.html"), "<html></html>").expect("write");
+    std::fs::write(
+        site.join("_routes.toml"),
+        "[basic_auth]\nuser = \"review\"\npassword = \"fixture\"\n\n\
+         [[redirect]]\nfrom = \"/old.html\"\nto = \"/new.html\"\nstatus = 301\n",
+    )
+    .expect("write the routes");
+    let options = webdiff_fixture_server::Options {
+        sites_dir: dir.path().to_path_buf(),
+        ..Default::default()
+    };
+    let server = FixtureServer::start_with("guarded", options).expect("start the site");
+    let port = server.addr().port();
+    let request = Url::parse(&format!("http://review:fixture@127.0.0.1:{port}/old.html")).unwrap();
+    let expected = Url::parse(&server.url_for("/new.html")).unwrap();
+
+    let chain = redirects::check(
+        &client(),
+        &request,
+        &expected,
+        &Options::default(),
+        &|_, _| Ok(()),
+    )
+    .await;
+
+    assert_eq!(statuses(&chain), [Some(301), Some(200)], "{chain:?}");
+    assert_eq!(chain.outcome, Outcome::Ok);
 }

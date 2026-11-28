@@ -426,3 +426,194 @@ fn the_guard_refuses_a_sitemap_on_an_internal_service() {
         "{stderr}"
     );
 }
+
+/// A server for a site in `dir` with the files `files` and the route table
+/// `routes`.
+fn site_with(dir: &Path, name: &str, files: &[(&str, &str)], routes: &str) -> FixtureServer {
+    let site = dir.join(name);
+    for (path, text) in files {
+        let file = site.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    std::fs::write(site.join("_routes.toml"), routes).unwrap();
+    let options = Options {
+        sites_dir: dir.to_path_buf(),
+        ..Default::default()
+    };
+    FixtureServer::start_with(name, options).unwrap()
+}
+
+/// A file `urls.txt` in `dir` with `text`.
+fn urls(dir: &Path, text: &str) -> String {
+    let file = dir.join("urls.txt");
+    std::fs::write(&file, text).unwrap();
+    file.display().to_string()
+}
+
+#[test]
+fn the_credentials_of_the_host_go_to_each_request() {
+    // A staging site behind Basic Auth, with a redirect on its own origin.
+    let dir = tempfile::tempdir().unwrap();
+    let server = site_with(
+        dir.path(),
+        "guarded",
+        &[("new.html", "<html></html>")],
+        "[basic_auth]\nuser = \"review\"\npassword = \"fixture\"\n\n\
+         [[redirect]]\nfrom = \"/old.html\"\nto = \"/new.html\"\nstatus = 301\n",
+    );
+    let file = urls(dir.path(), "http://www.old.example/old.html\n");
+    let host = format!("http://review:fixture@127.0.0.1:{}", server.addr().port());
+
+    let output = webdiff(&[
+        "redirects",
+        "--from",
+        &file,
+        "--host",
+        &host,
+        "--map",
+        "/old.html=/new.html",
+        "--format",
+        "json",
+    ]);
+
+    let report = report(&output);
+    let result = &report["results"][0];
+    assert_eq!(result["result"], "ok", "{result}");
+    // The report hides the password.
+    assert_eq!(
+        result["request"],
+        format!(
+            "http://review:***@127.0.0.1:{}/old.html",
+            server.addr().port()
+        )
+    );
+}
+
+#[test]
+fn an_internal_target_is_trusted_as_the_host_is() {
+    // After the cutover, the old host redirects to the new host. Here both
+    // are names of the same loopback server.
+    let dir = tempfile::tempdir().unwrap();
+    let server = site_with(
+        dir.path(),
+        "cutover",
+        &[("new.html", "<html></html>")],
+        "[[redirect]]\nfrom = \"/old.html\"\nto = \"http://localhost:{{port}}/new.html\"\nstatus = 301\n",
+    );
+    let file = urls(dir.path(), "http://www.old.example/old.html\n");
+    let port = server.addr().port();
+    let (host, target) = (
+        format!("http://127.0.0.1:{port}"),
+        format!("http://localhost:{port}"),
+    );
+
+    let output = webdiff(&[
+        "redirects",
+        "--from",
+        &file,
+        "--host",
+        &host,
+        "--target",
+        &target,
+        "--map",
+        "/old.html=/new.html",
+        "--format",
+        "json",
+    ]);
+
+    let report = report(&output);
+    let result = &report["results"][0];
+    assert_eq!(result["result"], "ok", "{result}");
+    assert_eq!(result["final"], format!("{target}/new.html"));
+}
+
+#[test]
+fn strict_trailing_slash_keeps_both_urls() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = urls(
+        dir.path(),
+        "http://www.old.example/about.html\nhttp://www.old.example/about.html/\n",
+    );
+    let site = FixtureServer::start("site-b").unwrap();
+    let host = site.url();
+    let count = |strict: bool| {
+        let mut args = vec![
+            "redirects",
+            "--from",
+            &file,
+            "--host",
+            &host,
+            "--format",
+            "json",
+        ];
+        if strict {
+            args.push("--strict-trailing-slash");
+        }
+        report(&webdiff(&args))["summary"]["urls"].clone()
+    };
+
+    assert_eq!(count(false), 1);
+    assert_eq!(count(true), 2);
+}
+
+#[test]
+fn a_url_of_the_blacklist_gets_no_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = urls(
+        dir.path(),
+        "http://www.old.example/about.html\nhttp://www.old.example/moved-to-missing\n",
+    );
+    let site = FixtureServer::start("site-b").unwrap();
+    let host = site.url();
+
+    let output = webdiff(&[
+        "-b",
+        "/moved",
+        "redirects",
+        "--from",
+        &file,
+        "--host",
+        &host,
+        "--format",
+        "json",
+    ]);
+
+    let report = report(&output);
+    assert_eq!(report["summary"]["urls"], 1);
+    assert_eq!(report["summary"]["skipped"], 1);
+    assert_eq!(site.requested_paths(), ["/about.html"]);
+}
+
+#[test]
+fn a_file_with_a_byte_order_mark_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = urls(dir.path(), "\u{feff}http://www.old.example/about.html\n");
+    let site = FixtureServer::start("site-b").unwrap();
+    let host = site.url();
+
+    let output = webdiff(&["redirects", "--from", &file, "--host", &host]);
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn the_message_names_each_result_with_its_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = urls(
+        dir.path(),
+        "http://www.old.example/moved-to-missing\nhttp://www.old.example/team.html\n",
+    );
+    let site = FixtureServer::start("site-b").unwrap();
+    let host = site.url();
+
+    let output = webdiff(&["redirects", "--from", &file, "--host", &host]);
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("the check found 2 broken."), "{stderr}");
+}

@@ -20,6 +20,9 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub struct Input<'a> {
     /// The source of the old URLs, as `--from` named it, for a message.
     pub source: String,
+    /// The number of old URLs that match `--blacklist-url`, which got no
+    /// request.
+    pub skipped: usize,
     /// The origin that received the requests (`--host`).
     pub host: &'a webdiff::url::Url,
     /// The origin where the chains must end (`--target`).
@@ -44,7 +47,7 @@ pub struct Checked {
     pub chain: Chain,
 }
 
-/// The JSON report.
+/// The JSON report. `cli/README.md` describes each field.
 #[derive(Debug, Serialize)]
 struct Report {
     schema_version: u32,
@@ -58,12 +61,14 @@ struct Report {
     results: Vec<Result>,
 }
 
+/// The program that wrote the report.
 #[derive(Debug, Serialize)]
 struct Tool {
     name: &'static str,
     version: &'static str,
 }
 
+/// The options of the check.
 #[derive(Debug, Serialize)]
 struct Options {
     host: String,
@@ -73,9 +78,12 @@ struct Options {
     trailing_slash: &'static str,
 }
 
+/// The counts of the report: the checked URLs, the URLs with no request,
+/// and each result.
 #[derive(Debug, Serialize)]
 struct Summary {
     urls: usize,
+    skipped: usize,
     ok: usize,
     wrong_target: usize,
     not_permanent: usize,
@@ -85,6 +93,7 @@ struct Summary {
     loops: usize,
 }
 
+/// The check of one old URL.
 #[derive(Debug, Serialize)]
 struct Result {
     old: String,
@@ -97,6 +106,7 @@ struct Result {
     steps: Vec<Step>,
 }
 
+/// One request of a chain.
 #[derive(Debug, Serialize)]
 struct Step {
     url: String,
@@ -135,6 +145,7 @@ pub fn json(input: &Input<'_>, checked: &[Checked]) -> String {
         },
         summary: Summary {
             urls: checked.len(),
+            skipped: input.skipped,
             ok: count(checked, Outcome::Ok),
             wrong_target: count(checked, Outcome::WrongTarget),
             not_permanent: count(checked, Outcome::NotPermanent),
@@ -185,6 +196,13 @@ pub fn text(input: &Input<'_>, checked: &[Checked]) -> String {
         shown(input.host),
         shown(input.target)
     );
+    if input.skipped > 0 {
+        let _ = writeln!(
+            out,
+            "The check sent no request for {}, because of --blacklist-url.",
+            entries(input.skipped, "old URL")
+        );
+    }
     let problems: Vec<&Checked> = checked
         .iter()
         .filter(|item| item.chain.outcome != Outcome::Ok)

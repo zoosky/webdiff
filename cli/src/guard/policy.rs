@@ -55,6 +55,8 @@ impl StartClass {
 struct Rules<'a> {
     /// The start URL of the crawl.
     start: &'a Url,
+    /// A second service that the user named, or `None` (see `apply`).
+    target: Option<&'a Url>,
     /// The redirect limit of `spider`.
     limit: usize,
     /// The class of the start host.
@@ -102,7 +104,11 @@ fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect 
     if rules.user.is_match(target.as_str()) {
         return Redirect::Refuse("a redirect to a URL that matches --blacklist-url");
     }
-    if same_service(rules.start, target) {
+    if same_service(rules.start, target)
+        || rules
+            .target
+            .is_some_and(|service| same_service(service, target))
+    {
         return Redirect::Follow;
     }
     let target_ip = host_ip(target);
@@ -167,32 +173,43 @@ fn same_host(a: &Url, b: &Url) -> bool {
     }
 }
 
+/// The facts of the redirect policy that do not change in a crawl.
+pub(super) struct Context<'a> {
+    /// The start URL.
+    pub(super) start: &'a Url,
+    /// A second service that the user named, or `None` (see `apply`).
+    pub(super) service: Option<&'a Url>,
+    /// The redirect limit.
+    pub(super) limit: usize,
+    /// The proxy hosts, as [`host_key`] gives them.
+    pub(super) proxy_hosts: &'a [String],
+    /// The record of the resolver.
+    pub(super) learned: &'a Record,
+    /// The patterns of `--blacklist-url`.
+    pub(super) user: &'a RegexSet,
+}
+
 /// The decision of the redirect policy for a redirect to `target`, after
-/// `chain` URLs of the redirect chain (see [`redirect_decision`]). `limit` is
-/// the redirect limit, `learned` the record of the resolver, and `user` the
-/// patterns of `--blacklist-url`.
+/// `chain` URLs of the redirect chain (see [`redirect_decision`]).
 ///
 /// # Errors
 ///
 /// Returns the reason when the policy refuses the redirect.
 pub(super) fn decide(
-    start: &Url,
-    limit: usize,
-    proxy_hosts: &[String],
-    learned: &Record,
-    user: &RegexSet,
+    context: &Context<'_>,
     target: &Url,
     chain: usize,
 ) -> Result<(), &'static str> {
-    let learned = lock(learned);
+    let learned = lock(context.learned);
     let rules = Rules {
-        start,
-        limit,
-        start_class: StartClass::of(start, &learned),
-        proxy_hosts,
+        start: context.start,
+        target: context.service,
+        limit: context.limit,
+        start_class: StartClass::of(context.start, &learned),
+        proxy_hosts: context.proxy_hosts,
         proxy_addrs: &learned.proxy_addrs,
         proxy_pending: !learned.proxy_pending.is_empty(),
-        user,
+        user: context.user,
     };
     match redirect_decision(&rules, target, chain) {
         Redirect::Follow => Ok(()),
@@ -212,15 +229,15 @@ pub(super) fn redirect_policy(
 ) -> Policy {
     let start = start.clone();
     Policy::custom(move |attempt| {
-        let decision = decide(
-            &start,
+        let context = Context {
+            start: &start,
+            service: None,
             limit,
-            &proxy_hosts,
-            &learned,
-            &user,
-            attempt.url(),
-            attempt.previous().len(),
-        );
+            proxy_hosts: &proxy_hosts,
+            learned: &learned,
+            user: &user,
+        };
+        let decision = decide(&context, attempt.url(), attempt.previous().len());
         match decision {
             Ok(()) => attempt.follow(),
             Err(reason) => attempt.error(reason),
@@ -267,6 +284,7 @@ mod tests {
         let user = RegexSet::new(["/logout"]).unwrap();
         let rules = Rules {
             start,
+            target: None,
             limit: 7,
             start_class,
             proxy_hosts: &proxy_hosts,
@@ -508,6 +526,42 @@ mod tests {
             first("https://www.old.example/", "https://www.old.example/login"),
             Redirect::Follow
         );
+    }
+
+    #[test]
+    fn a_redirect_to_the_target_service_is_followed_also_when_internal() {
+        // The policy sees an IP address. For a name, the resolver sees it.
+        let start = url("http://10.0.0.5/");
+        let service = url("http://10.0.0.6:8080/");
+        let proxy_hosts: [String; 0] = [];
+        let proxy_addrs = HashSet::new();
+        let user = RegexSet::empty();
+        let with = Rules {
+            start: &start,
+            target: Some(&service),
+            limit: 7,
+            start_class: StartClass::Internal,
+            proxy_hosts: &proxy_hosts,
+            proxy_addrs: &proxy_addrs,
+            proxy_pending: false,
+            user: &user,
+        };
+        let without = Rules {
+            target: None,
+            ..with
+        };
+        let to = url("http://10.0.0.6:8080/de/products/");
+        assert_eq!(redirect_decision(&with, &to, 1), Redirect::Follow);
+        // An other port of the target is an other service.
+        assert!(matches!(
+            redirect_decision(&with, &url("http://10.0.0.6:2375/"), 1),
+            Redirect::Refuse(_)
+        ));
+        // With no target, the redirect is to an other internal service.
+        assert!(matches!(
+            redirect_decision(&without, &to, 1),
+            Redirect::Refuse(_)
+        ));
     }
 
     #[test]

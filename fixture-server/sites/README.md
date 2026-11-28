@@ -59,6 +59,9 @@ page links to `/private/`), and a `sitemap.xml` with their own pages.
 - The server replaces `{{origin}}` in `.html`, `.xml`, and `.txt` files and in
   redirect targets with its own origin, from the `Host` header of the
   request. Canonical links, `robots.txt`, and `sitemap.xml` use it.
+- In a redirect target, `{{port}}` is the port of the server. A test can
+  redirect to an other host name of the same server with it, for example
+  `http://localhost:{{port}}/new.html`.
 - Each site also has the cookie session of the driller fixture server:
   `GET /login?user=example&password=3x4mpl3` sets `sid`, and `GET /counter`
   returns `{"counter":N}`, or 403 without a session.

@@ -44,6 +44,7 @@ page links to `/private/`), and a `sitemap.xml` with their own pages.
 | `/old-contact.html` | 302 to `/contact.html` (a temporary redirect) |
 | `/temporary-307` | 307 to `/about.html` |
 | `/permanent-308` | 308 to `/about.html` |
+| `/discontinued.html` | 301 to `/`, the home page, not a matching page |
 | `/moved-to-missing` | 301 to `/missing.html`, which does not exist (404) |
 | `/absolute` | 301 to `{{origin}}/about.html` (an absolute target) |
 | `/chain-1` | 301 to `/chain-2`, then `/chain-3`, then `/about.html` |
@@ -58,6 +59,9 @@ page links to `/private/`), and a `sitemap.xml` with their own pages.
 - The server replaces `{{origin}}` in `.html`, `.xml`, and `.txt` files and in
   redirect targets with its own origin, from the `Host` header of the
   request. Canonical links, `robots.txt`, and `sitemap.xml` use it.
+- In a redirect target, `{{port}}` is the port of the server. A test can
+  redirect to an other host name of the same server with it, for example
+  `http://localhost:{{port}}/new.html`.
 - Each site also has the cookie session of the driller fixture server:
   `GET /login?user=example&password=3x4mpl3` sets `sid`, and `GET /counter`
   returns `{"counter":N}`, or 403 without a session.

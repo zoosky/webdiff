@@ -23,6 +23,13 @@ from = "/permanent-308"
 to = "/about.html"
 status = 308
 
+# A redirect to the home page, not to the matching page: a migration error
+# that the redirect check (f0005) finds as a wrong target.
+[[redirect]]
+from = "/discontinued.html"
+to = "/"
+status = 301
+
 # A redirect to a page that does not exist: the frequent migration error
 # that f0005 must find (b0010).
 [[redirect]]

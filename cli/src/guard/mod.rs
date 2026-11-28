@@ -54,6 +54,9 @@ use resolver::GuardedResolver;
 /// redirect policy, and the DNS resolver around the DNS cache of `spider`.
 /// `limit` is the redirect limit of `spider`.
 ///
+/// `target` is a second service that the user named, for example the
+/// `--target` of the redirect check. The guard trusts it as it trusts the
+/// start: its host can be internal, and a redirect to it passes.
 /// `proxy_hosts` are the hosts of the proxies of the client, as
 /// [`proxy_hosts`] gives them. `user` has the patterns of `--blacklist-url`:
 /// the redirect policy refuses a redirect to a URL that matches one. Call
@@ -61,6 +64,7 @@ use resolver::GuardedResolver;
 pub fn apply(
     builder: ClientBuilder,
     start: &Url,
+    target: Option<&Url>,
     limit: usize,
     proxy_hosts: Vec<String>,
     user: RegexSet,
@@ -68,6 +72,7 @@ pub fn apply(
     apply_with(
         builder,
         start,
+        target,
         limit,
         spider::utils::dns_cache::shared_dns_cache(),
         proxy_hosts,
@@ -79,6 +84,7 @@ pub fn apply(
 fn apply_with(
     builder: ClientBuilder,
     start: &Url,
+    target: Option<&Url>,
     limit: usize,
     inner: Arc<dyn Resolve>,
     proxy_hosts: Vec<String>,
@@ -97,15 +103,20 @@ fn apply_with(
         .cloned()
         .collect();
     let start_host = host_key(start.host_str().unwrap_or_default());
+    let target_host = target
+        .map(|target| host_key(target.host_str().unwrap_or_default()))
+        .filter(|host| !host.is_empty() && *host != start_host);
 
     let learned = Arc::new(Mutex::new(Learned {
         start_internal: None,
+        target_internal: None,
         proxy_addrs: literal_proxy_addrs(&proxy_hosts),
         proxy_pending: named_proxies.iter().cloned().collect(),
     }));
     let resolver = Arc::new(GuardedResolver {
         inner,
         start_host: start_host.clone(),
+        target_host: target_host.clone(),
         proxy_hosts: proxy_hosts.clone(),
         learned: Arc::clone(&learned),
     });
@@ -115,6 +126,12 @@ fn apply_with(
     if host_ip(start).is_none() && !start_host.is_empty() && !proxy_hosts.contains(&start_host) {
         names.push(start_host);
     }
+    if let Some(target_host) = target_host
+        && target_host.parse::<IpAddr>().is_err()
+        && !proxy_hosts.contains(&target_host)
+    {
+        names.push(target_host);
+    }
     names.extend(named_proxies);
 
     let builder = builder
@@ -122,14 +139,17 @@ fn apply_with(
             start,
             limit,
             proxy_hosts,
-            learned,
-            user,
+            Arc::clone(&learned),
+            user.clone(),
         ))
         .dns_resolver(Arc::clone(&resolver));
     let guard = Guard {
         start: start.clone(),
+        target: target.cloned(),
         resolver,
         names,
+        limit,
+        user,
     };
     (builder, guard)
 }
@@ -138,10 +158,16 @@ fn apply_with(
 pub struct Guard {
     /// The start URL of the crawl.
     start: Url,
+    /// The second service that the user named (see [`apply`]).
+    target: Option<Url>,
     /// The resolver of the client.
     resolver: Arc<GuardedResolver>,
     /// The start host and the proxy names, as [`host_key`] gives them.
     names: Vec<String>,
+    /// The redirect limit.
+    limit: usize,
+    /// The patterns of `--blacklist-url`.
+    user: RegexSet,
 }
 
 impl Guard {
@@ -164,6 +190,26 @@ impl Guard {
                 let _ = self.resolver.resolve(name).await;
             }
         }
+    }
+
+    /// The decision of the redirect policy for a redirect to `target`, as
+    /// redirect number `chain` of its chain. It is for a check that follows
+    /// the redirects itself, with a client that does not (f0005).
+    ///
+    /// # Errors
+    ///
+    /// Returns the reason when the policy refuses the redirect, for example
+    /// "a redirect to an other internal service".
+    pub fn check_redirect(&self, target: &Url, chain: usize) -> Result<(), String> {
+        let context = policy::Context {
+            start: &self.start,
+            service: self.target.as_ref(),
+            limit: self.limit,
+            proxy_hosts: &self.resolver.proxy_hosts,
+            learned: &self.resolver.learned,
+            user: &self.user,
+        };
+        policy::decide(&context, target, chain).map_err(str::to_owned)
     }
 
     /// The regular expressions of the links that the crawl must not follow,
@@ -200,6 +246,8 @@ struct Learned {
     /// The internal addresses of the first answer for the start host, or
     /// `None` before that answer. An empty set means a public start host.
     start_internal: Option<HashSet<IpAddr>>,
+    /// The same record for the target host (see [`apply`]).
+    target_internal: Option<HashSet<IpAddr>>,
     /// The addresses of the proxy hosts, in all their forms (see
     /// [`ip_forms`]).
     proxy_addrs: HashSet<IpAddr>,
@@ -282,6 +330,7 @@ mod tests {
         let (_builder, guard) = apply_with(
             ClientBuilder::new(),
             &url("http://Staging.corp:8080/"),
+            None,
             7,
             Arc::new(Fixed(vec![ip("10.0.0.5")])),
             vec![
@@ -314,6 +363,7 @@ mod tests {
         let (_builder, guard) = apply_with(
             ClientBuilder::new(),
             &url("http://10.0.0.5:8080/"),
+            None,
             7,
             Arc::new(Fixed(Vec::new())),
             vec!["[::1]".to_owned()],
@@ -360,6 +410,7 @@ mod tests {
         let (builder, _guard) = apply_with(
             ClientBuilder::new().no_proxy(),
             &start,
+            None,
             7,
             Arc::new(Fixed(vec![ip("127.0.0.1")])),
             Vec::new(),

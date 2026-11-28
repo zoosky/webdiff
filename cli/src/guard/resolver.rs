@@ -33,6 +33,10 @@ pub(super) struct GuardedResolver {
     pub(super) inner: Arc<dyn Resolve>,
     /// The host of the start URL, as [`host_key`] gives it.
     pub(super) start_host: String,
+    /// The host of a second service that the user named, for example the
+    /// `--target` of the redirect check, or `None`. It can be internal, as
+    /// the start host can.
+    pub(super) target_host: Option<String>,
     /// The proxy hosts, as [`host_key`] gives them.
     pub(super) proxy_hosts: Vec<String>,
     /// The record that the resolver and the redirect policy share.
@@ -43,6 +47,7 @@ impl Resolve for GuardedResolver {
     fn resolve(&self, name: Name) -> Resolving {
         let host = host_key(name.as_str());
         let start = host == self.start_host;
+        let target = self.target_host.as_deref() == Some(host.as_str());
         let proxy = self.proxy_hosts.contains(&host);
         let inner = Arc::clone(&self.inner);
         let learned = Arc::clone(&self.learned);
@@ -52,7 +57,9 @@ impl Resolve for GuardedResolver {
                 record_proxy(&learned, &host, &addrs);
                 addrs
             } else if start {
-                start_addrs(&learned, &host, addrs)?
+                pinned_addrs(&learned, Pin::Start, &host, addrs)?
+            } else if target {
+                pinned_addrs(&learned, Pin::Target, &host, addrs)?
             } else if addrs.iter().any(|addr| internal_ip(addr.ip())) {
                 return Err(format!(
                     "the host {host} resolves to an internal address, and it is not the start host"
@@ -81,18 +88,29 @@ fn record_proxy(learned: &Mutex<Learned>, host: &str, addrs: &[SocketAddr]) {
     learned.proxy_pending.remove(host);
 }
 
-/// The addresses of an answer for the start host that the client can use.
+/// A host that the user named, with its own record of its first answer.
+#[derive(Debug, Clone, Copy)]
+enum Pin {
+    /// The start host ([`Learned::start_internal`]).
+    Start,
+    /// The target host ([`Learned::target_internal`]).
+    Target,
+}
+
+/// The addresses of an answer for the start host or the target host that
+/// the client can use.
 ///
 /// The first answer that is not empty sets the internal addresses of the
-/// start host. A later answer keeps its public addresses and the internal
+/// host. A later answer keeps its public addresses and the internal
 /// addresses of the first answer.
 ///
 /// # Errors
 ///
 /// Returns an error when no address of a later answer is left, because all
 /// of them are new internal addresses.
-fn start_addrs(
+fn pinned_addrs(
     learned: &Mutex<Learned>,
+    pin: Pin,
     host: &str,
     addrs: Vec<SocketAddr>,
 ) -> Result<Vec<SocketAddr>, BoxError> {
@@ -100,8 +118,12 @@ fn start_addrs(
         return Ok(addrs);
     }
     let mut learned = lock(learned);
-    let Some(allowed) = &learned.start_internal else {
-        learned.start_internal = Some(
+    let slot = match pin {
+        Pin::Start => &mut learned.start_internal,
+        Pin::Target => &mut learned.target_internal,
+    };
+    let Some(allowed) = slot else {
+        *slot = Some(
             addrs
                 .iter()
                 .map(SocketAddr::ip)
@@ -116,7 +138,7 @@ fn start_addrs(
         .collect();
     if kept.is_empty() {
         return Err(format!(
-            "the start host {host} now resolves only to internal addresses that its first answer did not have"
+            "the host {host} now resolves only to internal addresses that its first answer did not have"
         )
         .into());
     }
@@ -155,6 +177,7 @@ mod tests {
         GuardedResolver {
             inner: Arc::new(Fixed(ips.iter().map(|text| ip(text)).collect())),
             start_host: "start.example".to_owned(),
+            target_host: Some("target.example".to_owned()),
             proxy_hosts: vec!["proxy.example".to_owned()],
             learned: Arc::new(Mutex::new(Learned {
                 proxy_pending: HashSet::from(["proxy.example".to_owned()]),
@@ -251,6 +274,23 @@ mod tests {
         let both = answers(rebound, &["10.0.0.9", "169.254.169.254"]);
         let ips = lookup(&both, "start.example").await.unwrap();
         assert_eq!(ips, [ip("10.0.0.9")]);
+    }
+
+    #[tokio::test]
+    async fn the_target_host_can_be_internal_and_keeps_its_first_answer() {
+        let resolver = guarded(&["10.0.0.6"]);
+        assert_eq!(
+            lookup(&resolver, "target.example").await.unwrap(),
+            [ip("10.0.0.6")]
+        );
+        assert_eq!(
+            lock(&resolver.learned).target_internal,
+            Some(HashSet::from([ip("10.0.0.6")]))
+        );
+        assert_eq!(start_internal(&resolver), None);
+
+        let rebound = answers(resolver, &["169.254.169.254"]);
+        assert!(lookup(&rebound, "target.example").await.is_err());
     }
 
     #[tokio::test]

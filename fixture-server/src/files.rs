@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use percent_encoding::percent_decode_str;
+
 /// The placeholder that the server replaces in text files and redirect
 /// targets with its own origin, for example `http://127.0.0.1:53124`.
 ///
@@ -19,10 +21,14 @@ pub const ORIGIN_PLACEHOLDER: &str = "{{origin}}";
 pub(crate) fn resolve(site_dir: &Path, request_path: &str) -> Option<PathBuf> {
     let mut file = site_dir.to_path_buf();
     for segment in request_path.split('/').filter(|s| !s.is_empty()) {
-        if segment.starts_with('.') || segment.starts_with('_') {
+        // A web server decodes the path, so `/de/%C3%BCber-uns/` is the
+        // directory `de/über-uns`. The check comes after the decode, so
+        // `%2F`, `%5C`, and `%2E%2E` cannot leave the site directory.
+        let segment = percent_decode_str(segment).decode_utf8().ok()?;
+        if segment.starts_with('.') || segment.starts_with('_') || segment.contains(['/', '\\']) {
             return None;
         }
-        file.push(segment);
+        file.push(segment.as_ref());
     }
     if file.is_dir() {
         file.push("index.html");
@@ -99,10 +105,21 @@ mod tests {
     fn refuses_traversal_hidden_and_internal_paths() {
         let dir = crate::default_sites_dir().join("site-b");
         assert_eq!(resolve(&dir, "/../site-a/about.html"), None);
+        // Encoded forms of the same paths, after the decode.
+        assert_eq!(resolve(&dir, "/%2E%2E/site-a/about.html"), None);
+        assert_eq!(resolve(&dir, "/x%2F..%2F..%2Fsite-a/about.html"), None);
+        assert_eq!(resolve(&dir, "/x%5C..%5Csite-a/about.html"), None);
+        assert_eq!(resolve(&dir, "/%5Froutes.toml"), None);
         assert_eq!(resolve(&dir, "/./about.html"), None);
         assert_eq!(resolve(&dir, "/_routes.toml"), None);
         assert_eq!(resolve(&dir, "/.hidden"), None);
         assert_eq!(resolve(&dir, "/does-not-exist.html"), None);
+    }
+
+    #[test]
+    fn decodes_an_encoded_path() {
+        let dir = site_a();
+        assert_eq!(resolve(&dir, "/%61bout.html"), Some(dir.join("about.html")));
     }
 
     #[test]

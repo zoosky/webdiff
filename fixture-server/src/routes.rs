@@ -31,6 +31,13 @@
 //! password = "fixture"
 //! ```
 //!
+//! In a redirect target, `{{origin}}` is the origin of the request, and
+//! `{{port}}` is the port of the server, for example for a target on an
+//! other host name of the same server: `http://localhost:{{port}}/new.html`.
+//!
+//! A redirect target with letters outside ASCII goes out as raw UTF-8 bytes
+//! in the `Location` header, as many servers send it.
+//!
 //! A status rule answers with a short HTML page, or with the file `body` of
 //! the site directory, for example a large themed error page.
 //!

@@ -37,12 +37,24 @@ pub(super) enum StartClass {
 impl StartClass {
     /// The class of the host of `start`, with the record of the resolver.
     pub(super) fn of(start: &Url, learned: &Learned) -> Self {
-        if is_internal(start) {
+        Self::with_pin(start, learned.start_internal.as_ref())
+    }
+
+    /// The class of the host of the target service `target` (see `apply`),
+    /// with the record of the resolver.
+    fn of_target(target: &Url, learned: &Learned) -> Self {
+        Self::with_pin(target, learned.target_internal.as_ref())
+    }
+
+    /// The class of the host of `url`, with `pin`, the internal addresses of
+    /// the first answer for its name.
+    fn with_pin(url: &Url, pin: Option<&HashSet<IpAddr>>) -> Self {
+        if is_internal(url) {
             Self::Internal
-        } else if host_ip(start).is_some() {
+        } else if host_ip(url).is_some() {
             Self::Public
         } else {
-            match &learned.start_internal {
+            match pin {
                 None => Self::Unknown,
                 Some(internal) if internal.is_empty() => Self::Public,
                 Some(_) => Self::Internal,
@@ -55,10 +67,15 @@ impl StartClass {
 struct Rules<'a> {
     /// The start URL of the crawl.
     start: &'a Url,
+    /// A second service that the user named, or `None` (see `apply`).
+    target: Option<&'a Url>,
     /// The redirect limit of `spider`.
     limit: usize,
     /// The class of the start host.
     start_class: StartClass,
+    /// The class of the host of `target`. [`StartClass::Public`] with no
+    /// target.
+    target_class: StartClass,
     /// The proxy hosts, as [`host_key`] gives them.
     proxy_hosts: &'a [String],
     /// The addresses of the proxy hosts (see [`Learned::proxy_addrs`]).
@@ -102,7 +119,11 @@ fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect 
     if rules.user.is_match(target.as_str()) {
         return Redirect::Refuse("a redirect to a URL that matches --blacklist-url");
     }
-    if same_service(rules.start, target) {
+    if same_service(rules.start, target)
+        || rules
+            .target
+            .is_some_and(|service| same_service(service, target))
+    {
         return Redirect::Follow;
     }
     let target_ip = host_ip(target);
@@ -140,6 +161,23 @@ fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect 
             }
         }
     }
+    // The same rule for the host of the target service, which the resolver
+    // trusts as it trusts the start host.
+    if let Some(service) = rules.target
+        && same_host(service, target)
+    {
+        match rules.target_class {
+            StartClass::Public => {}
+            StartClass::Internal => {
+                return Redirect::Refuse("a redirect to an other internal service");
+            }
+            StartClass::Unknown => {
+                return Redirect::Refuse(
+                    "a redirect to an other port or scheme of a target host with no known address",
+                );
+            }
+        }
+    }
     Redirect::Follow
 }
 
@@ -167,9 +205,56 @@ fn same_host(a: &Url, b: &Url) -> bool {
     }
 }
 
+/// The facts of the redirect policy that do not change in a crawl.
+pub(super) struct Context<'a> {
+    /// The start URL.
+    pub(super) start: &'a Url,
+    /// A second service that the user named, or `None` (see `apply`).
+    pub(super) service: Option<&'a Url>,
+    /// The redirect limit.
+    pub(super) limit: usize,
+    /// The proxy hosts, as [`host_key`] gives them.
+    pub(super) proxy_hosts: &'a [String],
+    /// The record of the resolver.
+    pub(super) learned: &'a Record,
+    /// The patterns of `--blacklist-url`.
+    pub(super) user: &'a RegexSet,
+}
+
+/// The decision of the redirect policy for a redirect to `target`, after
+/// `chain` URLs of the redirect chain (see [`redirect_decision`]).
+///
+/// # Errors
+///
+/// Returns the reason when the policy refuses the redirect.
+pub(super) fn decide(
+    context: &Context<'_>,
+    target: &Url,
+    chain: usize,
+) -> Result<(), &'static str> {
+    let learned = lock(context.learned);
+    let rules = Rules {
+        start: context.start,
+        target: context.service,
+        limit: context.limit,
+        start_class: StartClass::of(context.start, &learned),
+        target_class: context.service.map_or(StartClass::Public, |service| {
+            StartClass::of_target(service, &learned)
+        }),
+        proxy_hosts: context.proxy_hosts,
+        proxy_addrs: &learned.proxy_addrs,
+        proxy_pending: !learned.proxy_pending.is_empty(),
+        user: context.user,
+    };
+    match redirect_decision(&rules, target, chain) {
+        Redirect::Follow => Ok(()),
+        Redirect::Refuse(reason) => Err(reason),
+    }
+}
+
 /// The redirect policy of the crawl that starts at `start`, with the
-/// decision of [`redirect_decision`]. `limit` is the redirect limit of
-/// `spider`, and `learned` is the record of the resolver.
+/// decision of [`decide`]. `limit` is the redirect limit of `spider`, and
+/// `learned` is the record of the resolver.
 pub(super) fn redirect_policy(
     start: &Url,
     limit: usize,
@@ -179,22 +264,18 @@ pub(super) fn redirect_policy(
 ) -> Policy {
     let start = start.clone();
     Policy::custom(move |attempt| {
-        let decision = {
-            let learned = lock(&learned);
-            let rules = Rules {
-                start: &start,
-                limit,
-                start_class: StartClass::of(&start, &learned),
-                proxy_hosts: &proxy_hosts,
-                proxy_addrs: &learned.proxy_addrs,
-                proxy_pending: !learned.proxy_pending.is_empty(),
-                user: &user,
-            };
-            redirect_decision(&rules, attempt.url(), attempt.previous().len())
+        let context = Context {
+            start: &start,
+            service: None,
+            limit,
+            proxy_hosts: &proxy_hosts,
+            learned: &learned,
+            user: &user,
         };
+        let decision = decide(&context, attempt.url(), attempt.previous().len());
         match decision {
-            Redirect::Follow => attempt.follow(),
-            Redirect::Refuse(reason) => attempt.error(reason),
+            Ok(()) => attempt.follow(),
+            Err(reason) => attempt.error(reason),
         }
     })
 }
@@ -238,8 +319,10 @@ mod tests {
         let user = RegexSet::new(["/logout"]).unwrap();
         let rules = Rules {
             start,
+            target: None,
             limit: 7,
             start_class,
+            target_class: StartClass::Public,
             proxy_hosts: &proxy_hosts,
             proxy_addrs: &proxy_addrs,
             proxy_pending,
@@ -479,6 +562,91 @@ mod tests {
             first("https://www.old.example/", "https://www.old.example/login"),
             Redirect::Follow
         );
+    }
+
+    #[test]
+    fn a_redirect_to_the_target_service_is_followed_also_when_internal() {
+        // The policy sees an IP address. For a name, the resolver sees it.
+        let start = url("http://10.0.0.5/");
+        let service = url("http://10.0.0.6:8080/");
+        let proxy_hosts: [String; 0] = [];
+        let proxy_addrs = HashSet::new();
+        let user = RegexSet::empty();
+        let with = Rules {
+            start: &start,
+            target: Some(&service),
+            limit: 7,
+            start_class: StartClass::Internal,
+            target_class: StartClass::Internal,
+            proxy_hosts: &proxy_hosts,
+            proxy_addrs: &proxy_addrs,
+            proxy_pending: false,
+            user: &user,
+        };
+        let without = Rules {
+            target: None,
+            ..with
+        };
+        let to = url("http://10.0.0.6:8080/de/products/");
+        assert_eq!(redirect_decision(&with, &to, 1), Redirect::Follow);
+        // An other port of the target is an other service.
+        assert!(matches!(
+            redirect_decision(&with, &url("http://10.0.0.6:2375/"), 1),
+            Redirect::Refuse(_)
+        ));
+        // With no target, the redirect is to an other internal service.
+        assert!(matches!(
+            redirect_decision(&without, &to, 1),
+            Redirect::Refuse(_)
+        ));
+    }
+
+    #[test]
+    fn an_other_port_of_an_internal_target_name_is_refused() {
+        // The resolver trusts the target name, so the policy must refuse its
+        // other services, as for the start host.
+        let start = url("http://old.staging.corp/");
+        let service = url("http://new.staging.corp/");
+        let proxy_hosts: [String; 0] = [];
+        let proxy_addrs = HashSet::new();
+        let user = RegexSet::empty();
+        let internal = Rules {
+            start: &start,
+            target: Some(&service),
+            limit: 7,
+            start_class: StartClass::Internal,
+            target_class: StartClass::Internal,
+            proxy_hosts: &proxy_hosts,
+            proxy_addrs: &proxy_addrs,
+            proxy_pending: false,
+            user: &user,
+        };
+        let unknown = Rules {
+            target_class: StartClass::Unknown,
+            ..internal
+        };
+        let public = Rules {
+            target_class: StartClass::Public,
+            ..internal
+        };
+        let same = url("http://new.staging.corp/de/products/");
+        let other_port = url("http://new.staging.corp:2375/containers/json");
+        let other_scheme = url("https://new.staging.corp/");
+        for rules in [&internal, &unknown, &public] {
+            assert_eq!(redirect_decision(rules, &same, 1), Redirect::Follow);
+        }
+        for target in [&other_port, &other_scheme] {
+            assert_eq!(
+                redirect_decision(&internal, target, 1),
+                Redirect::Refuse("a redirect to an other internal service"),
+                "{target}"
+            );
+            assert!(matches!(
+                redirect_decision(&unknown, target, 1),
+                Redirect::Refuse(_)
+            ));
+            assert_eq!(redirect_decision(&public, target, 1), Redirect::Follow);
+        }
     }
 
     #[test]

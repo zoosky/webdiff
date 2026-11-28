@@ -1,7 +1,8 @@
 ---
 title: 'B0003: webdiff page panics because two options use the short flag -u'
 alias: b0003
-state: open
+state: resolved
+fixed_in: 'PR #16'
 affects: cli, debug builds
 file_refs:
   - cli/src/options/sub_command.rs
@@ -11,7 +12,7 @@ uid: 01a21f0e-67d3-7267-b714-fcafd971bce1
 
 # B0003: webdiff page panics because two options use the short flag -u
 
-**Status:** Open
+**Status:** Resolved (2026-11-28, PR #16)
 **Priority:** P2. The `page` command cannot run in a debug build, not even
 with `--help`
 **Affects:** the `webdiff` binary, debug builds
@@ -50,3 +51,11 @@ Result: the panic above and exit status 101.
   `url2`.
 - Add a unit test that calls `Cli::command().debug_assert()`. This test
   finds each conflict of this kind in every subcommand.
+
+## Resolution
+
+- `--url2` has no short flag. `-u` stays the short flag of `--url1`.
+- The unit test `the_command_line_definition_is_valid` in
+  `cli/src/options/args.rs` calls `Cli::command().debug_assert()`. With the
+  short flag back on `--url2`, the test fails with the panic text above.
+- `cli/tests/page.rs` tests `webdiff page --help` and a crawl of site-a.

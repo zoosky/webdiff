@@ -12,9 +12,7 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 
 | ID | Title | Affects |
 |----|-------|---------|
-| [b0003](b0003-webdiff-page-panics-because-two-options-use-the-short-flag-u.md) | (P2) webdiff page panics because two options use the short flag -u | cli, debug builds |
 | [b0005](b0005-four-global-cli-flags-have-no-effect.md) | (P2) Four global CLI flags have no effect | cli |
-| [b0007](b0007-the-cli-exits-with-status-0-after-an-error.md) | (P2) The CLI exits with status 0 after an error | cli |
 | [b0008](b0008-a-failed-request-in-fetch-page-html-raw-looks-like-200-ok.md) | (P2) A failed request in fetch_page_html_raw looks like 200 OK | webdiff library |
 | [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | (P2) fetch_page_html_raw reports a redirect that did not happen | webdiff library |
 | [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | (P2) fetch_page_html_raw loses the final URL of an error status | webdiff library |
@@ -32,3 +30,5 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0006](b0006-webdiff-website-creates-an-empty-directory-and-discards-the-scrape.md) | webdiff website creates an empty directory and discards the scrape | [PR #10](https://github.com/zoosky/webdiff/pull/10) |
 | [b0012](b0012-a-fast-crawl-loses-pages-and-the-comparison-is-wrong.md) | A fast crawl loses pages, and the comparison is wrong | [PR #12](https://github.com/zoosky/webdiff/pull/12) |
 | [b0013](b0013-a-crawl-opens-a-new-tcp-connection-for-almost-each-request.md) | A crawl opens a new TCP connection for almost each request | [PR #12](https://github.com/zoosky/webdiff/pull/12) |
+| [b0003](b0003-webdiff-page-panics-because-two-options-use-the-short-flag-u.md) | webdiff page panics because two options use the short flag -u | [PR #16](https://github.com/zoosky/webdiff/pull/16) |
+| [b0007](b0007-the-cli-exits-with-status-0-after-an-error.md) | The CLI exits with status 0 after an error | [PR #16](https://github.com/zoosky/webdiff/pull/16) |

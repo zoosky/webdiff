@@ -169,4 +169,9 @@ redirects:
   `WEBDIFF_`. An `output` of the file is a relative path with no `..`, in
   the directory of the file. When the file sets
   `crawl.accept_invalid_certs`, stderr says so.
+- A second review found two ways around the limit of `output`: a symbolic
+  link of the repository, for example `reports -> ~/.ssh`, and a path in
+  `.git/hooks/`, which git runs. Now no part of the path can start with
+  `.`, and `Project::check_output` checks the real directory of the
+  output before the write. A symbolic link as the output is refused.
 

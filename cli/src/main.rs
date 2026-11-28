@@ -80,6 +80,13 @@ async fn main() -> ExitCode {
                 .clone()
                 .or_else(|| project.site.fail_on.clone())
                 .unwrap_or_else(|| vec![FailClass::Missing]);
+            let output = match output_of(output.as_ref(), project.site.output.as_ref(), &project) {
+                Ok(output) => output,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::from(2);
+                }
+            };
             let args = site::SiteArgs {
                 old: &old,
                 new: &new,
@@ -87,7 +94,7 @@ async fn main() -> ExitCode {
                 strict_trailing_slash: *strict_trailing_slash
                     || project.site.strict_trailing_slash.unwrap_or(false),
                 format: format.or(project.site.format).unwrap_or(Format::Text),
-                output: output.clone().or_else(|| project.site.output.clone()),
+                output,
                 fail_on: &fail_on,
             };
             site::run(&cli, &args).await
@@ -119,6 +126,13 @@ async fn main() -> ExitCode {
                 return ExitCode::from(2);
             };
             let target = target.clone().or_else(|| section.target.clone());
+            let output = match output_of(output.as_ref(), section.output.as_ref(), &project) {
+                Ok(output) => output,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::from(2);
+                }
+            };
             let rules = rules(map, project.map.as_ref());
             let fail_on = fail_on
                 .clone()
@@ -141,7 +155,7 @@ async fn main() -> ExitCode {
                 strict_trailing_slash: *strict_trailing_slash
                     || section.strict_trailing_slash.unwrap_or(false),
                 format: format.or(section.format).unwrap_or(Format::Text),
-                output: output.clone().or_else(|| section.output.clone()),
+                output,
                 fail_on: &fail_on,
             };
             redirects::run(&cli, &args).await
@@ -155,6 +169,26 @@ async fn main() -> ExitCode {
             eprintln!("{message}");
             ExitCode::from(2)
         }
+    }
+}
+
+/// The output file: the file of `--output`, else the `output` of the
+/// project file. An `output` of the file must stay in the directory of the
+/// file (see [`project::Project::check_output`]).
+///
+/// # Errors
+///
+/// Returns a message for the user when the output of the file leaves its
+/// directory.
+fn output_of(
+    flag: Option<&std::path::PathBuf>,
+    file: Option<&std::path::PathBuf>,
+    project: &project::Project,
+) -> Result<Option<std::path::PathBuf>, String> {
+    match (flag, file) {
+        (Some(flag), _) => Ok(Some(flag.clone())),
+        (None, Some(file)) => project.check_output(file).map(|()| Some(file.clone())),
+        (None, None) => Ok(None),
     }
 }
 

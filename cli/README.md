@@ -295,8 +295,10 @@ webdiff reads `webdiff.yml` with no flag, also in a repository of an other perso
 
 - A placeholder reads only a variable that starts with `WEBDIFF_`, so the file cannot send an other secret
   of your environment to a site of its choice.
-- An `output` of the file is a relative path with no `..`, in the directory of the file. `--output` on the
-  command line has no limit.
+- An `output` of the file is a relative path in the directory of the file, with no `..` and no part that
+  starts with `.`, so it cannot write into `.git/hooks/`. Before the write, webdiff checks the real directory
+  of the output, so a symbolic link cannot lead out of the directory. `--output` on the command line has no
+  limit.
 - When the file sets `crawl.accept_invalid_certs`, a message on stderr says that the check of TLS
   certificates is off.
 

@@ -43,6 +43,9 @@ pub const TEMPLATE: &str = include_str!("template.yml");
 /// not set it.
 #[derive(Debug, Default)]
 pub struct Project {
+    /// The directory of the project file. An `output` of the file must stay
+    /// in it (see [`Project::check_output`]).
+    pub dir: PathBuf,
     /// The start URL of the old site, with its `basic_auth`.
     pub old: Option<Url>,
     /// The start URL of the new site, with its `basic_auth`.
@@ -190,6 +193,7 @@ pub fn load(path: &Path) -> Result<Project, String> {
     let mut project = read_project(&reader, &root)?;
     // An output path of the file is relative to the directory of the file.
     let dir = path.parent().unwrap_or(Path::new(""));
+    project.dir = dir.to_path_buf();
     for output in [&mut project.site.output, &mut project.redirects.output] {
         if let Some(relative) = output.take() {
             *output = Some(dir.join(relative));
@@ -389,28 +393,73 @@ fn read_site_section(reader: &Reader<'_>, node: &Node<'_>) -> Result<SiteSection
     Ok(section)
 }
 
-/// An `output` path of the file: a relative path with no `..`. The file
-/// can come from an other person, so it cannot write the report over an
-/// other file of the user, for example `~/.ssh/authorized_keys`. [`load`]
-/// puts it in the directory of the project file.
+/// An `output` path of the file: a relative path with no `..`, and with no
+/// part that starts with `.`. The file can come from an other person, so it
+/// cannot write the report over an other file of the user, for example
+/// `~/.ssh/authorized_keys`, or over a git hook in `.git/hooks/`, which git
+/// runs. [`load`] puts the path in the directory of the project file, and
+/// [`Project::check_output`] checks its real directory before the write.
 fn read_output(reader: &Reader<'_>, node: &Node<'_>) -> Result<PathBuf, String> {
     let path = PathBuf::from(reader.string(node)?);
-    let normal = path.components().all(|part| {
-        matches!(
-            part,
-            std::path::Component::Normal(_) | std::path::Component::CurDir
-        )
+    let safe = path.components().all(|part| match part {
+        std::path::Component::Normal(name) => !name.to_string_lossy().starts_with('.'),
+        std::path::Component::CurDir => true,
+        _ => false,
     });
-    if path.as_os_str().is_empty() || !normal {
+    if path.as_os_str().is_empty() || !safe {
         return Err(reader.error(
             &node.path,
             &format!(
-                "`{}` must be a relative path with no `..`, in the directory of the project file",
+                "`{}` must be a relative path in the directory of the project file, with no `..` and no part that starts with `.`",
                 Reader::name(&node.path)
             ),
         ));
     }
     Ok(path)
+}
+
+impl Project {
+    /// Checks the `output` of the file before the write: its real directory
+    /// must be in the directory of the project file, and the output cannot
+    /// be a symbolic link. A repository can have a symbolic link, for
+    /// example `reports -> ~/.ssh`, that the check of the path text does not
+    /// see.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message for the user when the output leaves the directory,
+    /// or when its directory does not exist.
+    pub fn check_output(&self, output: &Path) -> Result<(), String> {
+        let base_dir = if self.dir.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            &self.dir
+        };
+        let parent = output
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let leaves = || {
+            format!(
+                "The output {} of the project file leaves the directory of the file, for example through a symbolic link.",
+                output.display()
+            )
+        };
+        let base = std::fs::canonicalize(base_dir).map_err(|error| error.to_string())?;
+        let real = std::fs::canonicalize(parent).map_err(|_| {
+            format!(
+                "The directory of the output {} does not exist.",
+                output.display()
+            )
+        })?;
+        if !real.starts_with(&base) {
+            return Err(leaves());
+        }
+        if std::fs::symlink_metadata(output).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err(leaves());
+        }
+        Ok(())
+    }
 }
 
 /// The `redirects` section.
@@ -648,10 +697,17 @@ mod tests {
 
     #[test]
     fn an_output_path_must_stay_in_the_directory_of_the_file() {
-        for path in ["../report.json", "/etc/passwd", "a/../../b.json"] {
-            let error = load_text(&format!("site:\n  output: {path}\n")).unwrap_err();
+        for path in [
+            "../report.json",
+            "/etc/passwd",
+            "a/../../b.json",
+            ".git/hooks/pre-commit",
+            "reports/.GIT/config",
+            ".husky/pre-commit",
+        ] {
+            let error = load_text(&format!("site:\n  output: \"{path}\"\n")).unwrap_err();
             assert!(
-                error.contains("must be a relative path with no `..`"),
+                error.contains("must be a relative path in the directory"),
                 "{path}: {error}"
             );
         }
@@ -662,6 +718,32 @@ mod tests {
             load(&file).unwrap().site.output,
             Some(dir.path().join("reports/site.json"))
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_output_through_a_symbolic_link_is_refused() {
+        let outside = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("reports")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("x.json"), dir.path().join("link.json"))
+            .unwrap();
+        std::fs::create_dir(dir.path().join("real")).unwrap();
+        let project = Project {
+            dir: dir.path().to_path_buf(),
+            ..Project::default()
+        };
+
+        for output in ["reports/site.json", "link.json"] {
+            let error = project.check_output(&dir.path().join(output)).unwrap_err();
+            assert!(error.contains("leaves the directory"), "{output}: {error}");
+        }
+        assert!(
+            project
+                .check_output(&dir.path().join("real/site.json"))
+                .is_ok()
+        );
+        assert!(project.check_output(&dir.path().join("site.json")).is_ok());
     }
 
     #[test]

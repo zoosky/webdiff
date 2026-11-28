@@ -18,6 +18,8 @@
 //!   contain absolute URLs.
 //! - Each server records the requests that it receives. See
 //!   [`FixtureServer::requests`].
+//! - [`generated`] writes an old site and a new site of any size, for the
+//!   tests of a large crawl and for the benchmark.
 //! - `GET /login?user=example&password=3x4mpl3` starts a cookie session, and
 //!   `GET /counter` gives 403 without it.
 //!
@@ -46,6 +48,7 @@
 //! ```
 
 pub mod files;
+pub mod generated;
 pub mod routes;
 
 mod app;
@@ -137,6 +140,9 @@ pub struct RecordedRequest {
     /// process share the clock, so a test can compare the times of two
     /// servers, for example to see that two crawls overlap.
     pub received: Instant,
+    /// The address of the client. Each TCP connection has its own address,
+    /// so a test can count the connections of a crawl.
+    pub peer: Option<SocketAddr>,
 }
 
 impl RecordedRequest {
@@ -256,6 +262,14 @@ impl FixtureServer {
         self.log.lock().iter().map(|r| r.path.clone()).collect()
     }
 
+    /// The number of TCP connections that sent the requests of the log: the
+    /// number of different client addresses.
+    pub fn connections(&self) -> usize {
+        let log = self.log.lock();
+        let peers: std::collections::HashSet<_> = log.iter().filter_map(|r| r.peer).collect();
+        peers.len()
+    }
+
     /// Removes all requests from the log.
     pub fn clear_requests(&self) {
         self.log.lock().clear();
@@ -303,7 +317,8 @@ fn serve(
             }
         };
         let _ = ready.send(Ok(()));
-        let server = axum::serve(listener, app::router(state)).into_future();
+        let app = app::router(state).into_make_service_with_connect_info::<SocketAddr>();
+        let server = axum::serve(listener, app).into_future();
         tokio::select! {
             _ = server => {}
             _ = stop => {}

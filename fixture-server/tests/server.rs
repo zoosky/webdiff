@@ -356,3 +356,25 @@ fn an_invalid_route_table_is_an_error() {
         other => panic!("expected Routes, got {other:?}"),
     }
 }
+
+#[tokio::test]
+async fn the_log_counts_the_connections() {
+    let server = FixtureServer::start("site-a").expect("start site-a");
+
+    // One client keeps its connection alive for both requests.
+    let shared = client();
+    for path in ["/", "/about.html"] {
+        let response = shared
+            .get(server.url_for(path))
+            .send()
+            .await
+            .expect("send the request");
+        response.bytes().await.expect("read the body");
+    }
+    assert_eq!(server.connections(), 1);
+
+    // A new client opens a new connection.
+    get(&server, "/faq.html").await;
+    assert_eq!(server.connections(), 2);
+    assert!(server.requests().iter().all(|r| r.peer.is_some()));
+}

@@ -61,3 +61,19 @@ page links to `/private/`), and a `sitemap.xml` with their own pages.
   `GET /login?user=example&password=3x4mpl3` sets `sid`, and `GET /counter`
   returns `{"counter":N}`, or 403 without a session.
 - Files and directories that start with `_` or `.` are never served.
+
+## Generated sites
+
+`webdiff_fixture_server::generated::generate(dir, articles)` writes the sites
+`old` and `new` into `dir`, for a test of a large crawl and for the
+benchmark. Start a server for each with `Options { sites_dir: dir, .. }`.
+Each site has a start page, one section page for each 50 articles, and the
+articles. The new site has these differences:
+
+| Kind | old | new |
+|------|-----|-----|
+| Moved path | `/section-0/` | `/area-0/`. Map it with `generated::MAP_RULE` |
+| Missing page | the last article of each full section | 404 |
+| New page | none | `new-0.html` in each section |
+
+`generate` returns the counts that `webdiff site` must give.

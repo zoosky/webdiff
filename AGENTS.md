@@ -270,7 +270,10 @@ These failures exist before your change. The bug reports in `specs/content/bugs/
     difference between them. A change to a fixture site updates that list in the same commit.
   - A site defines redirects, status codes, delays, truncated bodies, and Basic Auth in its `_routes.toml`.
   - Each server records its requests (`requests()`, `requested_paths()`) with the time of arrival
-    (`received`), so a test can check what a crawl sent, and when.
+    (`received`) and the client address (`peer`), so a test can check what a crawl sent, and when.
+    `connections()` counts the TCP connections.
+  - For a large crawl, `webdiff_fixture_server::generated::generate(dir, articles)` writes an old site and a
+    new site of any size, with known differences. `cli/tests/large_site.rs` uses sites of 1,000 articles.
   - A CLI test runs the binary with `Command::new(env!("CARGO_BIN_EXE_webdiff"))`.
   - To look at a site by hand: `cargo run -p webdiff-fixture-server -- --site site-b --port 9000`.
 - **Property-based tests:** Use `proptest` for complex logic, for example URL normalization.

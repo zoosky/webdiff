@@ -53,6 +53,11 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 
 ### Fixed
 
+- A fast crawl of `webdiff site` lost pages, so the comparison reported false missing and new pages (b0012).
+  The crawl of each site now sends at most 16 requests at the same time, and the page collector holds the
+  crawl back until it has each page.
+- A crawl opened a new TCP connection for almost each request, and repeated runs could use up the local
+  ports (b0013). With the limit of 16 requests, a crawl of 1,000 pages uses about 17 connections.
 - Two clippy errors in the `webdiff` crate, and a doc comment on the `CaseInsensitiveString` re-export that
   described a different item.
 

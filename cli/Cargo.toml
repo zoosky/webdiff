@@ -29,4 +29,6 @@ path = "src/main.rs"
 doc = false
 
 [dev-dependencies]
+# The directory of the generated sites of the large crawl tests.
+tempfile = "3"
 webdiff-fixture-server = { path = "../fixture-server" }

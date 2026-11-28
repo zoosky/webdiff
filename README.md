@@ -4,8 +4,8 @@ Web Diff (`webdiff`) is a tool for website migration, redesign verification.
 
 ## Compare the pages of an old site and a new site
 
-`webdiff site` crawls two sites at the same time. It maps each page of the old site to the URL where it is
-expected on the new site, and prints the pages that are missing on the new site and the pages that are new:
+`webdiff site` crawls two sites at the same time. For each page of the old site, it finds the URL of that page
+on the new site. Then it prints the missing pages and the new pages:
 
 ```console
 $ webdiff site https://www.old.example/ https://www.new.example/ --map /de/produkte/=/de/products/

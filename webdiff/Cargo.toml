@@ -28,6 +28,8 @@ bytes = "1"
 url = "2"
 # The regular expression rules of the URL mapping.
 regex = "1"
+# The mapping rules match the decoded path.
+percent-encoding = "2"
 # The error types of the library.
 thiserror = "2"
 

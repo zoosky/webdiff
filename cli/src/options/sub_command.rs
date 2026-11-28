@@ -2,6 +2,7 @@ use clap::Subcommand;
 use webdiff::inventory::MapRule;
 use webdiff::url::Url;
 
+/// The subcommands of `webdiff`.
 #[derive(Subcommand)]
 pub enum Commands {
     /// compare two pages html markup or visual diff.
@@ -16,14 +17,16 @@ pub enum Commands {
     /// Compare the page inventory of an old site and a new site.
     ///
     /// The command crawls the two sites at the same time. It maps each page
-    /// of the old site to the URL where it is expected on the new site, and
-    /// prints the missing pages and the new pages.
+    /// of the old site to its expected URL on the new site, and prints the
+    /// missing pages and the new pages.
     Site {
         /// The start URL of the old site.
         #[clap(value_parser = parse_site_url)]
         old: Url,
         /// The start URL of the new site. The mapping replaces the scheme,
         /// the host, and the port of each old URL with those of this URL.
+        /// When this URL redirects to an other origin, the mapping uses that
+        /// origin.
         #[clap(value_parser = parse_site_url)]
         new: Url,
         /// A rule that changes the path of the old URLs, in the form FROM=TO.

@@ -2,12 +2,14 @@
 //!
 //! A migration often changes the host (`www.old.example` to
 //! `www.new.example`) and some paths (`/de/produkte/` to `/de/products/`).
-//! [`UrlMapper`] gives the URL where the page of an old URL is expected on the
-//! new site.
+//! [`UrlMapper`] gives the expected URL on the new site for each URL of the
+//! old site.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::str::FromStr;
 
+use percent_encoding::percent_decode_str;
 use regex::Regex;
 use url::Url;
 
@@ -25,6 +27,11 @@ pub enum RuleError {
     /// The TO of a prefix rule does not start with `/`.
     #[error("the target of the prefix rule `{0}` must start with `/`")]
     RelativeTarget(String),
+    /// TO has a query, a fragment, or a host. A rule changes only the path.
+    #[error(
+        "the target of the mapping rule `{0}` must be a path, with no `?`, no `#`, and no host"
+    )]
+    NotAPath(String),
     /// FROM is not a valid regular expression.
     #[error("the regular expression of the mapping rule `{rule}` is not valid: {source}")]
     Regex {
@@ -48,7 +55,11 @@ pub enum RuleError {
 ///   [`regex`](https://docs.rs/regex) crate. TO can use the capture groups
 ///   (`$1`, `${name}`). Write `\x3D` for an `=` in the expression.
 ///
-/// A rule changes only the path. The query of the URL stays as it is.
+/// A rule changes only the path. The query of the URL stays as it is, so TO
+/// cannot have a `?`, a `#`, or a host.
+///
+/// A rule matches the decoded path: write `/de/größe/` or `/my page/`, not
+/// `/de/gr%C3%B6%C3%9Fe/`. A prefix rule also accepts the encoded form.
 ///
 /// # Example
 ///
@@ -68,15 +79,24 @@ pub struct MapRule {
     kind: Kind,
 }
 
+/// The two kinds of [`MapRule`].
 #[derive(Debug, Clone)]
 enum Kind {
+    /// A path prefix. `from` and `to` are decoded, with no trailing slash
+    /// (see [`trim_prefix`]).
     Prefix { from: String, to: String },
+    /// A regular expression, and the replacement with its group references.
     Regex { pattern: Regex, replacement: String },
 }
 
 impl MapRule {
     /// The new path for `path`, or `None` when the rule does not match.
+    ///
+    /// `path` is a path as [`Url::path`] gives it, with percent-encoding.
+    /// The rule matches the decoded path, and the result is decoded too.
+    /// [`Url::set_path`] encodes it again.
     pub fn apply(&self, path: &str) -> Option<String> {
+        let path = decode(path);
         match &self.kind {
             Kind::Prefix { from, to } => {
                 let rest = path.strip_prefix(from.as_str())?;
@@ -86,10 +106,24 @@ impl MapRule {
                 pattern,
                 replacement,
             } => pattern
-                .is_match(path)
-                .then(|| pattern.replace(path, replacement.as_str()).into_owned()),
+                .is_match(&path)
+                .then(|| pattern.replace(&path, replacement.as_str()).into_owned()),
         }
     }
+}
+
+/// The percent-decoded form of `text`. When the decoded bytes are not valid
+/// UTF-8, `text` stays as it is.
+fn decode(text: &str) -> Cow<'_, str> {
+    percent_decode_str(text)
+        .decode_utf8()
+        .unwrap_or(Cow::Borrowed(text))
+}
+
+/// True when the TO of a rule is a path: no query, no fragment, and no
+/// scheme or host.
+fn is_path(to: &str) -> bool {
+    !to.contains(['?', '#']) && !to.contains("://") && !to.starts_with("//")
 }
 
 /// Removes the trailing slashes of a prefix, so `/de/produkte/` matches the
@@ -111,13 +145,16 @@ impl FromStr for MapRule {
         let (from, to) = text
             .split_once('=')
             .ok_or_else(|| RuleError::NoSeparator(text.to_owned()))?;
+        if !is_path(to) {
+            return Err(RuleError::NotAPath(text.to_owned()));
+        }
         let kind = if from.starts_with('/') {
             if !to.starts_with('/') {
                 return Err(RuleError::RelativeTarget(text.to_owned()));
             }
             Kind::Prefix {
-                from: trim_prefix(from),
-                to: trim_prefix(to),
+                from: trim_prefix(&decode(from)),
+                to: trim_prefix(&decode(to)),
             }
         } else if from.starts_with('^') {
             let pattern = Regex::new(from).map_err(|source| RuleError::Regex {
@@ -145,15 +182,15 @@ impl fmt::Display for MapRule {
     }
 }
 
-/// Maps the URLs of the old site to the URLs where their pages are expected
-/// on the new site.
+/// Maps each URL of the old site to the expected URL of its page on the new
+/// site.
 ///
 /// [`map`](Self::map) does these steps:
 ///
 /// 1. It replaces the scheme, the host, and the port with those of the new
 ///    site.
-/// 2. It applies the first [`MapRule`] that matches the path. The rules are
-///    tried in order. When no rule matches, the path stays as it is.
+/// 2. It applies the first [`MapRule`] that matches the path. It tries the
+///    rules in order. When no rule matches, the path stays as it is.
 ///
 /// # Example
 ///
@@ -174,13 +211,17 @@ pub struct UrlMapper {
 }
 
 impl UrlMapper {
-    /// A mapper to the site of `target`. Only the scheme, the host, the port,
-    /// and the credentials of `target` are used, not its path.
+    /// A mapper to the site of `target`. The mapper uses only the scheme, the
+    /// host, and the port of `target`: not its path, and not its
+    /// credentials.
     pub fn new(target: &Url) -> Self {
         let mut target = target.clone();
         target.set_path("/");
         target.set_query(None);
         target.set_fragment(None);
+        // These calls fail only for a URL that cannot have credentials.
+        let _ = target.set_username("");
+        let _ = target.set_password(None);
         Self {
             target,
             rules: Vec::new(),
@@ -204,9 +245,9 @@ impl UrlMapper {
         &self.rules
     }
 
-    /// The URL on the new site where the page of `url` is expected.
+    /// The expected URL of the page of `url` on the new site.
     ///
-    /// The fragment of `url` is removed. Its query stays as it is.
+    /// The result has no fragment. It keeps the query of `url`.
     pub fn map(&self, url: &Url) -> Url {
         let path = self
             .rules
@@ -366,6 +407,70 @@ mod tests {
         assert_eq!(
             mapper.map(&url("http://old.example/old/a.html")).as_str(),
             "http://new.example/a.html"
+        );
+    }
+
+    #[test]
+    fn a_rule_matches_the_decoded_path() {
+        let expected = Some("/de/size/a.html");
+        assert_eq!(
+            rule("/de/größe/=/de/size/")
+                .apply("/de/gr%C3%B6%C3%9Fe/a.html")
+                .as_deref(),
+            expected
+        );
+        // A prefix rule also accepts the encoded form.
+        assert_eq!(
+            rule("/de/gr%C3%B6%C3%9Fe/=/de/size/")
+                .apply("/de/gr%C3%B6%C3%9Fe/a.html")
+                .as_deref(),
+            expected
+        );
+        assert_eq!(
+            rule(r"^/de/größe/(.*)$=/de/size/$1")
+                .apply("/de/gr%C3%B6%C3%9Fe/a.html")
+                .as_deref(),
+            expected
+        );
+        assert_eq!(
+            rule("/my page/=/pages/").apply("/my%20page/x").as_deref(),
+            Some("/pages/x")
+        );
+    }
+
+    #[test]
+    fn the_mapper_encodes_a_decoded_result() {
+        let mapper =
+            UrlMapper::new(&url("http://new.example/")).with_rule(rule("/de/size/=/de/größe/"));
+        assert_eq!(
+            mapper
+                .map(&url("http://old.example/de/size/a b.html"))
+                .as_str(),
+            "http://new.example/de/gr%C3%B6%C3%9Fe/a%20b.html"
+        );
+    }
+
+    #[test]
+    fn a_target_with_a_query_a_fragment_or_a_host_is_refused() {
+        for text in [
+            "/old=/new?lang=de",
+            "/old=/new#top",
+            r"^/shop/(.*)$=https://shop.new.example/$1",
+            "/old=//shop.new.example/",
+        ] {
+            assert!(
+                matches!(text.parse::<MapRule>(), Err(RuleError::NotAPath(_))),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_mapper_drops_the_credentials_of_the_target() {
+        let mapper = UrlMapper::new(&url("https://review:secret@staging.new.example/"));
+        assert_eq!(
+            mapper.map(&url("http://old.example/a")).as_str(),
+            "https://staging.new.example/a"
         );
     }
 

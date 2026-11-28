@@ -26,11 +26,24 @@ pub struct Crawl {
     pub first_error: Option<String>,
 }
 
+/// `url` for a message or for the output, with `***` in place of a
+/// password. A CI log must not show the credentials of a staging site.
+pub fn shown(url: &Url) -> String {
+    let mut url = url.clone();
+    if url.password().is_some() {
+        // This call fails only for a URL that cannot have credentials.
+        let _ = url.set_password(Some("***"));
+    }
+    url.into()
+}
+
 /// Builds the crawl of the site at `url` with the global crawl options.
 ///
 /// # Errors
 ///
-/// Returns a message for the user when `spider` refuses the settings.
+/// Returns a message for the user when `spider` cannot parse `url`. This is
+/// the only reason why `Website::build` fails, and its error value is the
+/// `Website` itself, with no detail.
 pub fn website(url: &str, cli: &Cli) -> Result<Website, String> {
     let mut website = Website::new(url);
 
@@ -40,9 +53,10 @@ pub fn website(url: &str, cli: &Cli) -> Result<Website, String> {
         website.with_delay(delay);
     }
 
-    website
-        .build()
-        .map_err(|_| format!("The crawl of {url} cannot start: spider refused the settings."))
+    website.build().map_err(|_| {
+        let url = Url::parse(url).map_or_else(|_| url.to_owned(), |url| shown(&url));
+        format!("The crawl of {url} cannot start: spider cannot parse the URL.")
+    })
 }
 
 /// Crawls `website` and collects each page that the crawl requested.

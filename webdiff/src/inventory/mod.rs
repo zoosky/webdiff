@@ -4,12 +4,13 @@
 //! exist on the new site?" This module answers it for the crawls of the two
 //! sites:
 //!
-//! 1. [`Normalizer`] gives each URL a comparison key, so two URLs of the
+//! 1. [`Inventory`] holds the crawl of one site: the origin where the crawl
+//!    landed, and the [`CrawledPage`]s on that origin.
+//! 2. [`Normalizer`] gives each URL a comparison key, so two URLs of the
 //!    same page compare as equal.
-//! 2. [`UrlMapper`] gives, for each URL of the old site, the URL where its
-//!    page is expected on the new site. It replaces the host and applies the
-//!    [`MapRule`]s.
-//! 3. [`compare`] puts each page into one class: matched, missing, or new.
+//! 3. [`UrlMapper`] gives the expected URL on the new site for each URL of
+//!    the old site. It replaces the origin and applies the [`MapRule`]s.
+//! 4. [`compare`] puts each page into one class: matched, missing, or new.
 //!
 //! The module does no network I/O. The caller crawls the two sites and gives
 //! each result as a list of [`CrawledPage`] values.
@@ -17,24 +18,30 @@
 //! # Example
 //!
 //! ```
-//! use webdiff::inventory::{CrawledPage, Normalizer, UrlMapper, compare};
+//! use webdiff::inventory::{CrawledPage, Inventory, Normalizer, compare};
 //! use webdiff::url::Url;
 //!
-//! let page = |url: &str, status| CrawledPage::new(Url::parse(url).unwrap(), status);
-//! let old = [
-//!     page("http://old.example/", 200),
-//!     page("http://old.example/de/produkte/", 200),
-//!     page("http://old.example/team.html", 200),
-//! ];
-//! let new = [
-//!     page("http://new.example/", 200),
-//!     page("http://new.example/de/products/", 200),
-//!     page("http://new.example/blog/", 200),
-//! ];
-//! let mapper = UrlMapper::new(&Url::parse("http://new.example/").unwrap())
-//!     .with_rule("/de/produkte/=/de/products/".parse().unwrap());
+//! let url = |text: &str| Url::parse(text).unwrap();
+//! let page = |text: &str| CrawledPage::new(url(text), 200);
+//! let old = Inventory::new(
+//!     &url("http://old.example/"),
+//!     vec![
+//!         page("http://old.example/"),
+//!         page("http://old.example/de/produkte/"),
+//!         page("http://old.example/team.html"),
+//!     ],
+//! );
+//! let new = Inventory::new(
+//!     &url("http://new.example/"),
+//!     vec![
+//!         page("http://new.example/"),
+//!         page("http://new.example/de/products/"),
+//!         page("http://new.example/blog/"),
+//!     ],
+//! );
+//! let rules = ["/de/produkte/=/de/products/".parse().unwrap()];
 //!
-//! let result = compare(&old, &new, &mapper, &Normalizer::new());
+//! let result = compare(&old, &new, &rules, &Normalizer::new());
 //! assert_eq!(result.matched.len(), 2);
 //! assert_eq!(result.missing[0].old.url.path(), "/team.html");
 //! assert_eq!(result.new[0].url.path(), "/blog/");
@@ -42,62 +49,16 @@
 
 mod mapping;
 mod normalize;
+mod pages;
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use url::Url;
 
 pub use self::mapping::{MapRule, RuleError, UrlMapper};
 pub use self::normalize::{Normalizer, TrailingSlash};
-
-/// One URL that a crawl requested, and the response.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CrawledPage {
-    /// The URL that the crawl requested.
-    pub url: Url,
-    /// The HTTP status code of the final response, after the redirects.
-    pub status: u16,
-    /// The final URL, when one or more redirects sent the request to a
-    /// different URL.
-    pub redirect: Option<Url>,
-    /// The `Content-Type` header of the final response.
-    pub content_type: Option<String>,
-}
-
-impl CrawledPage {
-    /// A page with no redirect and no content type.
-    pub fn new(url: Url, status: u16) -> Self {
-        Self {
-            url,
-            status,
-            redirect: None,
-            content_type: None,
-        }
-    }
-
-    /// Sets the final URL after the redirects.
-    pub fn with_redirect(mut self, redirect: Url) -> Self {
-        self.redirect = Some(redirect);
-        self
-    }
-
-    /// Sets the content type.
-    pub fn with_content_type(mut self, content_type: impl Into<String>) -> Self {
-        self.content_type = Some(content_type.into());
-        self
-    }
-
-    /// The URL where the page is: the final URL after the redirects.
-    pub fn location(&self) -> &Url {
-        self.redirect.as_ref().unwrap_or(&self.url)
-    }
-
-    /// True when the final status is 2xx. Only these responses are pages of
-    /// the inventory.
-    pub fn is_success(&self) -> bool {
-        (200..300).contains(&self.status)
-    }
-}
+pub use self::pages::{CrawledPage, Inventory};
 
 /// A page of the old site that exists on the new site.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,7 +75,7 @@ pub struct Matched {
 pub struct Missing {
     /// The page of the old site.
     pub old: CrawledPage,
-    /// The URL where the page was expected on the new site.
+    /// The expected URL of the page on the new site.
     pub expected: Url,
     /// The status of the expected URL on the new site. It is `None` when the
     /// crawl of the new site did not find the URL.
@@ -145,40 +106,57 @@ pub struct Comparison {
 /// The pages of a site are the responses with a 2xx status, one for each
 /// [`location`](CrawledPage::location). A response with an other status is
 /// not a page: a 404 of a broken link is no page of the old site, and it is
-/// no new page of the new site.
+/// no new page of the new site. The pages on other hosts
+/// ([`Inventory::other_hosts`]) are not part of the comparison.
 ///
-/// For each page of the old site, [`compare`] maps its location with
-/// `mapper` and looks for the result on the new site. It looks at the
-/// requested URLs and at the locations of `new`, so a new site that
-/// redirects the expected URL to the page counts as a match. The page is:
+/// For each page of the old site, [`compare`] gives the expected URL on the
+/// new site. A [`UrlMapper`] to the [origin](Inventory::origin) of `new`
+/// with `rules` gives it. Then [`compare`] looks for the expected URL in the
+/// requested URLs and in the locations of `new`. So a new site that
+/// redirects the expected URL to a page counts as a match. The page is:
 ///
 /// - [matched](Comparison::matched) when the expected URL has a 2xx status
 ///   on the new site.
 /// - [missing](Comparison::missing) when the crawl did not find the expected
 ///   URL, or when it has an other status.
 ///
-/// The pages of the new site that no page of the old site reached are
+/// The pages of the new site that no expected URL reached are
 /// [new](Comparison::new).
 ///
-/// All URLs compare with the keys of `normalizer`.
+/// All URLs compare with the keys of `normalizer`. The result does not
+/// depend on the order of the pages.
 pub fn compare(
-    old: &[CrawledPage],
-    new: &[CrawledPage],
-    mapper: &UrlMapper,
+    old: &Inventory,
+    new: &Inventory,
+    rules: &[MapRule],
     normalizer: &Normalizer,
 ) -> Comparison {
-    let index = index_by_key(new, normalizer);
+    let mapper = UrlMapper::new(new.origin()).with_rules(rules.iter().cloned());
+    let new_pages = new.pages();
+    let index = index_by_key(new_pages, normalizer);
 
     let mut result = Comparison::default();
     let mut reached: HashSet<String> = HashSet::new();
+    // In URL order, so the same page of two URLs (`/a` and `/a/`) always
+    // shows with the same URL.
+    let mut old_pages: Vec<&CrawledPage> = old
+        .pages()
+        .iter()
+        .filter(|page| page.is_success())
+        .collect();
+    old_pages.sort_by(|a, b| by_url(a, b));
     let mut seen: HashSet<String> = HashSet::new();
-    for page in old.iter().filter(|page| page.is_success()) {
+    for page in old_pages {
         if !seen.insert(normalizer.key(page.location())) {
             continue;
         }
         let expected = mapper.map(&normalizer.normalize(page.location()));
-        match index.get(&normalizer.key(&expected)).map(|&i| &new[i]) {
+        let expected_key = normalizer.key(&expected);
+        let found = index.get(&expected_key).map(|&i| &new_pages[i]);
+        reached.insert(expected_key);
+        match found {
             Some(found) => {
+                reached.insert(normalizer.key(&found.url));
                 reached.insert(normalizer.key(found.location()));
                 if found.is_success() {
                     result.matched.push(Matched {
@@ -202,14 +180,20 @@ pub fn compare(
     }
     result.old_pages = seen.len();
 
-    let mut seen: HashSet<String> = HashSet::new();
-    for page in new.iter().filter(|page| page.is_success()) {
+    let mut seen: HashMap<String, &CrawledPage> = HashMap::new();
+    for page in new_pages.iter().filter(|page| page.is_success()) {
         let key = normalizer.key(page.location());
-        if seen.insert(key.clone()) && !reached.contains(&key) {
-            result.new.push(page.clone());
+        let slot = seen.entry(key).or_insert(page);
+        if by_url(page, slot) == Ordering::Less {
+            *slot = page;
         }
     }
     result.new_pages = seen.len();
+    result.new = seen
+        .into_iter()
+        .filter(|(key, _)| !reached.contains(key))
+        .map(|(_, page)| page.clone())
+        .collect();
 
     result
         .matched
@@ -217,20 +201,44 @@ pub fn compare(
     result
         .missing
         .sort_by(|a, b| a.old.location().cmp(b.old.location()));
-    result.new.sort_by(|a, b| a.location().cmp(b.location()));
+    result.new.sort_by(by_url);
     result
 }
 
+/// Orders pages by location, then by requested URL.
+fn by_url(a: &CrawledPage, b: &CrawledPage) -> Ordering {
+    a.location()
+        .cmp(b.location())
+        .then_with(|| a.url.cmp(&b.url))
+}
+
 /// Indexes `pages` by the keys of their requested URLs and of their
-/// locations. When two pages have the same key, a 2xx page wins over a page
-/// with an other status, and else the first page wins.
+/// locations.
+///
+/// When two pages have the same key, the better page wins, so the result
+/// does not depend on the crawl order:
+///
+/// 1. A 2xx page with its location at the key, with no redirect away.
+/// 2. A 2xx page that redirects from the key to an other location.
+/// 3. A page with an other status.
+///
+/// Between two pages of the same rank, the page with the lower URL wins.
 fn index_by_key(pages: &[CrawledPage], normalizer: &Normalizer) -> HashMap<String, usize> {
+    let rank = |page: &CrawledPage, key: &str| match page.is_success() {
+        true if normalizer.key(page.location()) == key => 0,
+        true => 1,
+        false => 2,
+    };
     let mut index: HashMap<String, usize> = HashMap::new();
     for (i, page) in pages.iter().enumerate() {
         for url in [&page.url, page.location()] {
-            let slot = index.entry(normalizer.key(url)).or_insert(i);
-            if !pages[*slot].is_success() && page.is_success() {
-                *slot = i;
+            let key = normalizer.key(url);
+            let better = match index.get(&key) {
+                None => true,
+                Some(&j) => (rank(page, &key), &page.url) < (rank(&pages[j], &key), &pages[j].url),
+            };
+            if better {
+                index.insert(key, i);
             }
         }
     }
@@ -249,8 +257,23 @@ mod tests {
         CrawledPage::new(url(text), status)
     }
 
-    fn mapper() -> UrlMapper {
-        UrlMapper::new(&url("http://new.example/"))
+    fn rule(text: &str) -> MapRule {
+        text.parse().unwrap()
+    }
+
+    /// Compares the crawls of `http://old.example/` and `http://new.example/`.
+    fn run(
+        old: &[CrawledPage],
+        new: &[CrawledPage],
+        rules: &[MapRule],
+        normalizer: &Normalizer,
+    ) -> Comparison {
+        compare(
+            &Inventory::new(&url("http://old.example/"), old.to_vec()),
+            &Inventory::new(&url("http://new.example/"), new.to_vec()),
+            rules,
+            normalizer,
+        )
     }
 
     fn paths(pages: &[CrawledPage]) -> Vec<&str> {
@@ -270,7 +293,7 @@ mod tests {
             page("http://new.example/blog/", 200),
         ];
 
-        let result = compare(&old, &new, &mapper(), &Normalizer::new());
+        let result = run(&old, &new, &[], &Normalizer::new());
 
         assert_eq!(result.old_pages, 3);
         assert_eq!(result.new_pages, 2);
@@ -302,7 +325,7 @@ mod tests {
             page("http://new.example/news/2023.html", 404),
         ];
 
-        let result = compare(&old, &new, &mapper(), &Normalizer::new());
+        let result = run(&old, &new, &[], &Normalizer::new());
 
         assert_eq!((result.old_pages, result.new_pages), (1, 1));
         assert!(result.missing.is_empty());
@@ -314,12 +337,12 @@ mod tests {
         let old = [page("http://old.example/de/produkte/", 200)];
         let new = [page("http://new.example/de/products/", 200)];
 
-        let unmapped = compare(&old, &new, &mapper(), &Normalizer::new());
+        let unmapped = run(&old, &new, &[], &Normalizer::new());
         assert_eq!(unmapped.missing.len(), 1);
         assert_eq!(paths(&unmapped.new), ["/de/products/"]);
 
-        let mapped = mapper().with_rule("/de/produkte/=/de/products/".parse().unwrap());
-        let result = compare(&old, &new, &mapped, &Normalizer::new());
+        let rules = [rule("/de/produkte/=/de/products/")];
+        let result = run(&old, &new, &rules, &Normalizer::new());
         assert_eq!(result.matched.len(), 1);
         assert!(result.missing.is_empty());
         assert!(result.new.is_empty());
@@ -334,7 +357,7 @@ mod tests {
             page("http://new.example/de/products/", 200),
         ];
 
-        let result = compare(&old, &new, &mapper(), &Normalizer::new());
+        let result = run(&old, &new, &[], &Normalizer::new());
 
         assert_eq!(result.matched.len(), 1);
         assert_eq!(
@@ -354,11 +377,79 @@ mod tests {
         ];
         let new = [page("http://new.example/", 200)];
 
-        let result = compare(&old, &new, &mapper(), &Normalizer::new());
+        let result = run(&old, &new, &[], &Normalizer::new());
 
         // Two requests reached one page.
         assert_eq!(result.old_pages, 1);
         assert_eq!(result.matched.len(), 1);
+    }
+
+    #[test]
+    fn the_mapping_uses_the_origin_where_the_new_crawl_landed() {
+        let old = [
+            page("http://old.example/", 200),
+            page("http://old.example/about.html", 200),
+        ];
+        let new = Inventory::new(
+            &url("http://new.example/"),
+            vec![
+                page("http://new.example/", 200).with_redirect(url("https://www.new.example/")),
+                page("https://www.new.example/about.html", 200),
+            ],
+        );
+
+        let result = compare(
+            &Inventory::new(&url("http://old.example/"), old.to_vec()),
+            &new,
+            &[],
+            &Normalizer::new(),
+        );
+
+        assert_eq!(result.matched.len(), 2);
+        assert!(result.missing.is_empty());
+        assert!(result.new.is_empty());
+    }
+
+    #[test]
+    fn pages_on_other_hosts_are_not_compared() {
+        let old = [
+            page("http://old.example/", 200),
+            page("http://old.example/go/partner", 200)
+                .with_redirect(url("https://partner.example/landing")),
+        ];
+        let new = [
+            page("http://new.example/", 200),
+            page("http://new.example/shop", 200).with_redirect(url("https://shop.example/")),
+        ];
+
+        let result = run(&old, &new, &[], &Normalizer::new());
+
+        assert_eq!((result.old_pages, result.new_pages), (1, 1));
+        assert_eq!(result.matched.len(), 1);
+        assert!(result.missing.is_empty());
+        assert!(result.new.is_empty());
+    }
+
+    #[test]
+    fn the_result_does_not_depend_on_the_crawl_order() {
+        // `/x/` redirects to `/y`, and `/x` is a page. With the default
+        // trailing-slash rule, `/x/` and `/x` have the same key.
+        let old = [page("http://old.example/x", 200)];
+        let redirect =
+            page("http://new.example/x/", 200).with_redirect(url("http://new.example/y"));
+        let direct = page("http://new.example/x", 200);
+
+        let one = run(
+            &old,
+            &[redirect.clone(), direct.clone()],
+            &[],
+            &Normalizer::new(),
+        );
+        let other = run(&old, &[direct, redirect], &[], &Normalizer::new());
+
+        assert_eq!(one, other);
+        assert_eq!(one.matched[0].new.url.as_str(), "http://new.example/x");
+        assert_eq!(paths(&one.new), ["/y"]);
     }
 
     #[test]
@@ -369,12 +460,12 @@ mod tests {
         ];
         let new = [page("http://new.example/blog?a=1&b=2", 200)];
 
-        let result = compare(&old, &new, &mapper(), &Normalizer::new());
+        let result = run(&old, &new, &[], &Normalizer::new());
         assert_eq!(result.old_pages, 1);
         assert_eq!(result.matched.len(), 1);
 
         let strict = Normalizer::new().with_trailing_slash(TrailingSlash::Keep);
-        let result = compare(&old, &new, &mapper(), &strict);
+        let result = run(&old, &new, &[], &strict);
         assert_eq!(result.old_pages, 2);
         assert_eq!(result.matched.len(), 1);
         assert_eq!(result.missing.len(), 1);
@@ -388,7 +479,7 @@ mod tests {
             page("http://new.example/a/", 200),
         ];
 
-        let result = compare(&old, &new, &mapper(), &Normalizer::new());
+        let result = run(&old, &new, &[], &Normalizer::new());
         assert_eq!(result.matched.len(), 1);
         assert_eq!(result.matched[0].new.status, 200);
     }
@@ -405,7 +496,7 @@ mod tests {
             page("http://new.example/y", 200),
         ];
 
-        let result = compare(&old, &new, &mapper(), &Normalizer::new());
+        let result = run(&old, &new, &[], &Normalizer::new());
         let missing: Vec<_> = result.missing.iter().map(|m| m.old.url.path()).collect();
         assert_eq!(missing, ["/a", "/b", "/c"]);
         assert_eq!(paths(&result.new), ["/y", "/z"]);

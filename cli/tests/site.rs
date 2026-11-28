@@ -115,10 +115,10 @@ fn without_a_rule_the_moved_path_is_missing_and_new() {
 
 #[test]
 fn the_crawls_of_the_two_sites_overlap() {
-    // With a delay on each response, the crawl of the old site takes at
-    // least two delays: the start page, then its links. When the crawls run
-    // one after the other, the new site receives its first request after
-    // the last request of the old site.
+    // With a delay on each response, the crawl of each site takes at least
+    // two delays: the start page, then its links. When the crawls run one
+    // after the other, in either order, the second site receives its first
+    // request after the last request of the first site.
     let options = Options {
         delay: Duration::from_millis(150),
         ..Options::default()
@@ -129,15 +129,17 @@ fn the_crawls_of_the_two_sites_overlap() {
     let output = site(&old, &new, &[]);
 
     assert_success(&output);
-    let old_last = old.requests().last().expect("a request to site-a").received;
-    let new_first = new
-        .requests()
-        .first()
-        .expect("a request to site-b")
-        .received;
+    let span = |server: &FixtureServer| {
+        let times: Vec<_> = server.requests().iter().map(|r| r.received).collect();
+        let first = *times.iter().min().expect("a request");
+        let last = *times.iter().max().expect("a request");
+        (first, last)
+    };
+    let (old_first, old_last) = span(&old);
+    let (new_first, new_last) = span(&new);
     assert!(
-        new_first < old_last,
-        "the crawl of site-b started after the crawl of site-a ended"
+        new_first < old_last && old_first < new_last,
+        "the crawls of site-a and site-b did not overlap"
     );
 }
 
@@ -199,5 +201,29 @@ fn a_site_that_cannot_be_reached_is_an_error() {
     assert!(
         stderr.contains(&format!("The crawl of http://{closed}/ found no page")),
         "{stderr}"
+    );
+}
+
+#[test]
+fn the_output_hides_the_password_of_a_start_url() {
+    // The staging site needs Basic Auth (`review` / `fixture`).
+    let staging = FixtureServer::start("staging").expect("start staging");
+    let start = format!("http://review:fixture@{}/", staging.addr());
+
+    let output = Command::new(env!("CARGO_BIN_EXE_webdiff"))
+        .args(["site", &start, &start])
+        .output()
+        .expect("run webdiff");
+
+    assert_success(&output);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!stdout.contains("fixture"), "{stdout}");
+    assert!(
+        stdout.contains(&format!("of http://review:***@{}/", staging.addr())),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("Matched: 1. Missing: 0. New: 0."),
+        "{stdout}"
     );
 }

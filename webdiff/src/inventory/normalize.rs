@@ -21,9 +21,9 @@ pub enum TrailingSlash {
 ///
 /// The `url` crate already writes the scheme and the host in lower case and
 /// removes the default port (`:80` for `http`, `:443` for `https`).
-/// [`normalize`](Self::normalize) also removes the fragment and sorts the
-/// query parameters. [`key`](Self::key) then applies the
-/// [`TrailingSlash`] rule.
+/// [`normalize`](Self::normalize) also removes the credentials and the
+/// fragment, and sorts the query parameters. [`key`](Self::key) then applies
+/// the [`TrailingSlash`] rule.
 ///
 /// The path keeps its case, because most servers treat it as case-sensitive.
 ///
@@ -60,14 +60,19 @@ impl Normalizer {
         self.trailing_slash
     }
 
-    /// Removes the fragment and sorts the query parameters by name.
+    /// Removes the credentials and the fragment, and sorts the query
+    /// parameters by name.
     ///
-    /// The sort is stable, so two parameters with the same name keep their
-    /// order. An empty query is removed. The path, and with it the trailing
-    /// slash, stays as it is, so a mapping rule sees the path that the site
-    /// uses.
+    /// Credentials do not identify a page, and a crawl can write a URL with
+    /// them or without them. The sort is stable, so two parameters with the
+    /// same name keep their order. The function removes an empty query. The
+    /// path, and with it the trailing slash, stays as it is, so a mapping
+    /// rule sees the path that the site uses.
     pub fn normalize(&self, url: &Url) -> Url {
         let mut url = url.clone();
+        // These calls fail only for a URL that cannot have credentials.
+        let _ = url.set_username("");
+        let _ = url.set_password(None);
         url.set_fragment(None);
         let sorted = url.query().map(|query| {
             let mut params: Vec<&str> = query.split('&').filter(|p| !p.is_empty()).collect();
@@ -114,12 +119,23 @@ mod tests {
             normalizer.normalize(&url("HTTPS://WWW.Old.Example:443/About.html")),
             url("https://www.old.example/About.html")
         );
-        // Only the default port of the scheme is removed.
+        // The normalizer removes only the default port of the scheme.
         assert_eq!(
             normalizer
                 .normalize(&url("http://old.example:8080/"))
                 .as_str(),
             "http://old.example:8080/"
+        );
+    }
+
+    #[test]
+    fn the_credentials_are_removed() {
+        let normalizer = Normalizer::new();
+        assert_eq!(
+            normalizer
+                .normalize(&url("https://review:secret@staging.example/a"))
+                .as_str(),
+            "https://staging.example/a"
         );
     }
 

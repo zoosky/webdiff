@@ -78,20 +78,32 @@ client, and the setup of `spider` uses it.
   the timeouts of `spider`. Then it sets the redirect policy of webdiff, and
   gives the client to `spider`.
 - The policy (`redirect_decision` in `cli/src/crawl.rs`):
-  - It follows a redirect on the host of the crawl, also when the host is
-    internal.
-  - It refuses a redirect to an internal address of an other host, as
-    `spider` does. The check covers more than the check of `spider`: the
-    loopback, private, link-local, unspecified, shared (100.64.0.0/10),
-    benchmark, reserved, and multicast ranges, `localhost`, the cloud
-    metadata hosts, and IPv4 addresses inside IPv6. An automated security
-    review of the PR asked for the wider ranges. It checks only the host of
-    the URL, not the address that a host name resolves to (b0014).
+  - It follows a redirect on the host and the port of the crawl, also when
+    the host is internal. The user decided that an other port is an other
+    site, because an old site and a new site can run on one host. So a
+    redirect from `http` to `https` on an internal host leaves the site.
+  - It refuses a redirect to an other internal site or service. The check
+    covers more than the check of `spider`:
+    - The loopback, private, link-local, unspecified, shared
+      (100.64.0.0/10), benchmark, documentation, reserved, and multicast
+      ranges.
+    - IPv4 addresses inside IPv6: IPv4-mapped, IPv4-compatible, NAT64
+      (also the local-use prefix), and 6to4.
+    - `localhost`, the names with one label (`metadata`), and the names
+      under `.localhost`, `.internal`, and `.local`
+      (`instance-data.ec2.internal`, `metadata.google.internal`).
+  - An automated security review of the PR asked for the wider ranges.
+    The check looks only at the host of the URL, not at the address that a
+    host name resolves to (b0014).
   - It follows a redirect to a public host.
-  - It keeps the redirect limit of `spider` (7), and refuses a scheme other
-    than `http` and `https`.
+  - It keeps the redirect limit of `spider` (7 redirects), and refuses a
+    scheme other than `http` and `https`.
+- The start URL of the policy is the URL that `spider` parsed. The user
+  decided that `webdiff page` needs `http` or `https` URLs, as
+  `webdiff site` does.
 - Tests:
-  - 5 unit tests of `redirect_decision` and `is_internal`.
+  - 6 unit tests of `redirect_decision`, `same_service`, and
+    `is_internal`.
   - `cli/tests/redirect.rs`: a start URL that redirects on loopback, and a
     link that redirects to a page that no other page links to. With the
     policy of `spider`, both tests fail.

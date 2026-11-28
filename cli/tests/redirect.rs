@@ -89,9 +89,13 @@ fn a_link_that_redirects_on_the_same_host_is_followed() {
     ]);
 
     let report = report(&output);
-    assert_eq!(
-        report["sites"]["old"]["pages"], 2,
-        "the start page and /target.html"
+    // Only the redirect of /moved reaches /target.html. A refused redirect
+    // leaves /moved as an error, and /target.html is not in the report.
+    let target = server.url_for("/target.html");
+    let matched = report["results"]["matched"].as_array().expect("a list");
+    assert!(
+        matched.iter().any(|entry| entry["old"] == target),
+        "{matched:?}"
     );
     assert!(
         server

@@ -105,8 +105,8 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `schema_version` | `1` |
 | `tool` | `name` (`webdiff`) and `version` |
 | `command` | `site` |
-| `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, and `other_hosts` (the crawled URLs on other hosts, which the comparison ignores) |
-| `options` | `rules` (the mapping rules in the form `FROM=TO`, in order) and `trailing_slash` (`ignore` or `keep`) |
+| `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, `other_hosts` (the crawled URLs on other hosts, which the comparison ignores), and `limit_reached` (`true` when the crawl stopped at `--limit`) |
+| `options` | `rules` (the mapping rules in the form `FROM=TO`, in order), `trailing_slash` (`ignore` or `keep`), and `limit` (the value of `--limit`, or `null`) |
 | `summary` | The counts `matched`, `missing`, and `new` |
 | `fail_on` | The classes of `--fail-on`. `--fail-on none` gives `[]` |
 | `failed` | `true` when the exit status is 1 |
@@ -151,9 +151,14 @@ The global options apply to the crawls of both sites. Put them before `site`, fo
 |--------|--------|
 | `--tld` | The crawl also finds pages on other top-level domains, but the comparison ignores them |
 | `--delay <MS>` | The crawl waits this number of milliseconds between two requests |
-| `--limit <N>` | The crawl of each site requests at most N pages. N must be 1 or more |
-| `--depth <N>` | The crawl requests no URL with more than N path segments. `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`. 0 means no limit, and the default is 25 |
-| `-b`, `--blacklist-url <REGEX>` | The crawl does not request a URL that matches the regular expression, for example `/private/`. Give the option one time for each expression |
+| `--limit <N>` | The crawl of each site requests at most N pages. N must be 1 or more. See the note below |
+| `--depth <N>` | The crawl requests no URL with more than N path segments, except the start URL. `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`. 0 means no limit, and the default is 25 |
+| `-b`, `--blacklist-url <REGEX>` | The crawl does not request a URL that matches the regular expression, for example `/private/`. This applies to the links and to the redirects. Give the option one time for each expression. A pattern that matches a start URL is an error |
 | `-a`, `--accept-invalid-certs` | The crawl accepts a TLS certificate that is not valid, for example the self-signed certificate of a staging host |
 
-`--accept-invalid-certs` turns off a security check. Use it only for a site that you trust.
+A crawl that stops at `--limit` does not reach each page. So the comparison is partial: a page that the
+crawl did not reach shows as missing or new. The text report and a message on stderr say so, and the JSON
+report has `limit_reached`. The exit status follows `--fail-on`, as for a complete comparison.
+
+`--accept-invalid-certs` disables a security check, and it applies to both sites, also to the production site.
+Use it only for sites that you trust.

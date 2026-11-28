@@ -429,3 +429,37 @@ async fn a_tls_server_serves_https_with_a_certificate_that_a_client_refuses() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(server.requested_paths(), ["/"]);
 }
+
+#[tokio::test]
+async fn a_tls_server_writes_https_into_its_pages_and_redirects() {
+    let options = Options {
+        tls: true,
+        ..Default::default()
+    };
+    let server = FixtureServer::start_with("site-b", options).expect("start site-b with TLS");
+    let client = Client::builder()
+        .danger_accept_invalid_certs(true)
+        .redirect(Policy::none())
+        .build()
+        .expect("build the client");
+
+    // A connection that sends nothing does not stop the other connections.
+    let _silent = tokio::net::TcpStream::connect(server.addr())
+        .await
+        .expect("connect");
+
+    let started = Instant::now();
+    let response = client
+        .get(server.url_for("/absolute"))
+        .send()
+        .await
+        .expect("send the request");
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(response.status(), StatusCode::MOVED_PERMANENTLY);
+    let location = header(&response, "location");
+    assert!(location.starts_with("https://"), "{location}");
+}

@@ -39,6 +39,8 @@ pub struct SiteArgs<'a> {
 struct Site<'a> {
     start: &'a Url,
     inventory: Inventory,
+    /// The limit of `--limit`, when the crawl stopped at it.
+    limit_reached: Option<u32>,
 }
 
 /// Crawls the two sites at the same time, compares their inventories, and
@@ -85,8 +87,9 @@ pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<bool, String> {
         Format::Text => text(&old, &new, &comparison),
         Format::Json => Report::new(
             report::Input {
-                old: (old.start, &old.inventory),
-                new: (new.start, &new.inventory),
+                old: (old.start, &old.inventory, old.limit_reached.is_some()),
+                new: (new.start, &new.inventory, new.limit_reached.is_some()),
+                limit: cli.limit,
                 rules: args.rules.iter().map(ToString::to_string).collect(),
                 strict_trailing_slash: args.strict_trailing_slash,
                 fail_on: fail_on.iter().map(|class| class.name()).collect(),
@@ -97,6 +100,16 @@ pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<bool, String> {
         .to_json(),
     };
     write_result(args.output.as_ref(), &rendered)?;
+
+    for site in [&old, &new] {
+        if let Some(limit) = site.limit_reached {
+            eprintln!(
+                "webdiff: the crawl of {} stopped at the limit of {} (--limit). The comparison is partial.",
+                shown(site.start),
+                pages(limit as usize)
+            );
+        }
+    }
 
     if !failing.is_empty() {
         let found: Vec<String> = failing
@@ -170,12 +183,17 @@ fn write_result(output: Option<&PathBuf>, rendered: &str) -> Result<(), String> 
 /// the site. Then the site cannot be reached, and a comparison would report
 /// each page of the other site as missing or new.
 fn site(start: &Url, crawl: Crawl) -> Result<Site<'_>, String> {
-    let reason = crawl.failure_reason();
+    let message = crawl.failure_message(&shown(start));
+    let limit_reached = crawl.limit_reached;
     let inventory = Inventory::new(start, crawl.pages);
     if inventory.pages().iter().any(CrawledPage::is_success) {
-        return Ok(Site { start, inventory });
+        return Ok(Site {
+            start,
+            inventory,
+            limit_reached,
+        });
     }
-    Err(crawl::no_page_message(&shown(start), &reason))
+    Err(message)
 }
 
 /// The text summary of the comparison: a header line, the notes about the
@@ -208,6 +226,14 @@ fn text(old: &Site<'_>, new: &Site<'_>, comparison: &Comparison) -> String {
                 "The comparison ignores {} of the crawl of {} on other hosts.",
                 pages(others),
                 shown(site.start)
+            );
+        }
+        if let Some(limit) = site.limit_reached {
+            let _ = writeln!(
+                out,
+                "The crawl of {} stopped at the limit of {} (--limit). The comparison is partial: a page that the crawl did not reach shows as missing or new.",
+                shown(site.start),
+                pages(limit as usize)
             );
         }
     }

@@ -19,24 +19,27 @@ pub struct Cli {
     #[clap(short, long)]
     pub verbose: bool,
     /// Polite crawling delay in milli seconds
-    #[clap(short = 'D', long)]
+    #[clap(short = 'D', long, value_name = "MS")]
     pub delay: Option<u64>,
     /// The maximum number of pages that the crawl of each site requests.
     /// With no value, there is no limit.
-    #[clap(long, value_parser = clap::value_parser!(u32).range(1..))]
+    #[clap(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
     pub limit: Option<u32>,
     /// A regular expression of the URLs that the crawl does not request, for
-    /// example `/private/`. Give the option one time for each expression.
-    #[clap(short, long, value_parser = parse_pattern)]
+    /// example `/private/`. It applies to the links and to the redirects.
+    /// Give the option one time for each expression.
+    #[clap(short, long, value_name = "REGEX", value_parser = parse_pattern)]
     pub blacklist_url: Vec<String>,
     /// The maximum number of path segments in a URL that the crawl requests.
     /// `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`.
-    /// 0 means no limit. With no value, the limit is 25.
-    #[clap(short, long)]
+    /// The crawl always requests the start URL. 0 means no limit. With no
+    /// value, the limit is 25.
+    #[clap(short, long, value_name = "N")]
     pub depth: Option<usize>,
     /// Accept a TLS certificate that is not valid, for example the
-    /// self-signed certificate of a staging host. This turns off a security
-    /// check, so use it only for a site that you trust.
+    /// self-signed certificate of a staging host. It applies to both sites.
+    /// This disables a security check, so use it only for sites that you
+    /// trust.
     #[clap(short, long)]
     pub accept_invalid_certs: bool,
 }

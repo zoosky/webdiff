@@ -30,6 +30,13 @@ pub struct Crawl {
     /// The first request error of the crawl, for example "connection
     /// refused".
     pub first_error: Option<String>,
+    /// Why the crawl did not start, for example a blacklist that is not
+    /// valid. Then `pages` is empty.
+    pub not_started: Option<String>,
+    /// The limit of `--limit`, when the crawl stopped at it. Then a page
+    /// that the crawl did not reach is not in `pages`, so a comparison with
+    /// an other site is partial.
+    pub limit_reached: Option<u32>,
 }
 
 impl Crawl {
@@ -49,12 +56,18 @@ impl Crawl {
     }
 }
 
-/// The message for a crawl of `start` that found no page, with `reason`
-/// from [`Crawl::failure_reason`].
-pub fn no_page_message(start: &str, reason: &str) -> String {
-    format!(
-        "The crawl of {start} found no page: {reason}. Make sure that the URL is correct and that the site is available."
-    )
+impl Crawl {
+    /// The message for a crawl of `start` that found no page. A crawl that
+    /// did not start gives its reason, and no advice about the URL.
+    pub fn failure_message(&self, start: &str) -> String {
+        match &self.not_started {
+            Some(reason) => format!("The crawl of {start} cannot start: {reason}."),
+            None => format!(
+                "The crawl of {start} found no page: {}. Make sure that the URL is correct and that the site is available.",
+                self.failure_reason()
+            ),
+        }
+    }
 }
 
 /// `text` for a message or for the output, with `***` in place of a
@@ -84,6 +97,8 @@ pub struct Crawler {
     /// The patterns of `--blacklist-url`. The crawl adds them to the
     /// patterns of the guard (see [`refuse_links`]).
     blacklist: Vec<String>,
+    /// The limit of `--limit`.
+    limit: Option<u32>,
 }
 
 /// Builds the crawl of the site at `url` with the global crawl options.
@@ -138,6 +153,23 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
                 shown_text(url)
             )
         })?;
+    // The patterns of `--blacklist-url` apply to the links (see
+    // `refuse_links`) and to the redirects (the policy of the guard).
+    let user = regex::RegexSet::new(&cli.blacklist_url).map_err(|error| {
+        format!(
+            "The crawl of {} cannot start: the patterns of --blacklist-url are not valid: {error}.",
+            shown_text(url)
+        )
+    })?;
+    // `start` has no path (spider clears it), so check the start URL as the
+    // user gave it. spider checks the same text.
+    if let Some(index) = user.matches(url).iter().next() {
+        return Err(format!(
+            "The crawl of {} cannot start: its start URL matches the pattern `{}` of --blacklist-url.",
+            shown_text(url),
+            cli.blacklist_url[index]
+        ));
+    }
     website.configure_headers();
     let redirect_limit = website.configuration.redirect_limit;
     let (builder, guard) = guard::apply(
@@ -145,6 +177,7 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
         &start,
         redirect_limit,
         proxy_hosts,
+        user,
     );
     let client = builder
         .build()
@@ -154,6 +187,7 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
         website,
         guard,
         blacklist: cli.blacklist_url.clone(),
+        limit: cli.limit,
     })
 }
 
@@ -172,12 +206,13 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
         mut website,
         guard,
         blacklist,
+        limit,
     } = crawler;
     guard.learn().await;
     if let Err(error) = refuse_links(&mut website, &guard, blacklist) {
         return Crawl {
-            pages: Vec::new(),
-            first_error: Some(error),
+            not_started: Some(error),
+            ..Crawl::default()
         };
     }
 
@@ -197,8 +232,9 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
 
     // `website` holds the callback, and with it the other `Arc`.
     drop(website);
-    let mut crawl = collected.lock().unwrap_or_else(PoisonError::into_inner);
-    std::mem::take(&mut *crawl)
+    let mut crawl = std::mem::take(&mut *collected.lock().unwrap_or_else(PoisonError::into_inner));
+    crawl.limit_reached = limit.filter(|limit| crawl.pages.len() >= *limit as usize);
+    crawl
 }
 
 /// Gives `website` the blacklist of the links that the crawl must not

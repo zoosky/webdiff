@@ -92,7 +92,7 @@ pub enum Error {
     #[error("the fixture server thread stopped before it was ready")]
     NotReady,
     /// The TLS certificate or the TLS configuration cannot be made.
-    #[error("cannot set up TLS for the fixture server: {0}")]
+    #[error("cannot make the TLS configuration of the fixture server: {0}")]
     Tls(String),
 }
 
@@ -240,7 +240,7 @@ impl FixtureServer {
 
         let log = RequestLog::default();
         let accepted = Arc::new(AtomicUsize::new(0));
-        let state = app::AppState::new(site_dir, routes, options.delay, addr, log.clone());
+        let state = app::AppState::new(site_dir, routes, options.delay, addr, scheme, log.clone());
         let (shutdown, stop) = oneshot::channel::<()>();
         let (ready, started) = mpsc::channel::<std::io::Result<()>>();
 
@@ -352,9 +352,15 @@ fn serve(
                 return;
             }
         };
-        let _ = ready.send(Ok(()));
         // Count each accepted connection, also one that sends no request.
-        let listener = app::CountingListener::new(listener, accepted, acceptor);
+        let listener = match app::CountingListener::new(listener, accepted, acceptor) {
+            Ok(listener) => listener,
+            Err(error) => {
+                let _ = ready.send(Err(error));
+                return;
+            }
+        };
+        let _ = ready.send(Ok(()));
         let app = app::router(state).into_make_service_with_connect_info::<Connection>();
         let server = axum::serve(listener, app).into_future();
         tokio::select! {

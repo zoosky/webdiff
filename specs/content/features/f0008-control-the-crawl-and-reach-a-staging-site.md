@@ -33,9 +33,14 @@ yet.
 
 ## Proposal
 
-- Apply the four existing flags (b0005, done). `--depth` of `spider` counts
-  the path segments of a URL, not the links from the start page. A depth by
-  links needs a design: `spider` 2.54.2 has no such setting.
+- Apply the four existing flags (b0005, done). Two open questions:
+  - `--depth` of `spider` counts the path segments of a URL, not the links
+    from the start page. A depth by links needs a design: `spider` 2.54.2
+    has no such setting.
+  - A crawl that stops at `--limit` gives a partial comparison. The reports
+    say so, but the exit status follows `--fail-on`, so a CI job can fail
+    on a correct migration. The user decides whether a partial comparison
+    exits with an other status.
 - Add crawl controls:
   - `--concurrency <N>`: the maximum number of requests that the crawl of one
     site sends at the same time. See [Concurrency](#concurrency).

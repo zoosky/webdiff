@@ -9,6 +9,8 @@ file_refs:
   - cli/src/crawl.rs
   - fixture-server/src/tls.rs
   - cli/tests/flags.rs
+  - cli/src/site.rs
+  - cli/src/report.rs
 related: [f0008]
 uid: 01a21f0e-67d4-7484-addc-4b898a48d508
 ---
@@ -96,3 +98,32 @@ Tests (`cli/tests/flags.rs`), each against two fixture servers:
 For the HTTPS test, the fixture server has a new option,
 `Options::tls`. It makes a self-signed certificate with `rcgen` at each
 start, so no private key is in the repository.
+
+The code review of PR #23 found these points, and the PR closes them:
+
+- **A crawl that stops at `--limit` is partial.** The two crawls reach
+  different pages, so a page on both sites can show as missing or new.
+  The text report and stderr now say that the crawl stopped at the limit.
+  The JSON report has `sites.*.limit_reached` and `options.limit`. The
+  exit status still follows `--fail-on`. f0008 records the open question
+  of the exit status.
+- **`--blacklist-url` also applies to redirects.** The redirect policy of
+  the guard refuses a redirect to a URL that matches a pattern.
+- **A pattern that matches the start URL** is an error that names the
+  pattern. `get_url_parsed` of `spider` has no path, so the check uses the
+  start URL as the user gave it. A crawl that does not start gives its
+  reason, with no advice about the URL (`Crawl::failure_message`).
+- **The TLS fixture wrote `http://`** into `{{origin}}` and into the
+  redirect targets. `AppState` now has the scheme. A task for each
+  connection does the TLS handshake, so a client that sends nothing does
+  not stop the other connections.
+- **`--depth`:** the review said that the limit grows with the path of the
+  start URL. A test showed that it does not: `spider` counts the segments
+  of `domain_parsed`, which has no path. The crawl always requests the
+  start URL, and the docs now say so.
+- `--accept-invalid-certs` applies to both sites. The help text and
+  `cli/README.md` say so. f0008 plans the options for one site.
+- The value names of `--help` (`<N>`, `<REGEX>`, `<MS>`) match the README,
+  and the new text has no phrasal verbs.
+- The tests check the exit status and the messages. The test of
+  `--limit 2` checks exactly two requests for each server.

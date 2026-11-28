@@ -22,6 +22,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 
 use tokio::net::TcpStream;
+use tokio::sync::mpsc;
 use tokio_rustls::TlsAcceptor;
 use tokio_rustls::server::TlsStream;
 use tokio_util::either::Either;
@@ -45,6 +46,8 @@ pub(crate) struct AppState {
     /// The address of the server, for `{{origin}}` when a request has no
     /// `Host` header.
     addr: SocketAddr,
+    /// `http`, or `https` with `Options::tls`, for `{{origin}}`.
+    scheme: &'static str,
     log: RequestLog,
     /// Session counters, keyed by the opaque `sid` cookie value.
     sessions: Arc<Mutex<HashMap<String, i64>>>,
@@ -58,6 +61,7 @@ impl AppState {
         routes: Routes,
         delay: Duration,
         addr: SocketAddr,
+        scheme: &'static str,
         log: RequestLog,
     ) -> Self {
         Self {
@@ -65,6 +69,7 @@ impl AppState {
             routes: Arc::new(routes),
             delay,
             addr,
+            scheme,
             log,
             sessions: Arc::new(Mutex::new(HashMap::new())),
             seq: Arc::new(AtomicU64::new(0)),
@@ -113,30 +118,78 @@ impl Connected<axum::serve::IncomingStream<'_, CountingListener>> for Connection
 /// connections that close with no request. With a TLS acceptor, it serves
 /// HTTPS (see `Options::tls`).
 pub(crate) struct CountingListener {
-    inner: tokio::net::TcpListener,
-    accepted: Arc<std::sync::atomic::AtomicUsize>,
-    tls: Option<TlsAcceptor>,
+    addr: SocketAddr,
+    incoming: Incoming,
 }
 
-/// The longest time that the TLS handshake of one connection can take. The
-/// listener does the handshakes one by one, so a client that sends nothing
-/// must not stop the server.
+/// The source of the connections of a [`CountingListener`].
+enum Incoming {
+    /// Plain HTTP: the listener accepts each connection itself.
+    Plain {
+        inner: tokio::net::TcpListener,
+        accepted: Arc<std::sync::atomic::AtomicUsize>,
+    },
+    /// HTTPS: a task accepts each connection, and a task for each
+    /// connection does its TLS handshake. So a slow handshake does not stop
+    /// the other connections. The channel gives the connections with a
+    /// finished handshake.
+    Tls(mpsc::Receiver<(TlsStream<TcpStream>, SocketAddr)>),
+}
+
+/// The longest time that the TLS handshake of one connection can take, so
+/// a client that sends nothing does not keep a task forever.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl CountingListener {
     /// Wraps `inner`, and adds 1 to `accepted` for each connection. With
-    /// `tls`, each connection starts with a TLS handshake.
+    /// `tls`, each connection starts with a TLS handshake. Call it in a
+    /// Tokio runtime, because it spawns the tasks of the handshakes.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of `TcpListener::local_addr`.
     pub(crate) fn new(
         inner: tokio::net::TcpListener,
         accepted: Arc<std::sync::atomic::AtomicUsize>,
         tls: Option<TlsAcceptor>,
-    ) -> Self {
-        Self {
-            inner,
-            accepted,
-            tls,
-        }
+    ) -> io::Result<Self> {
+        let addr = inner.local_addr()?;
+        let incoming = match tls {
+            None => Incoming::Plain { inner, accepted },
+            Some(acceptor) => Incoming::Tls(handshakes(inner, accepted, acceptor)),
+        };
+        Ok(Self { addr, incoming })
     }
+}
+
+/// Accepts each connection of `inner` in a task, counts it in `accepted`,
+/// and does its TLS handshake in a task of its own. The channel gives each
+/// connection with a finished handshake. A client that refuses the
+/// certificate closes its connection in the handshake, so the channel does
+/// not give it.
+fn handshakes(
+    mut inner: tokio::net::TcpListener,
+    accepted: Arc<std::sync::atomic::AtomicUsize>,
+    acceptor: TlsAcceptor,
+) -> mpsc::Receiver<(TlsStream<TcpStream>, SocketAddr)> {
+    let (sender, receiver) = mpsc::channel(64);
+    tokio::spawn(async move {
+        loop {
+            // The accept of axum retries after an error, so each result is
+            // a connection.
+            let (stream, addr) = axum::serve::Listener::accept(&mut inner).await;
+            accepted.fetch_add(1, Ordering::AcqRel);
+            let (acceptor, sender) = (acceptor.clone(), sender.clone());
+            tokio::spawn(async move {
+                if let Ok(Ok(stream)) =
+                    tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(stream)).await
+                {
+                    let _ = sender.send((stream, addr)).await;
+                }
+            });
+        }
+    });
+    receiver
 }
 
 impl axum::serve::Listener for CountingListener {
@@ -144,26 +197,25 @@ impl axum::serve::Listener for CountingListener {
     type Addr = SocketAddr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        loop {
-            // The accept of axum retries after an error, so each result is
-            // a connection.
-            let (stream, addr) = axum::serve::Listener::accept(&mut self.inner).await;
-            self.accepted.fetch_add(1, Ordering::AcqRel);
-            let Some(tls) = &self.tls else {
-                return (Either::Left(stream), addr);
-            };
-            // A client that refuses the certificate closes the connection
-            // in the handshake. Then the listener waits for the next one.
-            if let Ok(Ok(stream)) =
-                tokio::time::timeout(HANDSHAKE_TIMEOUT, tls.accept(stream)).await
-            {
-                return (Either::Right(stream), addr);
+        match &mut self.incoming {
+            Incoming::Plain { inner, accepted } => {
+                // The accept of axum retries after an error, so each result
+                // is a connection.
+                let (stream, addr) = axum::serve::Listener::accept(inner).await;
+                accepted.fetch_add(1, Ordering::AcqRel);
+                (Either::Left(stream), addr)
             }
+            Incoming::Tls(receiver) => match receiver.recv().await {
+                Some((stream, addr)) => (Either::Right(stream), addr),
+                // The accept task stops only with the runtime, so the
+                // channel does not close before the server stops.
+                None => std::future::pending().await,
+            },
         }
     }
 
     fn local_addr(&self) -> io::Result<Self::Addr> {
-        self.inner.local_addr()
+        Ok(self.addr)
     }
 }
 
@@ -217,7 +269,7 @@ async fn basic_auth(State(state): State<AppState>, request: Request, next: Next)
 /// Serves the site: the rules of the route table, then the static files.
 async fn site(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
     let path = uri.path();
-    let origin = origin(&headers, state.addr);
+    let origin = origin(&headers, state.scheme, state.addr);
 
     if let Some((code, to)) = state.routes.redirect(path) {
         let location = to.replace(files::ORIGIN_PLACEHOLDER, &origin);
@@ -292,13 +344,14 @@ fn truncated(content_type: &'static str, bytes: Vec<u8>, after: usize) -> Respon
     response
 }
 
-/// The origin of the request, from its `Host` header, for `{{origin}}`.
-fn origin(headers: &HeaderMap, addr: SocketAddr) -> String {
+/// The origin of the request, from its `Host` header and the scheme of the
+/// server, for `{{origin}}`.
+fn origin(headers: &HeaderMap, scheme: &str, addr: SocketAddr) -> String {
     let host = headers
         .get(header::HOST)
         .and_then(|value| value.to_str().ok())
         .map_or_else(|| addr.to_string(), str::to_owned);
-    format!("http://{host}")
+    format!("{scheme}://{host}")
 }
 
 fn html(code: StatusCode, body: String) -> Response {
@@ -381,12 +434,13 @@ mod tests {
     fn the_origin_comes_from_the_host_header() {
         let addr: SocketAddr = "127.0.0.1:9000".parse().expect("valid address");
         let mut headers = HeaderMap::new();
-        assert_eq!(origin(&headers, addr), "http://127.0.0.1:9000");
+        assert_eq!(origin(&headers, "http", addr), "http://127.0.0.1:9000");
+        assert_eq!(origin(&headers, "https", addr), "https://127.0.0.1:9000");
         headers.insert(
             header::HOST,
             HeaderValue::from_static("staging.new.example"),
         );
-        assert_eq!(origin(&headers, addr), "http://staging.new.example");
+        assert_eq!(origin(&headers, "http", addr), "http://staging.new.example");
     }
 
     #[test]

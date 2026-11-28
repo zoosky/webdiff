@@ -42,6 +42,7 @@ use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use regex::RegexSet;
 use spider::reqwest::ClientBuilder;
 use spider::reqwest::dns::{Name, Resolve};
 use webdiff::url::Url;
@@ -54,13 +55,15 @@ use resolver::GuardedResolver;
 /// `limit` is the redirect limit of `spider`.
 ///
 /// `proxy_hosts` are the hosts of the proxies of the client, as
-/// [`proxy_hosts`] gives them. Call [`Guard::learn`] on the returned guard
-/// before the crawl starts.
+/// [`proxy_hosts`] gives them. `user` has the patterns of `--blacklist-url`:
+/// the redirect policy refuses a redirect to a URL that matches one. Call
+/// [`Guard::learn`] on the returned guard before the crawl starts.
 pub fn apply(
     builder: ClientBuilder,
     start: &Url,
     limit: usize,
     proxy_hosts: Vec<String>,
+    user: RegexSet,
 ) -> (ClientBuilder, Guard) {
     apply_with(
         builder,
@@ -68,6 +71,7 @@ pub fn apply(
         limit,
         spider::utils::dns_cache::shared_dns_cache(),
         proxy_hosts,
+        user,
     )
 }
 
@@ -78,6 +82,7 @@ fn apply_with(
     limit: usize,
     inner: Arc<dyn Resolve>,
     proxy_hosts: Vec<String>,
+    user: RegexSet,
 ) -> (ClientBuilder, Guard) {
     let mut keys: Vec<String> = Vec::new();
     for host in proxy_hosts.iter().map(|host| host_key(host)) {
@@ -113,7 +118,13 @@ fn apply_with(
     names.extend(named_proxies);
 
     let builder = builder
-        .redirect(policy::redirect_policy(start, limit, proxy_hosts, learned))
+        .redirect(policy::redirect_policy(
+            start,
+            limit,
+            proxy_hosts,
+            learned,
+            user,
+        ))
         .dns_resolver(Arc::clone(&resolver));
     let guard = Guard {
         start: start.clone(),
@@ -278,6 +289,7 @@ mod tests {
                 "proxy.corp".to_owned(),
                 "198.51.100.7".to_owned(),
             ],
+            RegexSet::empty(),
         );
         assert_eq!(guard.names, ["staging.corp", "proxy.corp"]);
         assert!(
@@ -305,6 +317,7 @@ mod tests {
             7,
             Arc::new(Fixed(Vec::new())),
             vec!["[::1]".to_owned()],
+            RegexSet::empty(),
         );
         assert!(guard.names.is_empty());
     }
@@ -350,6 +363,7 @@ mod tests {
             7,
             Arc::new(Fixed(vec![ip("127.0.0.1")])),
             Vec::new(),
+            RegexSet::empty(),
         );
         let client = builder.build().unwrap();
 

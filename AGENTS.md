@@ -345,25 +345,40 @@ Put a new optional capability behind a Cargo feature in `webdiff/Cargo.toml` and
      `msrv` row in [Quality gate](#quality-gate).
   4. Run `cargo update`, so resolver 3 can select the newer dependency versions.
 
+## Agent skills
+
+`.agents/skills/` holds the skills of this repository, in the Agent Skills format
+(<https://agentskills.io/specification>). Each skill is a directory with a `SKILL.md`. Its frontmatter has a
+`name`, the name of the directory, and a `description` that says when to use the skill.
+
+| Skill | Use it when |
+|-------|-------------|
+| [`cargo-doc-md`](.agents/skills/cargo-doc-md/SKILL.md) | You need the API of a dependency: a signature, a type, or a feature flag |
+
+- Claude Code loads the skills from `.claude/skills/`. Each entry there is a symbolic link to the directory of
+  the skill in `.agents/skills/`.
+- An agent that does not load skills: when a task matches the `description` of a skill, read its `SKILL.md`
+  and follow it.
+- To add a skill:
+  1. Create `.agents/skills/<name>/SKILL.md`. The `name` has lowercase letters, digits, and hyphens, and it is
+     the name of the directory. The `description` has at most 1,024 characters.
+  2. Link it for Claude Code: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`.
+  3. Add a row to the table above.
+- On Windows, git checks out a symbolic link as a text file, unless `core.symlinks` is on.
+
 ## Crate documentation lookup
 
-To look up API signatures and usage for a dependency, prefer local docs that match `Cargo.lock` over memory
-or web lookups. Generate them with `cargo-doc-md`:
+To look up the API of a dependency, prefer local docs that match `Cargo.lock` over memory or web lookups. The
+skill [`cargo-doc-md`](.agents/skills/cargo-doc-md/SKILL.md) tells how to generate them and how to read them.
+In short:
 
 ```bash
-# Full generation (all dependencies, with private items)
-cargo +nightly doc-md --include-private
-
-# Only some crates (faster)
-cargo +nightly doc-md --include-private -p spider -p reqwest
+cargo +nightly doc-md --include-private -p spider -p reqwest   # then read target/doc-md/<crate>/index.md
 ```
 
-Then read `target/doc-md/<crate_name>/index.md`, or `target/doc-md/<crate_name>/<module>.md` for a module.
-Hyphens in crate names become underscores. Generate the docs again when `Cargo.lock` is newer than
-`target/doc-md/index.md`.
-
-Key crates: `spider` (crawler, used by the CLI), `reqwest` (HTTP client), `tokio` (runtime), `clap` (CLI),
-`axum` (the fixture server), and `toml` (its route tables).
+The root `Cargo.toml` is a virtual manifest, so name the packages, or use `--workspace`. `cargo-doc-md` always
+uses the `nightly` toolchain, and the workspace members need Rust 1.100 or later. The skill lists the key
+crates of webdiff.
 
 ## Versioning and release
 

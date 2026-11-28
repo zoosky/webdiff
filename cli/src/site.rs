@@ -58,8 +58,8 @@ pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<bool, String> {
     if let Some(path) = &args.output {
         check_output_dir(path)?;
     }
-    let old_site = crawl::website(args.old.as_str(), cli)?;
-    let new_site = crawl::website(args.new.as_str(), cli)?;
+    let old_site = crawl::prepare(args.old.as_str(), cli)?;
+    let new_site = crawl::prepare(args.new.as_str(), cli)?;
     let (old_crawl, new_crawl) = tokio::join!(crawl::crawl(old_site), crawl::crawl(new_site));
     let old = site(args.old, old_crawl)?;
     let new = site(args.new, new_crawl)?;

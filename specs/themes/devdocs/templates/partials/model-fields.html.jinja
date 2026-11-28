@@ -20,8 +20,8 @@
 
 {% if page.custom %}
   {% set ref_index = page_ref_index() %}
-  {% set badge_keys = ["state", "priority", "edition", "complexity"] %}
-  {% set pill_keys = ["owner", "epic", "target", "affects", "fixed_in", "version"] %}
+  {% set badge_keys = ["state", "priority", "edition", "complexity", "ingested"] %}
+  {% set pill_keys = ["owner", "epic", "target", "affects", "fixed_in", "version", "source"] %}
 
   {% set ns = namespace(has_meta = false) %}
   {% for k in badge_keys if page.custom[k] %}{% set ns.has_meta = true %}{% endfor %}

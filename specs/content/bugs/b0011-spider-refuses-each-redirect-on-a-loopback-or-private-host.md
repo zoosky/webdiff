@@ -2,7 +2,8 @@
 title: 'B0011: spider refuses each redirect on a loopback or private host'
 uid: 01a22122-5c8c-76a7-b5f4-8b27e947e485
 alias: b0011
-state: open
+state: resolved
+fixed_in: 'PR #17'
 affects: cli
 file_refs:
   - cli/src/crawl.rs
@@ -11,7 +12,7 @@ related: [f0004, f0005, f0008]
 
 # B0011: spider refuses each redirect on a loopback or private host
 
-**Status:** Open
+**Status:** Resolved (2026-11-28, PR #17)
 **Priority:** P2. A staging site on an internal address loses each page
 behind a redirect, and the fixture tests cannot test a redirect
 **Affects:** `webdiff site` and `webdiff page`, which crawl with `spider`
@@ -65,3 +66,31 @@ The crawl of http://127.0.0.1:9102/de/produkte/ found no page: error following r
   an option of f0008 (for example `--allow-internal-redirects`).
 - Add a CLI test against the fixture server with a redirect on the same
   host: a start URL that redirects, and a link that redirects.
+
+## Resolution
+
+`spider` has no setting for an other redirect policy: `Loose` and `Strict`
+both refuse each internal redirect. But `Website::set_http_client` takes a
+client, and the setup of `spider` uses it.
+
+- `crawl::website` builds the client with the builder of `spider`
+  (`configure_http_client_builder`), so it keeps the headers, the pool, and
+  the timeouts of `spider`. Then it sets the redirect policy of webdiff, and
+  gives the client to `spider`.
+- The policy (`redirect_decision` in `cli/src/crawl.rs`):
+  - It follows a redirect on the host of the crawl, also when the host is
+    internal.
+  - It refuses a redirect to an internal address of an other host, as
+    `spider` does. The check covers loopback, private, link-local, and
+    unspecified addresses, `localhost`, and the cloud metadata hosts.
+  - It follows a redirect to a public host.
+  - It keeps the redirect limit of `spider` (7), and refuses a scheme other
+    than `http` and `https`.
+- Tests:
+  - 4 unit tests of `redirect_decision`.
+  - `cli/tests/redirect.rs`: a start URL that redirects on loopback, and a
+    link that redirects to a page that no other page links to. With the
+    policy of `spider`, both tests fail.
+- The reproduction above now crawls 9 pages of site-b. The old
+  `/de/produkte/` matches through the redirect of the new site, also with
+  no mapping rule.

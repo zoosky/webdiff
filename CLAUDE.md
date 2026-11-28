@@ -14,4 +14,9 @@ Do the specs in this cycle:
 7. Wait until CI passes. Then merge the pull request, and start the next item.
 
 Merge only when the user started the cycle with `/loop`. Without `/loop`, stop before the merge and ask the
-user. Delete a merged branch only when the user says so. Otherwise, give the user the command.
+user. Merge with `gh pr merge <N> --squash --admin --match-head-commit <SHA>`:
+
+- The ruleset of `main` requires a linear history, so a merge commit (`--merge`) fails.
+- The ruleset requires an approving review. The pull requests come from the account of the user, and an
+  author cannot approve the own pull request. So the merge needs `--admin`, which the user allowed for the
+  cycle on 2026-11-28. Delete a merged branch only when the user says so. Otherwise, give the user the command.

@@ -38,13 +38,31 @@ fn page_prints_the_links_of_the_first_site() {
 
 #[test]
 fn page_with_a_url_that_cannot_be_parsed_exits_with_status_2() {
-    let output = webdiff(&["page", "-u", "not a url", "--url2", "x"]);
+    let output = webdiff(&["page", "-u", "not a url", "--url2", "http://b.example/"]);
 
     assert_eq!(output.status.code(), Some(2));
-    // The status line goes to stderr, so stdout holds only a result.
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("spider cannot parse the URL"), "{stderr}");
+    assert!(
+        stderr.contains("invalid value 'not a url' for '--url1"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn page_needs_a_url_with_http_or_https() {
+    // spider adds https:// to a URL with no scheme, but webdiff asks for
+    // the scheme, as `webdiff site` does.
+    for (url, reason) in [
+        ("a.example", "not a valid URL"),
+        ("ftp://a.example/", "the scheme `ftp` is not supported"),
+    ] {
+        let output = webdiff(&["page", "-u", url, "--url2", "http://b.example/"]);
+
+        assert_eq!(output.status.code(), Some(2), "{url}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(reason), "{url}: {stderr}");
+    }
 }
 
 #[test]

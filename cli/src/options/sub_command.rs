@@ -6,21 +6,17 @@ use webdiff::url::Url;
 
 /// The subcommands of `webdiff`.
 #[derive(Subcommand)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "clap parses the command line one time, so the size of the enum does not matter"
-)]
 pub enum Commands {
     /// Crawl the site of --url1 and print the URLs of its pages. The
     /// command does not use --url2 yet.
     Page {
-        /// URL of the first page
-        #[clap(short, long)]
-        url1: String,
-        /// URL of the second page
+        /// URL of the first page, with http or https
+        #[clap(short, long, value_parser = parse_site_url)]
+        url1: Url,
+        /// URL of the second page, with http or https
         // No short flag: `-u` is the short flag of `--url1` (b0003).
-        #[clap(long)]
-        url2: String,
+        #[clap(long, value_parser = parse_site_url)]
+        url2: Url,
     },
     /// Compare the page inventory of an old site and a new site.
     ///

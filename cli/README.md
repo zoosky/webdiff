@@ -113,7 +113,12 @@ The lists are sorted by URL. Each URL hides its password (`***`), as in the text
 
 The output hides the password of a URL with credentials, for example `https://review:***@staging.example/`.
 
-The crawl of each site sends at most 16 requests at the same time, and reuses its connections.
+The crawl of each site sends at most 16 requests at the same time, and reuses its connections. It follows a
+redirect on its own host and port, also when the host is internal, for example a staging site on
+`10.0.0.5:8080` or `localhost`. An other port is an other site, because an old site and a new site can run
+on one host. The crawl refuses a redirect to an other internal site or service, for example an other port
+of the same host, or a cloud metadata service. The check looks only at the host in the URL. A host name
+that resolves to an internal address passes (b0014).
 
 The global options `--tld` and `--delay` apply to the crawls of both sites. With `--tld`, the crawl also
 finds pages on other top-level domains, but the comparison ignores them. Put them before `site`, for

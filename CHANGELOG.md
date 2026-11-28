@@ -64,6 +64,12 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 
 ### Fixed
 
+- A crawl refused each redirect on a loopback or private host, also inside one host (b0011). A staging site
+  on an internal address lost each page behind a redirect. The crawl now follows a redirect on its own host
+  and port. It still refuses a redirect to an other internal site or service, also on an other port of the
+  same host.
+- `webdiff page` needs `http` or `https` URLs, as `webdiff site` does. A URL with no scheme is a usage error
+  (exit status 2).
 - `webdiff page` panicked in a debug build, also with `--help`, because `--url1` and `--url2` both had the
   short flag `-u` (b0003). `--url2` has no short flag now.
 - The CLI exited with status 0 after an error (b0007):

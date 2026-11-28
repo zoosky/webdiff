@@ -20,7 +20,7 @@ related: [b0004, f0001]
 
 # F0018: Upgrade the project to Rust 1.100
 
-**Status:** Done (2026-11-28)
+**Status:** Done (2026-11-28, PR #11)
 **Priority:** P1. The user asked for the whole project on the latest Rust
 **Dependencies:** none
 
@@ -58,7 +58,7 @@ and no supported Rust version.
 
 ## Result
 
-Delivered on 2026-11-28.
+Delivered in PR #11 on 2026-11-28.
 
 - Toolchain 1.100.1 and `rust-version = "1.100"` in `webdiff`, `cli`,
   `examples`, and `fixture-server`.

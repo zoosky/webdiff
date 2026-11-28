@@ -1,77 +1,97 @@
 ---
 name: cargo-doc-md
-description: Look up the API of a Rust crate that webdiff uses, in Markdown files that match the versions in Cargo.lock (target/doc-md/). Use it before you write or change code that calls a dependency, for example spider, reqwest, tokio, url, regex, axum, or clap, and when you are not sure of a signature, a type, or a feature flag.
+description: Find the API of a Rust crate that webdiff uses, in Markdown files that match Cargo.lock (target/doc-md/). Use it before you write code that calls a dependency. Use it when you are not sure of a signature, a type, or a feature flag.
 ---
 
 # Crate documentation in Markdown (cargo-doc-md)
 
 `cargo-doc-md` writes the rustdoc of each crate as Markdown files into
-`target/doc-md/`. These files match the exact versions in `Cargo.lock`, so
-prefer them to memory and to web pages. `target/` is not in git, so each
-checkout generates its own files.
+`target/doc-md/`. The files match the versions in `Cargo.lock`, so prefer
+them to memory and to web pages. `target/` is not in git, so each checkout
+makes its own files.
 
 ## When to use
 
 - Before you write or change code that calls a dependency.
 - When you are not sure of a signature, a trait bound, an error type, or a
   Cargo feature of a crate.
-- After `cargo update` or a version bump, because the API can change.
+- After `cargo update` or a version bump. The API can change.
 
-## Look up a crate
+For a crate of this workspace (`webdiff`, `cli`, `webdiff-fixture-server`,
+`webdiff-bench`), read its source in the repository.
 
-1. Make sure that the files are current. Generate them again (see below)
-   when `target/doc-md/index.md` does not exist, or when `Cargo.lock` is
-   newer than `target/doc-md/index.md`:
+## Find the API of a crate
+
+1. Check the folder of the crate. Generate it when it does not exist, or
+   when `Cargo.lock` is newer than it. The test works in bash and in zsh:
 
    ```bash
-   [ Cargo.lock -nt target/doc-md/index.md ] && echo "generate the docs again"
+   crate=reqwest
+   if [ ! -f "target/doc-md/$crate/index.md" ] || [ Cargo.lock -nt "target/doc-md/$crate/index.md" ]; then
+     cargo doc-md -p "$crate"
+   fi
    ```
 
-2. Read `target/doc-md/index.md`, the master index of all documented
-   crates. Or go directly to `target/doc-md/<crate>/index.md`. A hyphen in a
-   crate name becomes an underscore in the directory name:
+   For a crate name with a hyphen, the folder name has an underscore:
    `percent-encoding` is in `target/doc-md/percent_encoding/`.
-3. The crate index links to one file for each module, for example
-   `target/doc-md/url/host.md` for the module `url::host`.
+
+2. Read `target/doc-md/<crate>/index.md`. It links to one file for each
+   module, for example `target/doc-md/url/host.md` for the module
+   `url::host`.
+
+`target/doc-md/index.md` lists only the crates of the last run. Each run
+keeps the folders of earlier runs. So check the folder of the crate, not
+this index.
 
 ## Generate the docs
 
-Run the commands from the repository root. The root `Cargo.toml` is a
-virtual workspace manifest, so name the packages. A plain
-`cargo +nightly doc-md` fails with "is a virtual manifest".
+Run the commands from the repository root:
 
 ```bash
-# Some crates and their dependencies (faster). Use this in most cases.
-cargo +nightly doc-md --include-private -p spider -p reqwest
-
-# The library crates of the workspace and all their dependencies (slow:
-# spider has several hundred dependencies).
-cargo +nightly doc-md --include-private --workspace
+# One crate or more, with their dependencies.
+cargo doc-md -p spider -p reqwest
 ```
+
+- Always name the crates with `-p`. The root `Cargo.toml` is a virtual
+  manifest, so `cargo doc-md` with no `-p` fails with "is a virtual
+  manifest".
+- `--workspace` documents only the library crates `webdiff` and
+  `webdiff-fixture-server`, and their normal dependencies. It skips the
+  binary crates and the dev-dependencies, so it does not document `spider`.
+- Do not use `--include-private` for a dependency. It adds the private
+  items, and the files do not mark them. Code that calls a private item does
+  not compile.
+- Do not give a toolchain (`cargo +nightly`). `cargo-doc-md` always runs
+  `cargo +nightly` for the rustdoc JSON.
 
 ## Requirements
 
 - `cargo-doc-md` is installed: `cargo install cargo-doc-md`.
-- The `nightly` toolchain is current. `cargo-doc-md` always runs
-  `cargo +nightly` for the rustdoc JSON, also when you start it with an other
-  toolchain. The workspace members need Rust 1.100 or later
-  (`rust-version`), so an older nightly fails for them with
-  "rustc 1.99.0-nightly is not supported". Update it with
-  `rustup update nightly`.
+- The `nightly` toolchain is current. Some crates need a newer Rust than an
+  old nightly has. For example, the workspace members need Rust 1.100, and
+  nightly 1.99.0 fails with "rustc 1.99.0-nightly is not supported". Update
+  it with `rustup update nightly`.
 
 ## Known limits
 
-- Proc-macro crates (`proc-macro2`, `quote`, `syn`, `synstructure`,
-  `unicode-ident`) fail to document. The summary lists them as failed.
-  Ignore them: they are build tools, not APIs that webdiff calls.
-- Crates with no library target are skipped: `cli` (the binary `webdiff`),
-  `webdiff-bench`, and `webdiff_examples`. Read their source in `cli/src/`,
-  `bench/src/`, and `examples/`.
+- Some host-only dependencies of the proc-macro crates fail to document:
+  `proc-macro2`, `quote`, `syn`, `synstructure`, and `unicode-ident`. The
+  summary lists them as failed. webdiff does not call them, so ignore them.
+- A dev-dependency, for example `criterion` or `proptest`, can fail to
+  document. Then read its source in `~/.cargo/registry/src/`, in the folder
+  of the version in `Cargo.lock`.
+- When `Cargo.lock` has two versions of a crate, `cargo-doc-md` writes one
+  folder, and the folder does not name the version. For example,
+  `Cargo.lock` has `toml` 0.9 (through `spider`) and `toml` 1 (the fixture
+  server). Check the version in `Cargo.lock`. When the API differs, read the
+  source of the version that you need.
+- `cargo-doc-md` skips the crates with no library target: `cli` (the binary
+  `webdiff`), `webdiff-bench`, and `webdiff_examples`.
 
 ## Key crates of webdiff
 
-| Crate | Purpose in webdiff | Doc path |
-|-------|--------------------|----------|
+| Crate | Purpose in webdiff | Folder |
+|-------|--------------------|--------|
 | `spider` | The crawler of the CLI and the examples | `target/doc-md/spider/` |
 | `reqwest` | The HTTP client of the library | `target/doc-md/reqwest/` |
 | `tokio` | The async runtime | `target/doc-md/tokio/` |
@@ -80,8 +100,6 @@ cargo +nightly doc-md --include-private --workspace
 | `percent-encoding` | The decoded paths of the mapping rules | `target/doc-md/percent_encoding/` |
 | `thiserror` | The error types | `target/doc-md/thiserror/` |
 | `clap` | The command lines of the CLI, the bench, and the fixture server | `target/doc-md/clap/` |
-| `serde`, `serde_json` | The JSON data, for example the result files of the bench | `target/doc-md/serde/`, `target/doc-md/serde_json/` |
+| `serde`, `serde_json` | The JSON data, for example the JSON report and the result files of the bench | `target/doc-md/serde/`, `target/doc-md/serde_json/` |
 | `axum` | The HTTP server of the fixture server | `target/doc-md/axum/` |
-| `toml` | The route tables of the fixture sites | `target/doc-md/toml/` |
-| `criterion` | The library benchmarks of `webdiff-bench` | `target/doc-md/criterion/` |
-| `proptest` | The property tests of the library | `target/doc-md/proptest/` |
+| `toml` | The route tables of the fixture sites (`toml` 1) | `target/doc-md/toml/` |

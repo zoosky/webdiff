@@ -339,7 +339,7 @@ Put a new optional capability behind a Cargo feature in `webdiff/Cargo.toml` and
   2. Change the version in the line "Development toolchain" of this file.
   3. Run the quality gate, and record the change in `CHANGELOG.md`.
 - To raise `rust-version`, also change these places:
-  1. `rust-version` in the four manifests (`webdiff`, `cli`, `examples`, `fixture-server`).
+  1. `rust-version` in the five manifests (`webdiff`, `cli`, `examples`, `fixture-server`, `bench`).
   2. The `rust-version` badge at the top of `README.md`.
   3. In this file: the `rust-version` value in [Project overview](#project-overview), and the version of the
      `msrv` row in [Quality gate](#quality-gate).
@@ -357,28 +357,29 @@ Put a new optional capability behind a Cargo feature in `webdiff/Cargo.toml` and
 
 - Claude Code loads the skills from `.claude/skills/`. Each entry there is a symbolic link to the directory of
   the skill in `.agents/skills/`.
-- An agent that does not load skills: when a task matches the `description` of a skill, read its `SKILL.md`
-  and follow it.
+- An agent that does not load skills: compare the task with the `description` of each skill. When they
+  match, read the `SKILL.md` of the skill, and follow it.
 - To add a skill:
-  1. Create `.agents/skills/<name>/SKILL.md`. The `name` has lowercase letters, digits, and hyphens, and it is
-     the name of the directory. The `description` has at most 1,024 characters.
+  1. Create `.agents/skills/<name>/SKILL.md`. The `name` is the name of the directory, with 1 to 64
+     characters: lowercase letters, digits, and hyphens. It does not start or end with a hyphen, and it has
+     no two hyphens in a row. The `description` has at most 1,024 characters.
   2. Link it for Claude Code: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`.
   3. Add a row to the table above.
 - On Windows, git checks out a symbolic link as a text file, unless `core.symlinks` is on.
 
 ## Crate documentation lookup
 
-To look up the API of a dependency, prefer local docs that match `Cargo.lock` over memory or web lookups. The
+To find the API of a dependency, prefer local docs that match `Cargo.lock` to memory and to web pages. The
 skill [`cargo-doc-md`](.agents/skills/cargo-doc-md/SKILL.md) tells how to generate them and how to read them.
 In short:
 
 ```bash
-cargo +nightly doc-md --include-private -p spider -p reqwest   # then read target/doc-md/<crate>/index.md
+cargo doc-md -p spider -p reqwest   # then read target/doc-md/<crate>/index.md
 ```
 
-The root `Cargo.toml` is a virtual manifest, so name the packages, or use `--workspace`. `cargo-doc-md` always
-uses the `nightly` toolchain, and the workspace members need Rust 1.100 or later. The skill lists the key
-crates of webdiff.
+Name each crate with `-p`. The root `Cargo.toml` is a virtual manifest, and `--workspace` skips the
+dependencies of the binary crates, for example `spider`. `cargo-doc-md` always runs the `nightly` toolchain,
+so keep it current with `rustup update nightly`. The skill lists the key crates of webdiff.
 
 ## Versioning and release
 

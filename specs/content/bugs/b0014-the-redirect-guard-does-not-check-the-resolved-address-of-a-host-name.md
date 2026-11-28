@@ -2,16 +2,18 @@
 title: 'B0014: The redirect guard does not check the resolved address of a host name'
 uid: 01a221d8-a386-702e-8b8d-a32a7ea217f1
 alias: b0014
-state: open
+state: resolved
+fixed_in: 'PR #19'
 affects: cli
 file_refs:
+  - cli/src/guard.rs
   - cli/src/crawl.rs
 related: [b0011, f0008]
 ---
 
 # B0014: The redirect guard does not check the resolved address of a host name
 
-**Status:** Open
+**Status:** Resolved (2026-11-28, PR #19)
 **Priority:** P2. A site can send the crawl to an internal service
 through a host name
 **Affects:** `webdiff site` and `webdiff page`
@@ -56,3 +58,32 @@ policy resolves the name.
   time with the benchmark (f0019).
 - f0008 can add an option for a crawl that must reach other internal hosts,
   for example a staging site that redirects to an internal login host.
+
+## Resolution
+
+The guard moved from `cli/src/crawl.rs` into `cli/src/guard.rs`, and it has
+a second part:
+
+- `GuardedResolver` is the DNS resolver of the client. It wraps the DNS
+  cache of `spider` (`spider::utils::dns_cache::shared_dns_cache`), so the
+  crawl keeps the cache. For each host other than the start host, it refuses
+  the lookup when an address of the answer is internal. The check runs at
+  each new connection, so the address that it checks is the address that
+  the client connects to. This stops DNS rebinding.
+- The start host can be internal, as the user names it. The resolver
+  records when its name resolves to an internal address. Then the redirect
+  policy treats an other port of that name as an other internal service,
+  with the rule of b0011 that an other port is an other site. Example: a
+  crawl of `http://staging.company.example:8080/`, where the name resolves
+  to `10.0.0.5`, refuses a redirect to port 2375 of the same name.
+- The client calls the resolver only for a host name. The redirect policy
+  checks an IP address in the URL, as before.
+- Tests:
+  - 3 unit tests of the resolver, with a fixed inner resolver, so no test
+    needs DNS: an internal answer, a mixed answer, a public answer, and an
+    internal start host.
+  - 1 unit test of the port rule for a start name with an internal address.
+  - `a_start_host_name_that_resolves_to_loopback_is_crawled` crawls
+    `http://localhost:<port>/` through the resolver. With a resolver that
+    refuses the start host too, the test fails.
+- The benchmark uses IP addresses, so it does not use the resolver.

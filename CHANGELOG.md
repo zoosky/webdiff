@@ -33,8 +33,10 @@
 ### Changed
 
 - `webdiff::utils::fetch_page_html_raw` returns `Result<PageResponse, FetchError>` (b0008). A failed
-  request, or a body that does not arrive completely, is an error. Before, the function gave `200 OK` with no
-  content. An error status, for example 404, is not an error.
+  request, a URL that is not an `http` or `https` URL, or a body that cannot be read is an error. Before, the
+  function gave `200 OK` with no content. An error status, for example 404, is not an error. The message of
+  an error hides the password of the URL.
+- After an error status, `fetch_page_html_raw` reads the body, so the connection goes back to the pool.
 - The minimum supported Rust version is 1.100. Release 0.1.0 declared none. The development toolchain is
   Rust 1.100.1.
 - The workspace uses Cargo resolver 3. It prefers dependency versions that fit `rust-version`.
@@ -71,7 +73,8 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 ### Fixed
 
 - `fetch_page_html_raw` reported a redirect for a URL in an other form of the same URL, for example with no
-  `/` path or with a host in upper case (b0009). It now compares the parsed URLs.
+  `/` path, with a host in upper case, or with a user name and a password (b0009). It now compares the
+  parsed URLs, with no user name and no password.
 - `fetch_page_html_raw` lost the final URL of a redirect to an error status, for example a 301 to a page that
   does not exist (b0010). `final_url` is now set for each status.
 - The global options `--limit`, `--depth`, `--blacklist-url`, and `--accept-invalid-certs` had no effect

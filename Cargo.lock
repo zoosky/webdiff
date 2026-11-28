@@ -4544,6 +4544,7 @@ dependencies = [
  "proptest",
  "regex",
  "reqwest 0.13.5",
+ "tempfile",
  "thiserror",
  "tokio",
  "tokio-stream",

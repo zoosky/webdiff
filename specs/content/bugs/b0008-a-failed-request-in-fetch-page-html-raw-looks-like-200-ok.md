@@ -70,16 +70,26 @@ Result: `status=200 OK content_is_none=true`.
 
 `fetch_page_html_raw` returns `Result<PageResponse, FetchError>`.
 `FetchError` is a local enum with `thiserror`, as the fix allows. f0015
-can move it into one `webdiff::Error`:
+can move it into one `webdiff::Error`. It is `#[non_exhaustive]`, so a new
+variant, for example for a timeout, does not break a `match`:
 
 - `Url`: the URL is not a valid absolute URL.
+- `NotHttp`: the URL is valid, but it is not an `http` or `https` URL with
+  a host, for example `ftp://example.com/`.
 - `Request`: the request failed before a response, for example a closed
-  port. The message has the URL and the cause.
-- `Body`: the body did not arrive completely, for example because the
-  server closed the connection.
+  connection.
+- `Body`: the body could not be read, for example because the server
+  closed the connection, or because the compressed body was not valid.
+
+Each message has the URL with its password hidden (`***`), as the CLI
+does. The message does not repeat the cause: the cause is in
+`Error::source`, so a report of the chain shows it once.
 
 An error status, for example 404, is not an error: the result has the
-status. The fix also removes three items from the public API:
+status. The fetch reads and discards up to 64 KiB of the body of an error
+status, so the connection goes back to the pool.
+
+The fix also removes three items from the public API:
 
 - `PageResponse::error_for_status`, which no code set.
 - `Default` of `PageResponse`. Its status was `200 OK`, the cause of this
@@ -90,7 +100,19 @@ status. The fix also removes three items from the public API:
 
 Tests (`webdiff/tests/fetch.rs`, against the fixture server):
 
-- `a_failed_request_is_an_error`: a free port gives `FetchError::Request`.
+- `a_failed_request_is_an_error_with_no_password`: a server that closes
+  each connection gives `FetchError::Request`, and the message has
+  `ci:***@`. A port that a test frees is not safe in parallel tests,
+  because an other test can take it.
 - `a_body_that_stops_in_the_middle_is_an_error`: `/truncated.html` of
   site-b gives `FetchError::Body`.
-- `a_url_that_is_not_valid_is_an_error`.
+- `a_url_that_is_not_valid_is_an_error` and
+  `a_url_with_an_other_scheme_is_an_error`.
+- `the_connection_stays_open_after_an_error_status`: three fetches of a
+  404 with a body of 48 KiB use one connection. With no read of the body,
+  they use three. For this test, a status rule of the fixture route table
+  can name a file for its body (`body = "_404.html"`).
+
+The code review of PR #24 found the password in the messages, the cause
+that the messages repeated, the other schemes, and the connections after
+an error status.

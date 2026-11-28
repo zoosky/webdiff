@@ -7,6 +7,7 @@ fixed_in: 'PR #24'
 affects: webdiff library
 file_refs:
   - webdiff/src/utils/mod.rs
+  - webdiff/tests/fetch.rs
 related: [b0008, b0010, f0005, f0015]
 ---
 
@@ -66,3 +67,10 @@ Tests:
 - The unit test `an_other_form_of_the_same_url_is_no_redirect` covers the
   explicit default ports `:80` and `:443`, because a test cannot bind a
   default port.
+
+The code review of PR #24 found one more case. reqwest removes the user
+name and the password from the URL of the request, and sends them as
+Basic Auth. So a URL with credentials, for example of a staging site,
+always gave a `final_url`. The comparison now removes them from the
+requested URL first. Test: `a_user_name_and_a_password_in_the_url_are_no_redirect`,
+against the `staging` fixture site with Basic Auth.

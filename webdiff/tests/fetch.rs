@@ -74,21 +74,98 @@ async fn an_other_form_of_the_url_is_no_redirect() {
     assert_eq!(site.requested_paths(), ["/", "/"]);
 }
 
+/// A server that accepts each connection and closes it at once, with no
+/// response. Unlike a port that a test frees, no other test can take it.
+fn closing_server() -> std::net::SocketAddr {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a port");
+    let addr = listener.local_addr().expect("the address of the listener");
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            drop(stream);
+        }
+    });
+    addr
+}
+
 #[tokio::test]
-async fn a_failed_request_is_an_error() {
-    // b0008: a port with no server. Bind a port, then free it.
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|listener| listener.local_addr())
-        .expect("find a free port")
-        .port();
-    let url = format!("http://127.0.0.1:{port}/");
+async fn a_failed_request_is_an_error_with_no_password() {
+    // b0008: the server closes each connection before a response.
+    let addr = closing_server();
+    let url = format!("http://ci:s3cret@{addr}/");
 
     let error = fetch_page_html_raw(&url, &Client::new())
         .await
-        .expect_err("no server listens");
+        .expect_err("the server sends no response");
 
     assert!(matches!(error, FetchError::Request { .. }), "{error:?}");
-    assert!(error.to_string().contains(&url), "{error}");
+    let message = error.to_string();
+    assert!(
+        message.contains(&format!("http://ci:***@{addr}/")),
+        "{message}"
+    );
+    assert!(!message.contains("s3cret"), "{message}");
+    assert!(std::error::Error::source(&error).is_some());
+}
+
+#[tokio::test]
+async fn a_user_name_and_a_password_in_the_url_are_no_redirect() {
+    // reqwest sends them as Basic Auth, and the URL of the response does
+    // not have them.
+    let site = FixtureServer::start("staging").expect("start staging");
+    let port = site.addr().port();
+    let url = format!("http://review:fixture@127.0.0.1:{port}/");
+
+    let page = fetch_page_html_raw(&url, &Client::new())
+        .await
+        .expect("fetch the page");
+
+    assert_eq!(page.status_code, 200);
+    assert_eq!(page.final_url, None);
+    assert_eq!(site.requested_paths(), ["/"]);
+}
+
+#[tokio::test]
+async fn the_connection_stays_open_after_an_error_status() {
+    // A themed 404 page of 48 KiB, as many sites have. The fetch reads the
+    // body of the error status, so the connection goes back to the pool.
+    let dir = tempfile::tempdir().expect("make a directory");
+    let site = dir.path().join("themed");
+    std::fs::create_dir_all(&site).expect("make the site");
+    std::fs::write(site.join("index.html"), "<html><body>start</body></html>").expect("write");
+    let page = format!("<html><body>{}</body></html>", "x".repeat(48 * 1024));
+    std::fs::write(site.join("_404.html"), page).expect("write the 404 page");
+    std::fs::write(
+        site.join("_routes.toml"),
+        "[[status]]\npath = \"/missing\"\ncode = 404\nbody = \"_404.html\"\n",
+    )
+    .expect("write the routes");
+    let options = webdiff_fixture_server::Options {
+        sites_dir: dir.path().to_path_buf(),
+        ..Default::default()
+    };
+    let server = FixtureServer::start_with("themed", options).expect("start the site");
+    let client = Client::new();
+    for _ in 0..3 {
+        let page = fetch_page_html_raw(&server.url_for("/missing"), &client)
+            .await
+            .expect("fetch the page");
+        assert_eq!(page.status_code, 404);
+    }
+
+    assert_eq!(server.connections(), 1);
+}
+
+#[tokio::test]
+async fn a_url_with_an_other_scheme_is_an_error() {
+    for url in ["ftp://example.com/", "mailto:a@example.com", "data:,x"] {
+        let error = fetch_page_html_raw(url, &Client::new())
+            .await
+            .expect_err("not an http URL");
+        assert!(
+            matches!(error, FetchError::NotHttp { .. }),
+            "{url}: {error:?}"
+        );
+    }
 }
 
 #[tokio::test]

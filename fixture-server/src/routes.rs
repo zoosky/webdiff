@@ -13,6 +13,11 @@
 //! path = "/error"
 //! code = 500
 //!
+//! [[status]]
+//! path = "/themed-404"
+//! code = 404
+//! body = "_themed-404.html"
+//!
 //! [[delay]]
 //! path = "/slow.html"
 //! ms = 400
@@ -25,6 +30,9 @@
 //! user = "review"
 //! password = "fixture"
 //! ```
+//!
+//! A status rule answers with a short HTML page, or with the file `body` of
+//! the site directory, for example a large themed error page.
 //!
 //! Each rule matches one exact request path. The server applies them in this
 //! order: Basic Auth (the whole site), redirect, status, delay, and truncate.
@@ -53,7 +61,9 @@ const REDIRECT_CODES: [u16; 5] = [301, 302, 303, 307, 308];
 #[derive(Debug, Default)]
 pub(crate) struct Routes {
     redirects: HashMap<String, (StatusCode, String)>,
-    statuses: HashMap<String, StatusCode>,
+    /// The status of each path, and the file of its body, if the rule names
+    /// one.
+    statuses: HashMap<String, (StatusCode, Option<String>)>,
     delays: HashMap<String, Duration>,
     truncates: HashMap<String, usize>,
     /// The complete expected `Authorization` header value, for example
@@ -89,6 +99,9 @@ struct RedirectRule {
 struct StatusRule {
     path: String,
     code: u16,
+    /// A file of the site directory for the body.
+    #[serde(default)]
+    body: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -154,7 +167,7 @@ impl Routes {
         }
         for rule in file.status {
             let code = status_code(rule.code)?;
-            insert_once(&mut routes.statuses, "status", rule.path, code)?;
+            insert_once(&mut routes.statuses, "status", rule.path, (code, rule.body))?;
         }
         for rule in file.delay {
             insert_once(
@@ -185,8 +198,10 @@ impl Routes {
     }
 
     /// The status code of `path`, if a rule defines one.
-    pub(crate) fn status(&self, path: &str) -> Option<StatusCode> {
-        self.statuses.get(path).copied()
+    pub(crate) fn status(&self, path: &str) -> Option<(StatusCode, Option<&str>)> {
+        self.statuses
+            .get(path)
+            .map(|(code, body)| (*code, body.as_deref()))
     }
 
     /// The extra delay of `path`. Zero when no rule defines one.
@@ -264,7 +279,7 @@ mod tests {
             routes.redirect("/a"),
             Some(&(StatusCode::PERMANENT_REDIRECT, "/b".to_owned()))
         );
-        assert_eq!(routes.status("/gone"), Some(StatusCode::GONE));
+        assert_eq!(routes.status("/gone"), Some((StatusCode::GONE, None)));
         assert_eq!(routes.delay("/slow"), Duration::from_millis(250));
         assert_eq!(routes.delay("/other"), Duration::ZERO);
         assert_eq!(routes.truncate("/cut"), Some(7));

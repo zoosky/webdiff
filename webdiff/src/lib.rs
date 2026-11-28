@@ -18,9 +18,9 @@ pub mod configuration;
 pub mod inventory;
 
 /// The HTTP client crate. The public API uses its types: [`Client`],
-/// [`ClientBuilder`], and the `StatusCode`, `Response`, and `Error` of
-/// [`utils::PageResponse`]. With this re-export, a user of webdiff can name
-/// these types with no own `reqwest` dependency.
+/// [`ClientBuilder`], the `StatusCode` of [`utils::PageResponse`], and the
+/// `Error` in the source of [`utils::FetchError`]. With this re-export, a user
+/// of webdiff can name these types with no own `reqwest` dependency.
 pub use reqwest;
 
 /// The URL crate. The [`inventory`] API uses its [`Url`](url::Url) type.

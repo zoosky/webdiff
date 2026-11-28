@@ -11,50 +11,70 @@ pub struct PageResponse {
     pub content: Option<bytes::Bytes>,
     /// The status of the response, after the redirects.
     pub status_code: StatusCode,
-    /// The URL of the response, when the redirects led to an other URL than
-    /// the requested URL. For each status, also for an error status. `None`
-    /// when no redirect occurred.
+    /// The URL of the response, when it is not the requested URL. For each
+    /// status, also for an error status. `None` when the final URL is the
+    /// requested URL, also after redirects that lead back to it.
     pub final_url: Option<String>,
 }
 
 /// The error of [`fetch_page_html_raw`].
+///
+/// Each message has the requested URL with its password hidden (`***`).
+/// The cause is in [`std::error::Error::source`], for a report of the whole
+/// chain.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum FetchError {
     /// The URL is not a valid absolute URL.
-    #[error("the URL `{url}` is not valid: {source}")]
+    #[error("the URL `{url}` is not valid")]
     Url {
-        /// The URL that the caller gave.
+        /// The URL that the caller gave, with its password hidden.
         url: String,
         /// The error of the URL parser.
         source: url::ParseError,
     },
+    /// The URL is valid, but it is not an `http` or `https` URL with a host,
+    /// for example `mailto:a@example.com` or `ftp://example.com/`.
+    #[error("the URL `{url}` is not an http or https URL with a host")]
+    NotHttp {
+        /// The URL that the caller gave, with its password hidden.
+        url: String,
+    },
     /// The request failed before a response: DNS, connection, TLS, timeout,
     /// or too many redirects.
-    #[error("the request for {url} failed: {source}")]
+    #[error("the request for {url} failed")]
     Request {
-        /// The requested URL.
+        /// The requested URL, with its password hidden.
         url: String,
         /// The error of reqwest.
         source: reqwest::Error,
     },
-    /// The response started, but its body did not arrive completely, for
-    /// example because the server closed the connection.
-    #[error("the body of {url} did not arrive completely: {source}")]
+    /// The response started, but its body could not be read. For example,
+    /// the server closed the connection, or the compressed body was not
+    /// valid.
+    #[error("the body of {url} could not be read")]
     Body {
-        /// The requested URL.
+        /// The requested URL, with its password hidden.
         url: String,
         /// The error of reqwest.
         source: reqwest::Error,
     },
 }
+
+/// The largest part of the body of an error status that the fetch reads and
+/// discards. A body that the client reads to its end lets the connection go
+/// back to the pool. A longer body closes the connection.
+const ERROR_BODY_LIMIT: usize = 64 * 1024;
 
 /// Requests `target_url` with `client`, and reads the body of a success
 /// response.
 ///
 /// The client follows the redirects of its policy. The result has the status
-/// after the redirects, and the final URL when the redirects led to an other
-/// URL (see [`PageResponse::final_url`]). A URL in an other form of the same
-/// URL is no redirect: `http://Example.com:80` is `http://example.com/`.
+/// after the redirects, and the final URL when it is not the requested URL
+/// (see [`PageResponse::final_url`]). A URL in an other form of the same URL
+/// is no redirect: `http://Example.com:80` is `http://example.com/`. A user
+/// name and a password in the URL are no redirect either: reqwest sends them
+/// as Basic Auth, and the URL of the response does not have them.
 ///
 /// # Example
 ///
@@ -77,21 +97,37 @@ pub async fn fetch_page_html_raw(
     target_url: &str,
     client: &Client,
 ) -> Result<PageResponse, FetchError> {
+    let shown = hide_password(target_url);
     let requested = Url::parse(target_url).map_err(|source| FetchError::Url {
-        url: target_url.to_owned(),
+        url: shown.clone(),
         source,
     })?;
+    if !matches!(requested.scheme(), "http" | "https") || !requested.has_host() {
+        return Err(FetchError::NotHttp { url: shown });
+    }
     let response = client
         .get(requested.clone())
         .send()
         .await
         .map_err(|source| FetchError::Request {
-            url: target_url.to_owned(),
+            url: shown.clone(),
             source,
         })?;
     let status_code = response.status();
     let final_url = redirected(&requested, response.url());
+    let mut stream = response.bytes_stream();
+
     if !status_code.is_success() {
+        // Read the body of the error status, so the connection can go back
+        // to the pool. The status is the result, so an error of the body
+        // does not count.
+        let mut read = 0;
+        while read <= ERROR_BODY_LIMIT {
+            match stream.next().await {
+                Some(Ok(chunk)) => read += chunk.len(),
+                Some(Err(_)) | None => break,
+            }
+        }
         return Ok(PageResponse {
             content: None,
             status_code,
@@ -99,11 +135,10 @@ pub async fn fetch_page_html_raw(
         });
     }
 
-    let mut stream = response.bytes_stream();
     let mut data = BytesMut::new();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|source| FetchError::Body {
-            url: target_url.to_owned(),
+            url: shown.clone(),
             source,
         })?;
         data.put(chunk);
@@ -117,9 +152,37 @@ pub async fn fetch_page_html_raw(
 
 /// The URL of the response, when it is not the requested URL. Both URLs are
 /// in the normal form of the URL parser, so a host in upper case, a default
-/// port, or a missing `/` path gives no difference.
+/// port, or a missing `/` path gives no difference. The user name and the
+/// password of `requested` do not count: reqwest removes them from the URL
+/// of the request, and sends them as Basic Auth.
 fn redirected(requested: &Url, response: &Url) -> Option<String> {
-    (requested != response).then(|| response.to_string())
+    let mut requested = requested.clone();
+    // A URL with a host can have a user name and a password, so these
+    // calls do not fail.
+    let _ = requested.set_username("");
+    let _ = requested.set_password(None);
+    (&requested != response).then(|| response.to_string())
+}
+
+/// `url` with `***` in place of its password, for a message. It works on the
+/// text, so it also hides the password of a URL that is not valid.
+fn hide_password(url: &str) -> String {
+    let Some(start) = url.find("://").map(|index| index + 3) else {
+        return url.to_owned();
+    };
+    let authority_end = url[start..]
+        .find(['/', '?', '#'])
+        .map_or(url.len(), |index| start + index);
+    let Some(at) = url[start..authority_end]
+        .rfind('@')
+        .map(|index| start + index)
+    else {
+        return url.to_owned();
+    };
+    match url[start..at].find(':').map(|index| start + index) {
+        Some(colon) => format!("{}:***{}", &url[..colon], &url[at..]),
+        None => url.to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -144,6 +207,33 @@ mod tests {
                 None,
                 "{requested}"
             );
+        }
+    }
+
+    #[test]
+    fn a_user_name_and_a_password_are_no_redirect() {
+        assert_eq!(
+            redirected(
+                &url("http://review:fixture@127.0.0.1:8080/"),
+                &url("http://127.0.0.1:8080/")
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn the_password_is_hidden_in_a_message() {
+        for (text, shown) in [
+            (
+                "https://ci:s3cret@staging.example/a",
+                "https://ci:***@staging.example/a",
+            ),
+            ("https://ci@staging.example/", "https://ci@staging.example/"),
+            ("https://staging.example/a@b", "https://staging.example/a@b"),
+            ("http://u:p@[bad/", "http://u:***@[bad/"),
+            ("not a url", "not a url"),
+        ] {
+            assert_eq!(hide_password(text), shown, "{text}");
         }
     }
 

@@ -18,6 +18,7 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 | [b0008](b0008-a-failed-request-in-fetch-page-html-raw-looks-like-200-ok.md) | (P2) A failed request in fetch_page_html_raw looks like 200 OK | webdiff library |
 | [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | (P2) fetch_page_html_raw reports a redirect that did not happen | webdiff library |
 | [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | (P2) fetch_page_html_raw loses the final URL of an error status | webdiff library |
+| [b0011](b0011-spider-refuses-each-redirect-on-a-loopback-or-private-host.md) | (P2) spider refuses each redirect on a loopback or private host | cli |
 
 ## Closed
 

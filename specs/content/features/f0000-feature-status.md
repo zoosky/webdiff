@@ -39,13 +39,13 @@ The smallest useful product: compare two sites, verify redirects, report to peop
 
 | Feature | Title | Status | Priority |
 |---------|-------|--------|----------|
-| [f0004](f0004-compare-the-page-inventory-of-two-sites.md) | Compare the page inventory of two sites | Proposed | P1 |
+| [f0004](f0004-compare-the-page-inventory-of-two-sites.md) | Compare the page inventory of two sites | Done | P1 |
 | [f0005](f0005-verify-the-redirects-of-the-old-urls.md) | Verify the redirects of the old URLs | Proposed | P2 |
 | [f0006](f0006-write-a-json-report-and-set-the-exit-code.md) | Write a JSON report and set the exit code | Proposed | P1 |
 | [f0007](f0007-describe-a-migration-check-in-a-project-file.md) | Describe a migration check in a project file | Proposed | P2 |
 | [f0008](f0008-control-the-crawl-and-reach-a-staging-site.md) | Control the crawl and reach a staging site | Proposed | P2 |
 
-**Progress: 0/5 done**
+**Progress: 1/5 done**
 
 ---
 
@@ -96,8 +96,8 @@ A public API, releases, and user documentation.
 | Group | Done | In Progress | Open or Proposed |
 |-------|------|-------------|------------------|
 | Foundation | 3 | 0 | 0 |
-| Migration check | 0 | 0 | 5 |
+| Migration check | 1 | 0 | 4 |
 | Page comparison | 0 | 0 | 3 |
 | Visual and regression | 0 | 0 | 3 |
 | Library and distribution | 0 | 0 | 3 |
-| **Total** | **3** | **0** | **14** |
+| **Total** | **4** | **0** | **13** |

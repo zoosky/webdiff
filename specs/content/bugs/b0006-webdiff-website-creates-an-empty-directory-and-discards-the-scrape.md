@@ -1,7 +1,8 @@
 ---
 title: 'B0006: webdiff website creates an empty directory and discards the scrape'
 alias: b0006
-state: open
+state: resolved
+fixed_in: 'f0004'
 affects: cli
 file_refs:
   - cli/src/main.rs
@@ -12,7 +13,7 @@ uid: 01a21f0e-67d4-7484-addc-4b8adc6bf2c1
 
 # B0006: webdiff website creates an empty directory and discards the scrape
 
-**Status:** Open
+**Status:** Resolved (2026-11-28). f0004 removes the `website` command
 **Priority:** P2. The command does no useful work and leaves a directory
 behind
 **Affects:** the `webdiff website` command
@@ -53,3 +54,8 @@ f0004 replaces this command with the site inventory comparison. Until then:
 - Remove the directory creation.
 - Make the command fail with "not implemented yet" and exit status 2, so it
   does not look like a successful comparison.
+
+## Resolution
+
+f0004 removes the `website` command. The `site` command compares the page
+inventory of the two sites, and it creates no directory.

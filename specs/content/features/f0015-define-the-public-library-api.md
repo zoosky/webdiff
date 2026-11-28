@@ -32,8 +32,9 @@ The `webdiff` crate is on crates.io and docs.rs, but its API is not useful:
 f0003 removed the dead code: `put_hybrid_cache`, the unused fields, and the
 re-exports other than `reqwest`.
 
-The CLI does not use the library, so another tool cannot use the checks of
-webdiff.
+The CLI uses the library only for the inventory comparison of f0004
+(`webdiff::inventory`). It crawls with `spider` directly (`cli/src/crawl.rs`),
+so another tool cannot use the crawl of webdiff.
 
 ## Proposal
 
@@ -41,7 +42,8 @@ webdiff.
   project file, and writes the output.
 - Main types:
   - `Site`: a live base URL with its crawl settings, or a snapshot (f0013).
-  - `UrlMap`: the mapping rules of f0004.
+  - `UrlMapper`: the mapping rules of f0004. It exists in
+    `webdiff::inventory`.
   - `Crawl`: the result of a crawl.
   - `Check`: one comparison.
   - `Report`: the results, serializable.

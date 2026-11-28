@@ -20,16 +20,16 @@ uid: 01a21f0e-67d5-7393-960a-c0dcb50aa1c3
 
 ## Problem
 
-`main` in `cli/src/main.rs` returns `()`. Each error path prints a message
-and returns normally, so the exit status is 0:
+`main` in `cli/src/main.rs` returns `std::process::ExitCode`. The `site`
+command (f0004) exits with status 2 after an error. The other error paths
+print a message and return `ExitCode::SUCCESS`, so the exit status is 0:
 
 - With no subcommand, `main` prints "No command provided." and returns
-  (`main.rs:83-85`).
-- When `Website::build()` fails, `configure_website` prints "Failed to build
-  website" and returns `None` (`main.rs:26`). The caller then returns
-  (`main.rs:51`, `main.rs:78`).
+  (`main.rs:66`).
+- When `Website::build()` fails for `webdiff page`, `main` prints the
+  message of `crawl::website` and returns (`main.rs:29-33`).
 
-Also, `main.rs:64` calls `.unwrap()` on the write to stdout. A closed pipe
+Also, `main.rs:46` calls `.unwrap()` on the write to stdout. A closed pipe
 makes the program panic with exit status 101, not end cleanly.
 
 ## Reproduction
@@ -43,8 +43,8 @@ Result: "No command provided." and `0`.
 
 ## Fix
 
-- Return `std::process::ExitCode` from `main`. Use exit status 2 for usage
-  errors and failed runs, as f0006 defines.
+- Return exit status 2 for usage errors and failed runs, as f0006 defines
+  and as the `site` command does.
 - Make the subcommand required, or set `arg_required_else_help`, so clap
   prints the help when the subcommand is missing.
 - Treat a broken pipe on stdout as a normal end.

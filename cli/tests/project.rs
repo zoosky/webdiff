@@ -314,3 +314,22 @@ fn a_config_file_that_does_not_exist_is_an_error() {
         stderr(&output)
     );
 }
+
+#[test]
+fn the_file_cannot_disable_the_certificate_check_with_no_sign() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("webdiff.yml"),
+        "crawl:\n  accept_invalid_certs: true\n",
+    )
+    .unwrap();
+
+    let output = webdiff_in(dir.path(), &["site"]);
+
+    assert!(
+        stderr(&output)
+            .contains("the project file webdiff.yml disables the check of TLS certificates"),
+        "{}",
+        stderr(&output)
+    );
+}

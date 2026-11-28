@@ -35,7 +35,15 @@ async fn main() -> ExitCode {
     // same value of the file.
     let project = match project::file(cli.config.as_deref(), cli.no_config) {
         Some(path) => match project::load(&path) {
-            Ok(project) => project,
+            Ok(project) => {
+                if project.crawl.accept_invalid_certs == Some(true) && !cli.accept_invalid_certs {
+                    eprintln!(
+                        "webdiff: the project file {} disables the check of TLS certificates (crawl.accept_invalid_certs).",
+                        path.display()
+                    );
+                }
+                project
+            }
             Err(message) => {
                 eprintln!("{message}");
                 return ExitCode::from(2);

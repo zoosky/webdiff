@@ -288,8 +288,17 @@ redirects:
 | `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new` |
 
 Write no secret into the file. A placeholder `${NAME}` in `basic_auth` takes the value of the environment
-variable `NAME`. When the variable does not exist, the run fails with a message that names it. The reports
-hide the password.
+variable `NAME`. The name must start with `WEBDIFF_`. When the variable does not exist, the run fails with a
+message that names it. The reports hide the password.
+
+webdiff reads `webdiff.yml` with no flag, also in a repository of an other person. So the file has limits:
+
+- A placeholder reads only a variable that starts with `WEBDIFF_`, so the file cannot send an other secret
+  of your environment to a site of its choice.
+- An `output` of the file is a relative path with no `..`, in the directory of the file. `--output` on the
+  command line has no limit.
+- When the file sets `crawl.accept_invalid_certs`, a message on stderr says that the check of TLS
+  certificates is off.
 
 An unknown key or a value of the wrong type is an error that names its position, for example:
 

@@ -81,7 +81,7 @@ pub struct SiteSection {
     pub strict_trailing_slash: Option<bool>,
     /// `--format`.
     pub format: Option<Format>,
-    /// `--output`, relative to the current directory.
+    /// `--output`, in the directory of the project file.
     pub output: Option<PathBuf>,
     /// `--fail-on`.
     pub fail_on: Option<Vec<FailClass>>,
@@ -102,7 +102,7 @@ pub struct RedirectsSection {
     pub strict_trailing_slash: Option<bool>,
     /// `--format`.
     pub format: Option<Format>,
-    /// `--output`, relative to the current directory.
+    /// `--output`, in the directory of the project file.
     pub output: Option<PathBuf>,
     /// `--fail-on`.
     pub fail_on: Option<Vec<RedirectClass>>,
@@ -187,7 +187,15 @@ pub fn load(path: &Path) -> Result<Project, String> {
     if matches!(value, yqr::Value::Null) {
         return Ok(Project::default());
     }
-    read_project(&reader, &root)
+    let mut project = read_project(&reader, &root)?;
+    // An output path of the file is relative to the directory of the file.
+    let dir = path.parent().unwrap_or(Path::new(""));
+    for output in [&mut project.site.output, &mut project.redirects.output] {
+        if let Some(relative) = output.take() {
+            *output = Some(dir.join(relative));
+        }
+    }
+    Ok(project)
 }
 
 /// The project of the root mapping.
@@ -374,11 +382,35 @@ fn read_site_section(reader: &Reader<'_>, node: &Node<'_>) -> Result<SiteSection
                 section.strict_trailing_slash = Some(reader.boolean(&value)?)
             }
             "format" => section.format = Some(choice(reader, &value)?),
-            "output" => section.output = Some(PathBuf::from(reader.string(&value)?)),
+            "output" => section.output = Some(read_output(reader, &value)?),
             _ => section.fail_on = Some(choices(reader, &value)?),
         }
     }
     Ok(section)
+}
+
+/// An `output` path of the file: a relative path with no `..`. The file
+/// can come from an other person, so it cannot write the report over an
+/// other file of the user, for example `~/.ssh/authorized_keys`. [`load`]
+/// puts it in the directory of the project file.
+fn read_output(reader: &Reader<'_>, node: &Node<'_>) -> Result<PathBuf, String> {
+    let path = PathBuf::from(reader.string(node)?);
+    let normal = path.components().all(|part| {
+        matches!(
+            part,
+            std::path::Component::Normal(_) | std::path::Component::CurDir
+        )
+    });
+    if path.as_os_str().is_empty() || !normal {
+        return Err(reader.error(
+            &node.path,
+            &format!(
+                "`{}` must be a relative path with no `..`, in the directory of the project file",
+                Reader::name(&node.path)
+            ),
+        ));
+    }
+    Ok(path)
 }
 
 /// The `redirects` section.
@@ -406,7 +438,7 @@ fn read_redirects(reader: &Reader<'_>, node: &Node<'_>) -> Result<RedirectsSecti
                 section.strict_trailing_slash = Some(reader.boolean(&value)?)
             }
             "format" => section.format = Some(choice(reader, &value)?),
-            "output" => section.output = Some(PathBuf::from(reader.string(&value)?)),
+            "output" => section.output = Some(read_output(reader, &value)?),
             _ => section.fail_on = Some(choices(reader, &value)?),
         }
     }
@@ -445,15 +477,32 @@ fn choices<T: ValueEnum>(reader: &Reader<'_>, node: &Node<'_>) -> Result<Vec<T>,
         .collect()
 }
 
+/// The start of the name of each environment variable that a placeholder
+/// can read. webdiff reads `webdiff.yml` of the current directory with no
+/// flag, also in a repository of an other person. With no prefix, such a
+/// file could send each secret of the environment, for example
+/// `${AWS_SECRET_ACCESS_KEY}`, to a URL of its choice.
+const VARIABLE_PREFIX: &str = "WEBDIFF_";
+
 /// The string at `node`, with each `${NAME}` replaced by the environment
 /// variable `NAME`. A secret comes from the environment, never from the
 /// file.
 ///
 /// # Errors
 ///
-/// Returns a message that names the variable when it does not exist, and
-/// a message for a `${` with no `}`.
+/// Returns a message that names the variable when it does not exist or
+/// does not start with [`VARIABLE_PREFIX`], and a message for a `${` with
+/// no `}`.
 fn expand(reader: &Reader<'_>, node: &Node<'_>) -> Result<String, String> {
+    expand_with(reader, node, |name| std::env::var(name).ok())
+}
+
+/// [`expand`] with `lookup` for the values of the variables, for the tests.
+fn expand_with(
+    reader: &Reader<'_>,
+    node: &Node<'_>,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<String, String> {
     let text = reader.string(node)?;
     let mut expanded = String::new();
     let mut rest = text;
@@ -464,7 +513,15 @@ fn expand(reader: &Reader<'_>, node: &Node<'_>) -> Result<String, String> {
             return Err(reader.error(&node.path, "a placeholder `${` has no `}`"));
         };
         let name = &after[..end];
-        let value = std::env::var(name).map_err(|_| {
+        if !name.starts_with(VARIABLE_PREFIX) {
+            return Err(reader.error(
+                &node.path,
+                &format!(
+                    "the placeholder `${{{name}}}` names a variable that does not start with `{VARIABLE_PREFIX}`. A placeholder can read only those"
+                ),
+            ));
+        }
+        let value = lookup(name).ok_or_else(|| {
             reader.error(
                 &node.path,
                 &format!("the environment variable `{name}` of the placeholder `${{{name}}}` does not exist"),
@@ -548,18 +605,63 @@ mod tests {
         );
     }
 
+    /// The expansion of the `password` of `text`, with `lookup`.
+    fn expanded(text: &str, lookup: impl Fn(&str) -> Option<String>) -> Result<String, String> {
+        let yaml = format!("password: {text}\n");
+        let engine = yqr::fidelity::open(&yaml).unwrap();
+        let value = engine.value(0).unwrap();
+        let file = Path::new("webdiff.yml");
+        let reader = Reader::new(engine.as_ref(), file);
+        let root = Node {
+            value: &value,
+            path: NodePath::root(),
+        };
+        let node = reader.mapping(&root, &["password"]).unwrap().remove(0).1;
+        expand_with(&reader, &node, lookup)
+    }
+
     #[test]
-    fn basic_auth_takes_its_secret_from_the_environment() {
-        // PATH exists in each environment, so the test needs no variable of
-        // its own.
-        let path = std::env::var("PATH").unwrap();
-        let project = load_text(
-            "sites:\n  new:\n    url: https://staging.new.example/\n    basic_auth:\n      user: review\n      password: x${PATH}x\n",
-        )
-        .unwrap();
-        let mut expected = Url::parse("https://review@staging.new.example/").unwrap();
-        expected.set_password(Some(&format!("x{path}x"))).unwrap();
-        assert!(project.new.unwrap() == expected, "the password is x$PATH");
+    fn a_placeholder_takes_the_value_of_its_variable() {
+        let lookup = |name: &str| (name == "WEBDIFF_PASSWORD").then(|| "s3cret".to_owned());
+        assert_eq!(
+            expanded("x${WEBDIFF_PASSWORD}x", lookup).unwrap(),
+            "xs3cretx"
+        );
+        assert_eq!(
+            expanded("no placeholder", lookup).unwrap(),
+            "no placeholder"
+        );
+        let error = expanded("${WEBDIFF_OTHER}", lookup).unwrap_err();
+        assert!(
+            error.contains("`WEBDIFF_OTHER`") && error.contains("does not exist"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_placeholder_reads_only_a_variable_with_the_prefix() {
+        // A file of an other person cannot read an other secret.
+        let lookup = |_: &str| Some("secret".to_owned());
+        let error = expanded("${AWS_SECRET_ACCESS_KEY}", lookup).unwrap_err();
+        assert!(error.contains("does not start with `WEBDIFF_`"), "{error}");
+    }
+
+    #[test]
+    fn an_output_path_must_stay_in_the_directory_of_the_file() {
+        for path in ["../report.json", "/etc/passwd", "a/../../b.json"] {
+            let error = load_text(&format!("site:\n  output: {path}\n")).unwrap_err();
+            assert!(
+                error.contains("must be a relative path with no `..`"),
+                "{path}: {error}"
+            );
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("webdiff.yml");
+        std::fs::write(&file, "site:\n  output: reports/site.json\n").unwrap();
+        assert_eq!(
+            load(&file).unwrap().site.output,
+            Some(dir.path().join("reports/site.json"))
+        );
     }
 
     #[test]

@@ -162,4 +162,11 @@ redirects:
   the template, and a CLI test runs `site` with it.
 - f0021 records the driller plan, which the user wants as a later
   feature.
+- An automated security review found that a file of an other person, for
+  example in a cloned repository, could read each environment variable,
+  write its report over each file, and disable the certificate check with
+  no sign. Now a placeholder reads only a variable with the prefix
+  `WEBDIFF_`. An `output` of the file is a relative path with no `..`, in
+  the directory of the file. When the file sets
+  `crawl.accept_invalid_certs`, stderr says so.
 

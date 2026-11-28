@@ -117,8 +117,9 @@ The crawl of each site sends at most 16 requests at the same time, and reuses it
 redirect on its own host and port, also when the host is internal, for example a staging site on
 `10.0.0.5:8080` or `localhost`. An other port is an other site, because an old site and a new site can run
 on one host. The crawl refuses a redirect to an other internal site or service, for example an other port
-of the same host, or a cloud metadata service. The check looks only at the host in the URL. A host name
-that resolves to an internal address passes (b0014).
+of the same host, or a cloud metadata service. It checks the host in the URL, and, at each connection, the
+addresses that a host name resolves to. So a host name that resolves to an internal address does not pass,
+also when its DNS answer changes.
 
 The global options `--tld` and `--delay` apply to the crawls of both sites. With `--tld`, the crawl also
 finds pages on other top-level domains, but the comparison ignores them. Put them before `site`, for

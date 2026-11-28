@@ -21,7 +21,8 @@ env_logger = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # `headers` keeps the response headers of each page, for the content type.
-spider = { version = "2", features = ["headers"] }
+# `dns_cache` gives the DNS cache that the guard of the crawl wraps (b0014).
+spider = { version = "2", features = ["headers", "dns_cache"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # The inventory comparison of the `site` command.
 webdiff = { path = "../webdiff", version = "0.1.0" }

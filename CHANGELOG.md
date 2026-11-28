@@ -64,6 +64,9 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 
 ### Fixed
 
+- A redirect to a host name that resolves to an internal address passed the guard of the crawl (b0014),
+  for example a name of an attacker that points to the cloud metadata service. A DNS resolver now checks
+  the addresses at each connection, so DNS rebinding does not pass either.
 - A crawl refused each redirect on a loopback or private host, also inside one host (b0011). A staging site
   on an internal address lost each page behind a redirect. The crawl now follows a redirect on its own host
   and port. It still refuses a redirect to an other internal site or service, also on an other port of the

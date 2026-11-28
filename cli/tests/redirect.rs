@@ -106,3 +106,25 @@ fn a_link_that_redirects_on_the_same_host_is_followed() {
         server.requested_paths()
     );
 }
+
+#[test]
+fn a_start_host_name_that_resolves_to_loopback_is_crawled() {
+    // `localhost` is a host name, so the DNS resolver of the guard checks
+    // it (b0014). The start host can be internal.
+    let site = FixtureServer::start("site-a").expect("start site-a");
+    let start = format!("http://localhost:{}/", site.addr().port());
+
+    let output = webdiff(&[
+        "site",
+        &start,
+        &start,
+        "--format",
+        "json",
+        "--fail-on",
+        "none",
+    ]);
+
+    let report = report(&output);
+    assert_eq!(report["sites"]["old"]["pages"], 9);
+    assert_eq!(report["summary"]["missing"], 0);
+}

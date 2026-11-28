@@ -3,7 +3,7 @@ title: 'B0015: A regex mapping rule with an invalid group reference gives a wron
 uid: 01a221e8-9a63-7590-bcea-3a279ec0e756
 alias: b0015
 state: resolved
-fixed_in: ""
+fixed_in: 'PR #21'
 affects: webdiff library, webdiff site
 file_refs:
   - webdiff/src/inventory/mapping.rs
@@ -12,7 +12,7 @@ related: [f0004]
 
 # B0015: A regex mapping rule with an invalid group reference gives a wrong expected URL
 
-**Status:** Resolved (2026-11-28)
+**Status:** Resolved (2026-11-28, PR #21)
 **Priority:** P2. A typo in a rule gives a wrong comparison, with no error
 **Affects:** `MapRule` of `webdiff::inventory`, and `webdiff site --map`
 **Date:** 2026-11-28

@@ -10,20 +10,16 @@
    implementation note shows recent implementation notes, and so on. The site
    root has no section, so it shows recents across every model ("overall").
 
-   How the section is resolved: we take the first segment of the current URL
-   (`/bugs/b041-...` -> `bugs`) and read the document model off any page under
-   that section (`/bugs/` -> `bug`). This works uniformly on detail pages,
-   section landing pages, and the root, and needs no hard-coded plural->model
-   table -- the model comes from each section's `_model.yaml`. We deliberately
-   do not read `page.model`: it is populated on listing entries but left empty
-   on the single-page render context. When there is no section (root) or the
-   section has no modelled pages, the filter is undefined and
-   recent_documents() returns the overall list.
+   How the model is resolved: the partial reads the model of the page itself
+   (`page.model`). A page of the model `tracker` (a status page or a section
+   index) has no single model to show, so it shows the overall list. So does
+   a page with no model, for example the site root. An earlier version took
+   the model of the first page under the first URL segment. That gave
+   `tracker` in each section, and the wrong section with a base path.
 
    Renders nothing when the list is empty, so it is safe to include
    unconditionally. #}
-{% set section = page.url | trim("/") | split("/") | first %}
-{% set section_model = (all_pages | selectattr("url", "startingwith", "/" ~ section ~ "/") | map(attribute="model") | first) if section else none %}
+{% set section_model = page.model if page.model and page.model != "tracker" else none %}
 {% set recent = recent_documents(limit | default(8), section_model) %}
 {% if recent %}
 <section class="recent-docs" aria-label="Recently updated">

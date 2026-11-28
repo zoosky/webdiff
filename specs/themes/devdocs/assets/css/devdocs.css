@@ -1334,8 +1334,9 @@ article :is(h1, h2, h3, h4, h5, h6):focus-within .heading-anchor {
 
 /* ===========================================================================
    Input model instances (model: input)
-   Raw input material, visually distinct from specs: a left accent border, a
-   notice banner, and the ingested/source badges from the model-fields rail.
+   A page of raw input material gets a left accent border and a notice, so it
+   does not look like a spec. The badges of the field `ingested` are in the
+   section "Model fields". The field `source` uses the normal `.model-pill`.
    =========================================================================== */
 
 .page-layout.is-input .page-main {

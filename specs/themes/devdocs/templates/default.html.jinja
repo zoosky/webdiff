@@ -4,15 +4,13 @@
    Also serves as fallback for unrecognized template names (Feature f067c). #}
 {% extends "base.html.jinja" %}
 
-{# Raw input material (model: input) renders with its own treatment. The
-   section model is derived from the first URL segment, the same idiom as
-   the recent-documents partial, because page.model is empty on a
-   single-page render. #}
-{% set section = page.url | trim("/") | split("/") | first %}
-{% set section_model = (all_pages | selectattr("url", "startingwith", "/" ~ section ~ "/") | map(attribute="model") | first) if section else none %}
+{# A page of the model input (raw input material) gets a left accent border
+   and a notice. The template reads the model of the page itself, so a base
+   path or an other page in the section does not change the result. #}
+{% set is_input = page.model == "input" %}
 
 {% block content %}
-<div class="page-layout{% if section_model == "input" %} is-input{% endif %}{% if page.toc %} has-toc{% endif %}">
+<div class="page-layout{% if is_input %} is-input{% endif %}{% if page.toc %} has-toc{% endif %}">
 
     <article class="page-main">
         {% if page.breadcrumbs %}
@@ -30,7 +28,7 @@
         <p class="page-meta">Last modified: {{ page.modified_date }}</p>
         {% endif %}
 
-        {% if section_model == "input" %}
+        {% if is_input %}
         <div class="input-notice" role="note">
             <span class="input-notice__label">Input</span>
             <span class="input-notice__text">Raw input material. It is not a work item.</span>

@@ -162,3 +162,69 @@ report has `limit_reached`. The exit status follows `--fail-on`, as for a comple
 
 `--accept-invalid-certs` disables a security check, and it applies to both sites, also to the production site.
 Use it only for sites that you trust.
+
+## Check the redirects of the old URLs
+
+```bash
+webdiff redirects --from <SOURCE> --host <ORIGIN> [--target <ORIGIN>] [--map <RULE>]...
+                  [--max-redirects <N>] [--strict-trailing-slash]
+                  [--format text|json] [--output <FILE>] [--fail-on <RESULTS>]
+```
+
+After a migration, each old URL must reach its new page with a permanent redirect. The command sends the
+path and the query of each old URL to `--host`, and follows the redirect chain, one step at a time. The
+chain must end at the old URL with the `--map` rules, on the origin of `--target`. The default target is
+`--host`.
+
+- Before the cutover, give a staging host as `--host`.
+- After the cutover, give the old domain as `--host`, and the new domain as `--target`.
+
+`--from` names the old URLs by its form:
+
+| `--from` | Source |
+|----------|--------|
+| An `http` or `https` URL that ends with `.xml` | A sitemap. A sitemap index gives the URLs of up to 50 sitemaps |
+| An other `http` or `https` URL | A crawl of that site, with the global crawl options. The source is its pages with a 2xx status |
+| A path | A text file with one URL on each line. An empty line and a line that starts with `#` do not count |
+
+Each URL gets one result, the worst that applies:
+
+| Result | Meaning |
+|--------|---------|
+| `loop` | The chain comes back to a URL that it requested before |
+| `broken` | The chain ends with 4xx or 5xx, with no response, or with a redirect that has no valid `Location` |
+| `chain_too_long` | The chain has more redirects than `--max-redirects` (default 2). The check stops after 10 |
+| `wrong_target` | The chain ends at an other URL than the expected URL |
+| `not_permanent` | A redirect of the chain is not 301 or 308, for example 302 or 307 |
+| `ok` | The chain ends at the expected URL with 2xx, with no other problem |
+
+For example:
+
+```console
+$ webdiff redirects --from urls.txt --host https://staging.new.example --map /de/produkte/=/de/products/
+Checked 3 old URLs of urls.txt on https://staging.new.example/. The chains must end on https://staging.new.example/.
+broken         https://www.old.example/team.html -> https://staging.new.example/team.html
+    301 https://staging.new.example/team.html -> https://staging.new.example/about/team.html
+    404 https://staging.new.example/about/team.html
+2 ok, 0 not_permanent, 0 wrong_target, 0 chain_too_long, 1 broken, 0 loop.
+```
+
+The guard of the crawl also decides about each step. So a chain cannot reach an internal service, and a
+refused step is `broken`, with the reason. `--accept-invalid-certs` and `--blacklist-url` apply to the
+requests. The other global options apply to a crawl source.
+
+The exit status is the same as for `site`. `--fail-on` names the results that give exit status 1, separated
+by commas. The default is each result other than `ok`, and `--fail-on none` gives exit status 0 for each
+complete check.
+
+`--format json` writes a report with the schema version 1:
+
+| Field | Content |
+|-------|---------|
+| `schema_version`, `tool` | As for `site` |
+| `command` | `redirects` |
+| `source` | The source of the old URLs |
+| `options` | `host`, `target`, `rules`, `max_redirects`, and `trailing_slash` |
+| `summary` | `urls`, and the count of each result |
+| `fail_on`, `failed` | As for `site` |
+| `results` | For each old URL: `old`, `request`, `expected`, `result`, `final` (the last URL), `error` (or `null`), and `steps`, each with `url`, `status` (or `null` with no response), and `location` (the next URL, or `null`) |

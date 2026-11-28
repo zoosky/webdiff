@@ -62,6 +62,75 @@ pub enum Commands {
         )]
         fail_on: Vec<FailClass>,
     },
+    /// Check that each old URL reaches its page with a permanent redirect.
+    ///
+    /// The command sends the path of each old URL to --host, and follows
+    /// the redirect chain. Each URL gets one result, the worst that
+    /// applies: loop, broken, chain_too_long, wrong_target, not_permanent,
+    /// or ok.
+    Redirects {
+        /// The old URLs: a sitemap (an http or https URL that ends with
+        /// `.xml`), a site to crawl (an other http or https URL), or a text
+        /// file with one URL on each line.
+        #[clap(long, value_name = "SOURCE")]
+        from: String,
+        /// The origin that receives the path of each old URL, for example a
+        /// staging host, or the old domain after the cutover.
+        #[clap(long, value_parser = parse_site_url, value_name = "ORIGIN")]
+        host: Url,
+        /// The origin where each redirect chain must end: the old URL with
+        /// the mapping rules, on this origin. The default is --host.
+        #[clap(long, value_parser = parse_site_url, value_name = "ORIGIN")]
+        target: Option<Url>,
+        /// A rule that changes the path of the old URLs, in the form
+        /// FROM=TO, as for `site`. Give the option one time for each rule.
+        #[clap(long = "map", value_name = "RULE")]
+        map: Vec<MapRule>,
+        /// The largest number of redirects of a chain that is ok. A chain
+        /// with more is chain_too_long.
+        #[clap(long, default_value_t = 2, value_name = "N")]
+        max_redirects: usize,
+        /// Treat `/blog/` and `/blog` as different pages. By default, a
+        /// trailing slash does not change the page.
+        #[clap(long)]
+        strict_trailing_slash: bool,
+        /// The format of the result: a short text summary, or the full JSON
+        /// report.
+        #[clap(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+        /// Write the result into this file, not to stdout.
+        #[clap(long, value_name = "FILE")]
+        output: Option<PathBuf>,
+        /// The results that give exit status 1, separated by commas. `none`
+        /// gives exit status 0 for each complete check.
+        #[clap(
+            long,
+            value_enum,
+            value_delimiter = ',',
+            default_value = "loop,broken,chain_too_long,wrong_target,not_permanent",
+            value_name = "RESULTS"
+        )]
+        fail_on: Vec<RedirectClass>,
+    },
+}
+
+/// A result of the `redirects` command that can give exit status 1
+/// (`--fail-on`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "snake_case")]
+pub enum RedirectClass {
+    /// The chain comes back to a URL that it requested before.
+    Loop,
+    /// The chain ends with an error status or with no response.
+    Broken,
+    /// The chain has more redirects than --max-redirects.
+    ChainTooLong,
+    /// The chain ends at an other URL than the expected URL.
+    WrongTarget,
+    /// A redirect of the chain is not 301 or 308.
+    NotPermanent,
+    /// No result: a complete check always gives exit status 0.
+    None,
 }
 
 /// The output format of a check.

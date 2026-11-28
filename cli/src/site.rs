@@ -15,7 +15,7 @@ use crate::report::{self, Report};
 
 /// The number of entries of each class that the text output lists. The
 /// JSON report lists all entries.
-const TEXT_LIST_LIMIT: usize = 20;
+pub(crate) const TEXT_LIST_LIMIT: usize = 20;
 
 /// The arguments of the `site` command.
 pub struct SiteArgs<'a> {
@@ -152,7 +152,7 @@ fn fail_classes(classes: &[FailClass]) -> Result<Vec<FailClass>, String> {
 
 /// Fails before the crawls when the directory of `path` does not exist, so
 /// a long crawl does not end with a result that cannot be written.
-fn check_output_dir(path: &std::path::Path) -> Result<(), String> {
+pub(crate) fn check_output_dir(path: &std::path::Path) -> Result<(), String> {
     match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() && !dir.is_dir() => Err(format!(
             "The directory of --output {} does not exist.",
@@ -167,7 +167,7 @@ fn check_output_dir(path: &std::path::Path) -> Result<(), String> {
 /// # Errors
 ///
 /// Returns a message when the write fails. A closed stdout is not an error.
-fn write_result(output: Option<&PathBuf>, rendered: &str) -> Result<(), String> {
+pub(crate) fn write_result(output: Option<&PathBuf>, rendered: &str) -> Result<(), String> {
     match output {
         Some(path) => std::fs::write(path, rendered)
             .map_err(|error| format!("{} cannot be written: {error}", path.display())),
@@ -276,7 +276,7 @@ fn more(out: &mut String, count: usize, noun: &str) {
 }
 
 /// "1 missing page" or "N missing pages".
-fn entries(count: usize, noun: &str) -> String {
+pub(crate) fn entries(count: usize, noun: &str) -> String {
     if count == 1 {
         format!("1 {noun}")
     } else {

@@ -122,14 +122,16 @@ fn apply_with(
             start,
             limit,
             proxy_hosts,
-            learned,
-            user,
+            Arc::clone(&learned),
+            user.clone(),
         ))
         .dns_resolver(Arc::clone(&resolver));
     let guard = Guard {
         start: start.clone(),
         resolver,
         names,
+        limit,
+        user,
     };
     (builder, guard)
 }
@@ -142,6 +144,10 @@ pub struct Guard {
     resolver: Arc<GuardedResolver>,
     /// The start host and the proxy names, as [`host_key`] gives them.
     names: Vec<String>,
+    /// The redirect limit.
+    limit: usize,
+    /// The patterns of `--blacklist-url`.
+    user: RegexSet,
 }
 
 impl Guard {
@@ -164,6 +170,27 @@ impl Guard {
                 let _ = self.resolver.resolve(name).await;
             }
         }
+    }
+
+    /// The decision of the redirect policy for a redirect to `target`, as
+    /// redirect number `chain` of its chain. It is for a check that follows
+    /// the redirects itself, with a client that does not (f0005).
+    ///
+    /// # Errors
+    ///
+    /// Returns the reason when the policy refuses the redirect, for example
+    /// "a redirect to an other internal service".
+    pub fn check_redirect(&self, target: &Url, chain: usize) -> Result<(), String> {
+        policy::decide(
+            &self.start,
+            self.limit,
+            &self.resolver.proxy_hosts,
+            &self.resolver.learned,
+            &self.user,
+            target,
+            chain,
+        )
+        .map_err(str::to_owned)
     }
 
     /// The regular expressions of the links that the crawl must not follow,

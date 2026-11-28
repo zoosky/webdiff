@@ -167,9 +167,42 @@ fn same_host(a: &Url, b: &Url) -> bool {
     }
 }
 
+/// The decision of the redirect policy for a redirect to `target`, after
+/// `chain` URLs of the redirect chain (see [`redirect_decision`]). `limit` is
+/// the redirect limit, `learned` the record of the resolver, and `user` the
+/// patterns of `--blacklist-url`.
+///
+/// # Errors
+///
+/// Returns the reason when the policy refuses the redirect.
+pub(super) fn decide(
+    start: &Url,
+    limit: usize,
+    proxy_hosts: &[String],
+    learned: &Record,
+    user: &RegexSet,
+    target: &Url,
+    chain: usize,
+) -> Result<(), &'static str> {
+    let learned = lock(learned);
+    let rules = Rules {
+        start,
+        limit,
+        start_class: StartClass::of(start, &learned),
+        proxy_hosts,
+        proxy_addrs: &learned.proxy_addrs,
+        proxy_pending: !learned.proxy_pending.is_empty(),
+        user,
+    };
+    match redirect_decision(&rules, target, chain) {
+        Redirect::Follow => Ok(()),
+        Redirect::Refuse(reason) => Err(reason),
+    }
+}
+
 /// The redirect policy of the crawl that starts at `start`, with the
-/// decision of [`redirect_decision`]. `limit` is the redirect limit of
-/// `spider`, and `learned` is the record of the resolver.
+/// decision of [`decide`]. `limit` is the redirect limit of `spider`, and
+/// `learned` is the record of the resolver.
 pub(super) fn redirect_policy(
     start: &Url,
     limit: usize,
@@ -179,22 +212,18 @@ pub(super) fn redirect_policy(
 ) -> Policy {
     let start = start.clone();
     Policy::custom(move |attempt| {
-        let decision = {
-            let learned = lock(&learned);
-            let rules = Rules {
-                start: &start,
-                limit,
-                start_class: StartClass::of(&start, &learned),
-                proxy_hosts: &proxy_hosts,
-                proxy_addrs: &learned.proxy_addrs,
-                proxy_pending: !learned.proxy_pending.is_empty(),
-                user: &user,
-            };
-            redirect_decision(&rules, attempt.url(), attempt.previous().len())
-        };
+        let decision = decide(
+            &start,
+            limit,
+            &proxy_hosts,
+            &learned,
+            &user,
+            attempt.url(),
+            attempt.previous().len(),
+        );
         match decision {
-            Redirect::Follow => attempt.follow(),
-            Redirect::Refuse(reason) => attempt.error(reason),
+            Ok(()) => attempt.follow(),
+            Err(reason) => attempt.error(reason),
         }
     })
 }

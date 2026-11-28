@@ -17,6 +17,10 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 | [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | (P2) fetch_page_html_raw reports a redirect that did not happen | webdiff library |
 | [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | (P2) fetch_page_html_raw loses the final URL of an error status | webdiff library |
 | [b0014](b0014-the-redirect-guard-does-not-check-the-resolved-address-of-a-host-name.md) | (P2) The redirect guard does not check the resolved address of a host name | cli |
+| [b0015](b0015-a-regex-mapping-rule-with-an-invalid-group-reference-gives-a-wrong-expected-url.md) | (P2) A regex mapping rule with an invalid group reference gives a wrong expected URL | webdiff library, webdiff site |
+| [b0016](b0016-the-examples-do-not-do-what-examples-readme-md-describes.md) | (P3) The examples do not do what examples/README.md describes | examples |
+| [b0017](b0017-typos-in-the-help-texts-and-dead-metadata-in-the-manifests.md) | (P3) Typos in the help texts and dead metadata in the manifests | cli, webdiff crate, webdiff_examples |
+| [b0018](b0018-cargo-test-warns-about-unused-dependencies-of-webdiff-bench.md) | (P3) cargo test warns about unused dependencies of webdiff-bench | webdiff-bench, the quality gate output |
 
 ## Closed
 

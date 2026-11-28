@@ -2,7 +2,7 @@
 title: "Code review: webdiff"
 date: 2026-11-28
 source: agent session
-ingested: pending
+ingested: ingested
 uid: 01a221dd-d45f-7745-b64a-8649c45f801e
 ---
 
@@ -128,3 +128,49 @@ These are tracked in `b0000-bug-status.md` and verified by reproduction:
 I did not change any code — this is a review. The two large-site tests could not run in the sandbox (loopback bind blocked); they passed in the unsandboxed run. The `specs` job of the gate passes. Nothing was committed.
 
 If you want, I can fix the open bugs (b0003, b0007, b0005) in a branch — they are small, well-specified, and unblock the `page` command and the CI exit codes. Or I can file the new findings as bug reports first.
+
+## Ingestion (2026-11-28)
+
+I checked each finding on `main` at 90a43ec, after PR #14 to PR #17.
+"Confirmed" means that a run or a search showed the defect.
+
+### Bugs that the review confirmed
+
+| Finding | Check | Outcome |
+|---------|-------|---------|
+| b0003 | `webdiff page --help` exits with status 0 | Resolved in PR #16 |
+| b0005 | No code of `cli/src` reads the four flags | Open. PR #14 corrected the help text of `--verbose` |
+| b0007 | `webdiff` with no arguments exits with status 2 | Resolved in PR #16 |
+| b0008 | A fetch of a closed port gives `status=200 OK`, with no content | Open, confirmed |
+| b0009 | A fetch of `http://127.0.0.1:<port>` gives the final URL `.../` | Open, confirmed |
+| b0010 | Not run again. The code is the same since f0003 | Open |
+| b0011 | `cli/tests/redirect.rs` follows redirects on loopback | Resolved in PR #17 |
+
+### New findings
+
+| No. | Finding | Check | Outcome |
+|-----|---------|-------|---------|
+| 1 | A regex rule with an invalid group reference | Confirmed. Also `$1x` (read as the group `1x`) and `$idd` give an empty string | b0015 |
+| 2 | No timeout on the fetch | Confirmed for `fetch_page_html_raw`. The crawl of the CLI has the timeout of `spider` (120 seconds) | Added to f0015 |
+| 3 | `Configuration` is dead code | Confirmed. Only a doc line of `lib.rs` names it | Already in f0015 |
+| 4 | `page` is half-implemented | Confirmed before PR #16 | f0020. PR #16 corrected the help text |
+| 5 | The examples are placeholders | Confirmed | b0016 |
+| 6 | `PageResponse::error_for_status` is never set | Confirmed | Already in b0008. Added to the acceptance criteria of f0015 |
+| 7 | `webdiff::utils::log` is public | Confirmed | Added to f0015 |
+| 8 | The help text of `--verbose` is wrong | Resolved in PR #14 | No new spec |
+| 9 | The keyword `url_ckecker` | Confirmed in two manifests | b0017 |
+| 10 | The `[badges]` table is dead | Confirmed in two manifests, and by the Cargo reference | b0017 |
+| 11 | `SKILL.md` is stale | Resolved in PR #15: `.agents/skills/cargo-doc-md/`, with the key crates of webdiff | No new spec |
+| 12 | Unused dependency warnings of `webdiff-bench` | Confirmed with `cargo test --workspace --no-run` | b0018 |
+| 13 | The typos "seperated" and "certficates" | Confirmed | b0017 |
+| 14 | The help texts of `--limit` and `--depth` | Confirmed | Part of b0005, and named in b0017 |
+
+### Other points
+
+- `#![warn(missing_docs)]` is off: already an acceptance criterion of f0015,
+  and now also in its problem list.
+- The missing tests: PR #16 added the tests of `page`. The fixes of b0008
+  and b0015 add the tests of the fetch errors and of the group references.
+- The local nextest 0.9.132 is older than the pinned 0.9.152. This is a
+  setting of the machine, not a defect:
+  `cargo nextest self update --version 0.9.152`.

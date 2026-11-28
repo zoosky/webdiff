@@ -82,7 +82,11 @@ variant, for example for a timeout, does not break a `match`:
   closed the connection, or because the compressed body was not valid.
 
 Each message has the URL with its password hidden (`***`), as the CLI
-does. The message does not repeat the cause: the cause is in
+does. An automated security review found that a search in the text missed
+the lenient forms that the URL parser accepts, for example
+`http:\\u:p@host/` and `http:u:p@host/`. So a URL that parses gets the
+password of the parser, and only a text that does not parse gets the
+search. The message does not repeat the cause: the cause is in
 `Error::source`, so a report of the chain shows it once.
 
 An error status, for example 404, is not an error: the result has the

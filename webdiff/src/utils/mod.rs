@@ -164,24 +164,44 @@ fn redirected(requested: &Url, response: &Url) -> Option<String> {
     (&requested != response).then(|| response.to_string())
 }
 
-/// `url` with `***` in place of its password, for a message. It works on the
-/// text, so it also hides the password of a URL that is not valid.
+/// `url` with `***` in place of its password, for a message.
+///
+/// A URL that parses gets the password of the parser, which also reads the
+/// lenient forms that a request uses, for example `http:\\u:p@host/` or
+/// `http:u:p@host/`. A URL that does not parse gets a search in its text.
 fn hide_password(url: &str) -> String {
-    let Some(start) = url.find("://").map(|index| index + 3) else {
-        return url.to_owned();
+    match Url::parse(url) {
+        Ok(mut parsed) => {
+            if parsed.password().is_some() {
+                // A URL with a password has a host, so this call does not
+                // fail.
+                let _ = parsed.set_password(Some("***"));
+            }
+            parsed.to_string()
+        }
+        Err(_) => hide_password_in_text(url),
+    }
+}
+
+/// [`hide_password`] for a text that does not parse as a URL. The user
+/// information starts after the scheme and its slashes (`/` or `\`), and it
+/// ends at the last `@` before the path. The password starts at its first
+/// `:`.
+fn hide_password_in_text(text: &str) -> String {
+    let Some(colon) = text.find(':') else {
+        return text.to_owned();
     };
-    let authority_end = url[start..]
-        .find(['/', '?', '#'])
-        .map_or(url.len(), |index| start + index);
-    let Some(at) = url[start..authority_end]
-        .rfind('@')
-        .map(|index| start + index)
-    else {
-        return url.to_owned();
+    let rest = &text[colon + 1..];
+    let start = colon + 1 + (rest.len() - rest.trim_start_matches(['/', '\\']).len());
+    let end = text[start..]
+        .find(['/', '\\', '?', '#'])
+        .map_or(text.len(), |index| start + index);
+    let Some(at) = text[start..end].rfind('@').map(|index| start + index) else {
+        return text.to_owned();
     };
-    match url[start..at].find(':').map(|index| start + index) {
-        Some(colon) => format!("{}:***{}", &url[..colon], &url[at..]),
-        None => url.to_owned(),
+    match text[start..at].find(':').map(|index| start + index) {
+        Some(password) => format!("{}:***{}", &text[..password], &text[at..]),
+        None => text.to_owned(),
     }
 }
 
@@ -230,10 +250,30 @@ mod tests {
             ),
             ("https://ci@staging.example/", "https://ci@staging.example/"),
             ("https://staging.example/a@b", "https://staging.example/a@b"),
+            // Lenient forms that the URL parser accepts, and a request uses.
+            (
+                r"http:\\ci:s3cret@staging.example/",
+                "http://ci:***@staging.example/",
+            ),
+            (
+                "http:ci:s3cret@staging.example/",
+                "http://ci:***@staging.example/",
+            ),
+            (
+                "HTTP://ci:s3cret@staging.example",
+                "http://ci:***@staging.example/",
+            ),
+            // Texts that do not parse.
             ("http://u:p@[bad/", "http://u:***@[bad/"),
+            (r"http:\\u:p@[bad\x", r"http:\\u:***@[bad\x"),
             ("not a url", "not a url"),
         ] {
-            assert_eq!(hide_password(text), shown, "{text}");
+            let hidden = hide_password(text);
+            assert_eq!(hidden, shown, "{text}");
+            assert!(
+                !hidden.contains("s3cret") && !hidden.contains(":p@"),
+                "{text}"
+            );
         }
     }
 

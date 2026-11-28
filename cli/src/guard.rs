@@ -16,14 +16,15 @@
 //! Through a proxy, the proxy resolves the names of the targets, so only
 //! the redirect policy applies (see [`proxy_hosts`]).
 
+use std::collections::HashSet;
 use std::net::IpAddr;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use spider::reqwest::ClientBuilder;
 use spider::reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use spider::reqwest::redirect::Policy;
-use webdiff::url::Url;
+use webdiff::url::{Host, Url};
 
 /// Adds the guard to the client of the crawl that starts at `start`: the
 /// redirect policy, and the DNS resolver around the DNS cache of `spider`.
@@ -48,15 +49,24 @@ fn apply_with(
     inner: Arc<dyn Resolve>,
     proxy_hosts: Vec<String>,
 ) -> ClientBuilder {
+    let proxy_hosts: Vec<String> = proxy_hosts.iter().map(|host| host_key(host)).collect();
     let start_class = Arc::new(AtomicU8::new(UNKNOWN));
+    let proxy_addrs = Arc::new(Mutex::new(HashSet::new()));
     let resolver = GuardedResolver {
         inner,
-        start_host: start.host_str().unwrap_or_default().to_owned(),
+        start_host: host_key(start.host_str().unwrap_or_default()),
         start_class: Arc::clone(&start_class),
         proxy_hosts: proxy_hosts.clone(),
+        proxy_addrs: Arc::clone(&proxy_addrs),
     };
     builder
-        .redirect(redirect_policy(start, limit, start_class, proxy_hosts))
+        .redirect(redirect_policy(
+            start,
+            limit,
+            start_class,
+            proxy_hosts,
+            proxy_addrs,
+        ))
         .dns_resolver(Arc::new(resolver))
 }
 
@@ -76,7 +86,7 @@ fn proxy_hosts() -> Vec<String> {
         };
         let host = matcher
             .intercept(&uri)
-            .and_then(|intercept| intercept.uri().host().map(str::to_ascii_lowercase));
+            .and_then(|intercept| intercept.uri().host().map(host_key));
         if let Some(host) = host
             && !hosts.contains(&host)
         {
@@ -84,6 +94,17 @@ fn proxy_hosts() -> Vec<String> {
         }
     }
     hosts
+}
+
+/// The form of a host for a comparison: lower case, with no brackets around
+/// an IPv6 address, and with no final dot. So `PROXY.corp.`, `proxy.corp`,
+/// and `[::1]` compare as `proxy.corp` and `::1`.
+fn host_key(host: &str) -> String {
+    let host = host
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(host);
+    host.trim_end_matches('.').to_ascii_lowercase()
 }
 
 /// The class of the start host is not known yet.
@@ -107,26 +128,37 @@ const INTERNAL: u8 = 2;
 struct GuardedResolver {
     /// The resolver that does the lookup: the DNS cache of `spider`.
     inner: Arc<dyn Resolve>,
-    /// The host of the start URL.
+    /// The host of the start URL, as [`host_key`] gives it.
     start_host: String,
     /// The class of the start host: [`UNKNOWN`], [`PUBLIC`], or [`INTERNAL`].
     start_class: Arc<AtomicU8>,
-    /// The hosts of the proxies (see [`proxy_hosts`]). They pass with no check.
+    /// The hosts of the proxies (see [`proxy_hosts`]), as [`host_key`] gives
+    /// them. They pass with no check.
     proxy_hosts: Vec<String>,
+    /// The addresses of the proxy hosts, as the lookups gave them. The
+    /// redirect policy refuses a redirect to one of them. The client resolves
+    /// a proxy host before its first request, so the record is complete
+    /// before the first redirect.
+    proxy_addrs: Arc<Mutex<HashSet<IpAddr>>>,
 }
 
 impl Resolve for GuardedResolver {
     fn resolve(&self, name: Name) -> Resolving {
-        let host = name.as_str().to_ascii_lowercase();
-        let start = host.eq_ignore_ascii_case(&self.start_host);
+        let host = host_key(name.as_str());
+        let start = host == self.start_host;
         let proxy = self.proxy_hosts.contains(&host);
         let inner = Arc::clone(&self.inner);
         let start_class = Arc::clone(&self.start_class);
+        let proxy_addrs = Arc::clone(&self.proxy_addrs);
         Box::pin(async move {
             let addrs: Vec<std::net::SocketAddr> = inner.resolve(name).await?.collect();
             let internal = addrs.iter().any(|addr| internal_ip(addr.ip()));
             if proxy {
                 // The proxy resolves the target. See `proxy_hosts`.
+                proxy_addrs
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .extend(addrs.iter().map(|addr| addr.ip()));
             } else if start {
                 let class = if internal { INTERNAL } else { PUBLIC };
                 let first = start_class
@@ -177,8 +209,10 @@ struct Rules<'a> {
     /// True when the start host is internal: by the IP address in its URL,
     /// or by the addresses of its name (see [`GuardedResolver`]).
     start_internal: bool,
-    /// The proxy hosts (see [`proxy_hosts`]).
+    /// The proxy hosts (see [`proxy_hosts`]), as [`host_key`] gives them.
     proxy_hosts: &'a [String],
+    /// The addresses of the proxy hosts (see [`GuardedResolver`]).
+    proxy_addrs: &'a HashSet<IpAddr>,
 }
 
 /// Decides about a redirect to `target` with `rules`.
@@ -209,8 +243,13 @@ fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect 
     if same_service(rules.start, target) {
         return Redirect::Follow;
     }
-    let host = target.host_str().unwrap_or_default().to_ascii_lowercase();
-    if rules.proxy_hosts.contains(&host) {
+    let host = host_key(target.host_str().unwrap_or_default());
+    let proxy_addr = match target.host() {
+        Some(Host::Ipv4(ip)) => rules.proxy_addrs.contains(&IpAddr::V4(ip)),
+        Some(Host::Ipv6(ip)) => rules.proxy_addrs.contains(&IpAddr::V6(ip)),
+        _ => false,
+    };
+    if rules.proxy_hosts.contains(&host) || proxy_addr {
         return Redirect::Refuse("a redirect to a proxy host");
     }
     // An other port of the start host is an other site. When the start host
@@ -245,15 +284,18 @@ fn redirect_policy(
     limit: usize,
     start_class: Arc<AtomicU8>,
     proxy_hosts: Vec<String>,
+    proxy_addrs: Arc<Mutex<HashSet<IpAddr>>>,
 ) -> Policy {
     let start = start.clone();
     let literal_internal = is_internal(&start);
     Policy::custom(move |attempt| {
+        let proxy_addrs = proxy_addrs.lock().unwrap_or_else(PoisonError::into_inner);
         let rules = Rules {
             start: &start,
             limit,
             start_internal: literal_internal || start_class.load(Ordering::Acquire) == INTERNAL,
             proxy_hosts: &proxy_hosts,
+            proxy_addrs: &proxy_addrs,
         };
         match redirect_decision(&rules, attempt.url(), attempt.previous().len()) {
             Redirect::Follow => attempt.follow(),
@@ -366,12 +408,14 @@ mod tests {
     /// The decision for a redirect to `target` after `chain` URLs, with the
     /// proxy host `proxy.example`.
     fn decide(start: &Url, target: &str, chain: usize, start_internal: bool) -> Redirect {
-        let proxy_hosts = ["proxy.example".to_owned()];
+        let proxy_hosts = ["proxy.example".to_owned(), "2606:4700::1111".to_owned()];
+        let proxy_addrs = HashSet::from(["203.0.113.5".parse().unwrap()]);
         let rules = Rules {
             start,
             limit: 7,
             start_internal,
             proxy_hosts: &proxy_hosts,
+            proxy_addrs: &proxy_addrs,
         };
         redirect_decision(&rules, &url(target), chain)
     }
@@ -538,6 +582,9 @@ mod tests {
             "http://proxy.example/",
             "http://proxy.example:2375/containers/json",
             "https://PROXY.example/",
+            "http://proxy.example./",
+            "http://[2606:4700::1111]:8080/",
+            "http://203.0.113.5:2375/",
         ] {
             assert_eq!(
                 first("https://www.new.example/", target),
@@ -572,6 +619,7 @@ mod tests {
             start_host: "start.example".to_owned(),
             start_class: Arc::new(AtomicU8::new(UNKNOWN)),
             proxy_hosts: vec!["proxy.example".to_owned()],
+            proxy_addrs: Arc::new(Mutex::new(HashSet::new())),
         }
     }
 
@@ -643,8 +691,18 @@ mod tests {
     #[tokio::test]
     async fn a_proxy_host_passes_also_with_an_internal_address() {
         let resolver = guarded(&["10.1.2.3"]);
-        assert!(lookup(&resolver, "proxy.example").await.is_ok());
+        assert!(lookup(&resolver, "PROXY.example.").await.is_ok());
         assert!(lookup(&resolver, "other.example").await.is_err());
+        // The resolver records the addresses of the proxy for the policy.
+        let addrs = resolver.proxy_addrs.lock().unwrap();
+        assert!(addrs.contains(&"10.1.2.3".parse::<IpAddr>().unwrap()));
+    }
+
+    #[test]
+    fn host_keys_compare_without_case_brackets_and_final_dot() {
+        assert_eq!(host_key("PROXY.corp."), "proxy.corp");
+        assert_eq!(host_key("[2606:4700::1111]"), "2606:4700::1111");
+        assert_eq!(host_key("a.example"), "a.example");
     }
 
     #[test]

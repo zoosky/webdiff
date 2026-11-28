@@ -91,7 +91,13 @@ PR #19:
   names of the targets, so only the redirect policy applies. `cli/README.md`
   says so. An automated security review of the PR found that a page could
   then send the crawl to an other service on the proxy host. So the redirect
-  policy refuses each redirect to a proxy host, on each port and scheme.
+  policy refuses each redirect to a proxy host, on each port and scheme. A
+  second review found two ways around that check, and the PR closes both:
+  - Each comparison of hosts uses one normal form (`host_key`): lower case,
+    no brackets around an IPv6 address, and no final dot. So
+    `PROXY.corp.` is the proxy host `proxy.corp`.
+  - The resolver records the addresses of each proxy name, and the policy
+    refuses a redirect to one of these IP addresses too.
 - **Scheme:** an other scheme of the start host is an other site, as an
   other port is. So the policy refuses a redirect from `http` to `https` on
   an internal start host. `same_service` compares the scheme too.

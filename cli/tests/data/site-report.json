@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "tool": {
+    "name": "webdiff",
+    "version": "VERSION"
+  },
+  "command": "site",
+  "sites": {
+    "old": {
+      "start": "http://old.test/",
+      "origin": "http://old.test/",
+      "pages": 9,
+      "other_hosts": 0
+    },
+    "new": {
+      "start": "http://new.test/",
+      "origin": "http://new.test/",
+      "pages": 9,
+      "other_hosts": 0
+    }
+  },
+  "options": {
+    "rules": [
+      "/de/produkte/=/de/products/"
+    ],
+    "trailing_slash": "ignore"
+  },
+  "summary": {
+    "matched": 8,
+    "missing": 1,
+    "new": 1
+  },
+  "fail_on": [
+    "missing"
+  ],
+  "failed": true,
+  "results": {
+    "matched": [
+      {
+        "old": "http://old.test/",
+        "new": "http://new.test/",
+        "redirect": null
+      },
+      {
+        "old": "http://old.test/about.html",
+        "new": "http://new.test/about.html",
+        "redirect": null
+      },
+      {
+        "old": "http://old.test/contact.html",
+        "new": "http://new.test/contact.html",
+        "redirect": null
+      },
+      {
+        "old": "http://old.test/de/produkte/",
+        "new": "http://new.test/de/products/",
+        "redirect": null
+      },
+      {
+        "old": "http://old.test/faq.html",
+        "new": "http://new.test/faq.html",
+        "redirect": null
+      },
+      {
+        "old": "http://old.test/legal.html",
+        "new": "http://new.test/legal.html",
+        "redirect": null
+      },
+      {
+        "old": "http://old.test/news/2024.html",
+        "new": "http://new.test/news/2024.html",
+        "redirect": null
+      },
+      {
+        "old": "http://old.test/private/",
+        "new": "http://new.test/private/",
+        "redirect": null
+      }
+    ],
+    "missing": [
+      {
+        "old": "http://old.test/team.html",
+        "expected": "http://new.test/team.html",
+        "status": null
+      }
+    ],
+    "new": [
+      {
+        "url": "http://new.test/blog/"
+      }
+    ]
+  }
+}

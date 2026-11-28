@@ -17,6 +17,9 @@ rust-version = "1.100"
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 env_logger = "0.11"
+# The JSON report of the `site` command.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 # `headers` keeps the response headers of each page, for the content type.
 spider = { version = "2", features = ["headers"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

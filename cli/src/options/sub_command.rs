@@ -1,9 +1,15 @@
-use clap::Subcommand;
+use std::path::PathBuf;
+
+use clap::{Subcommand, ValueEnum};
 use webdiff::inventory::MapRule;
 use webdiff::url::Url;
 
 /// The subcommands of `webdiff`.
 #[derive(Subcommand)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "clap parses the command line one time, so the size of the enum does not matter"
+)]
 pub enum Commands {
     /// compare two pages html markup or visual diff.
     Page {
@@ -40,7 +46,55 @@ pub enum Commands {
         /// trailing slash does not change the page.
         #[clap(long)]
         strict_trailing_slash: bool,
+        /// The format of the result: a short text summary, or the full JSON
+        /// report.
+        #[clap(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+        /// Write the result into this file, not to stdout.
+        #[clap(long, value_name = "FILE")]
+        output: Option<PathBuf>,
+        /// The result classes that give exit status 1, separated by commas.
+        /// `none` gives exit status 0 for each complete comparison.
+        #[clap(
+            long,
+            value_enum,
+            value_delimiter = ',',
+            default_value = "missing",
+            value_name = "CLASSES"
+        )]
+        fail_on: Vec<FailClass>,
     },
+}
+
+/// The output format of a check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum Format {
+    /// A short summary for a person.
+    Text,
+    /// The full report as JSON, for a program or a CI job.
+    Json,
+}
+
+/// A result class that can give exit status 1 (`--fail-on`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum FailClass {
+    /// A page of the old site that does not exist on the new site.
+    Missing,
+    /// A page of the new site that no page of the old site maps to.
+    New,
+    /// No class: a complete comparison always gives exit status 0.
+    None,
+}
+
+impl FailClass {
+    /// The name of the class in the output and in the JSON report.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::New => "new",
+            Self::None => "none",
+        }
+    }
 }
 
 /// Reads the start URL of a site. It must be an `http` or `https` URL.

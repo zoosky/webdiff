@@ -28,6 +28,15 @@ The `webdiff` crate is on crates.io and docs.rs, but its API is not useful:
   not happen (b0009), and loses the final URL of an error status (b0010).
 - The public types are those of `reqwest` (`StatusCode`, `Response`,
   `Error`), which the crate re-exports as `webdiff::reqwest`.
+- `webdiff::utils::log` is a public function for an internal need: it
+  writes an `info` log line. Its callers give a message with a literal `{}`
+  that it never fills in (b0008).
+- `fetch_page_html_raw` has no timeout: it uses the client of the caller,
+  and `Client::new()` has none. A server that does not answer stops the
+  caller with no limit. The crawl of the CLI has the request timeout of
+  `spider` (120 seconds).
+- The library has no `#![warn(missing_docs)]`, so a public item with no doc
+  comment does not fail the quality gate.
 
 f0003 removed the dead code: `put_hybrid_cache`, the unused fields, and the
 re-exports other than `reqwest`.
@@ -61,3 +70,7 @@ so another tool cannot use the crawl of webdiff.
 - [ ] An example in `examples/` runs a site comparison through the library in
       less than 30 lines.
 - [ ] `#![warn(missing_docs)]` is on, and `cargo doc` gives no warning.
+- [ ] The public API has no `utils::log`, and no type or field that no code
+      sets, for example `PageResponse::error_for_status`.
+- [ ] Each request of the library has a default timeout, and the caller can
+      change it.

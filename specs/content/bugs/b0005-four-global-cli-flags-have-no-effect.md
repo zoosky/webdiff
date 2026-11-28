@@ -2,7 +2,7 @@
 title: 'B0005: Four global CLI flags have no effect'
 alias: b0005
 state: resolved
-fixed_in: ""
+fixed_in: 'PR #23'
 affects: cli
 file_refs:
   - cli/src/options/args.rs
@@ -15,7 +15,7 @@ uid: 01a21f0e-67d4-7484-addc-4b898a48d508
 
 # B0005: Four global CLI flags have no effect
 
-**Status:** Resolved (2026-11-28)
+**Status:** Resolved (2026-11-28, PR #23)
 **Priority:** P2. A user who sets `--limit` to protect a server still gets
 a full crawl
 **Affects:** the `webdiff` binary

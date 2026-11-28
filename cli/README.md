@@ -113,7 +113,10 @@ The lists are sorted by URL. Each URL hides its password (`***`), as in the text
 
 The output hides the password of a URL with credentials, for example `https://review:***@staging.example/`.
 
-The crawl of each site sends at most 16 requests at the same time, and reuses its connections.
+The crawl of each site sends at most 16 requests at the same time, and reuses its connections. It follows a
+redirect on its own host, also when the host is internal, for example a staging site on `10.0.0.5` or
+`localhost`. It refuses a redirect to an internal address of an other host, for example a cloud metadata
+service.
 
 The global options `--tld` and `--delay` apply to the crawls of both sites. With `--tld`, the crawl also
 finds pages on other top-level domains, but the comparison ignores them. Put them before `site`, for

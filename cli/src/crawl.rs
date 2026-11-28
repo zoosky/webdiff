@@ -89,12 +89,118 @@ pub fn website(url: &str, cli: &Cli) -> Result<Website, String> {
         website.with_delay(delay);
     }
 
-    website.build().map_err(|_| {
+    let mut website = website.build().map_err(|_| {
         format!(
             "The crawl of {} cannot start: spider cannot parse the URL.",
             shown_text(url)
         )
+    })?;
+
+    // The client of spider, with the redirect policy of webdiff (b0011).
+    // `configure_headers` comes first, as in the setup of spider, so the
+    // client has the same headers.
+    let start = Url::parse(url)
+        .map_err(|error| format!("The crawl of {} cannot start: {error}.", shown_text(url)))?;
+    website.configure_headers();
+    let limit = website.configuration.redirect_limit;
+    let client = website
+        .configure_http_client_builder()
+        .redirect(redirect_policy(&start, limit))
+        .build()
+        .map_err(|error| format!("The HTTP client of the crawl cannot start: {error}"))?;
+    website.set_http_client(client);
+    Ok(website)
+}
+
+/// The decision of the redirect policy for one redirect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Redirect {
+    /// Follow the redirect.
+    Follow,
+    /// Refuse the redirect, with the reason.
+    Refuse(&'static str),
+}
+
+/// Decides about a redirect to `target` after `hops` earlier redirects, in a
+/// crawl that started on the host `start_host`.
+///
+/// The default policy of `spider` refuses each redirect to a loopback or
+/// private address, also inside the host of the crawl (b0011). A staging
+/// site on an internal address then loses each page behind a redirect. This
+/// policy follows a redirect on the host of the crawl, also when that host
+/// is internal. It keeps the guard of `spider` against a redirect to an
+/// internal address of an other host, for example a cloud metadata service.
+fn redirect_decision(
+    start_host: Option<&str>,
+    target: &Url,
+    hops: usize,
+    limit: usize,
+) -> Redirect {
+    if hops > limit {
+        return Redirect::Refuse("too many redirects");
+    }
+    if !matches!(target.scheme(), "http" | "https") {
+        return Redirect::Refuse("a redirect to a scheme other than http and https");
+    }
+    let same_host = start_host.is_some() && target.host_str() == start_host;
+    if !same_host && is_internal(target) {
+        return Redirect::Refuse("a redirect to an internal address of an other host");
+    }
+    Redirect::Follow
+}
+
+/// The redirect policy of the crawl that starts at `start`, with the decision
+/// of [`redirect_decision`].
+fn redirect_policy(start: &Url, limit: usize) -> spider::reqwest::redirect::Policy {
+    let start_host = start.host_str().map(str::to_owned);
+    spider::reqwest::redirect::Policy::custom(move |attempt| {
+        match redirect_decision(
+            start_host.as_deref(),
+            attempt.url(),
+            attempt.previous().len(),
+            limit,
+        ) {
+            Redirect::Follow => attempt.follow(),
+            Redirect::Refuse(reason) => attempt.error(reason),
+        }
     })
+}
+
+/// True when the host of `url` is an internal address: a loopback, private,
+/// link-local, or unspecified address, `localhost`, or a cloud metadata
+/// host. These are the addresses that the redirect guard of `spider` refuses.
+fn is_internal(url: &Url) -> bool {
+    use std::net::{Ipv4Addr, Ipv6Addr};
+    use webdiff::url::Host;
+
+    fn internal_v4(ip: Ipv4Addr) -> bool {
+        ip.is_loopback()
+            || ip.is_private()
+            || ip.is_link_local()
+            || ip.is_unspecified()
+            || ip.is_broadcast()
+            || ip.octets()[0] == 0
+    }
+    fn internal_v6(ip: Ipv6Addr) -> bool {
+        ip.is_loopback()
+            || ip.is_unspecified()
+            || ip.is_unique_local()
+            || ip.is_unicast_link_local()
+            || ip.to_ipv4_mapped().is_some_and(internal_v4)
+    }
+
+    match url.host() {
+        None => true,
+        Some(Host::Ipv4(ip)) => internal_v4(ip),
+        Some(Host::Ipv6(ip)) => internal_v6(ip),
+        Some(Host::Domain(name)) => {
+            let name = name.trim_end_matches('.').to_ascii_lowercase();
+            name == "localhost"
+                || name.ends_with(".localhost")
+                || name == "metadata.google.internal"
+                || name == "metadata.goog"
+        }
+    }
 }
 
 /// Crawls `website` and collects each page that the crawl requested.
@@ -146,4 +252,84 @@ fn crawled_page(page: &Page) -> Option<CrawledPage> {
         redirect,
         content_type,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn url(text: &str) -> Url {
+        Url::parse(text).unwrap()
+    }
+
+    #[test]
+    fn a_redirect_on_the_host_of_the_crawl_is_followed_also_when_it_is_internal() {
+        for (host, target) in [
+            ("127.0.0.1", "http://127.0.0.1:9102/de/products/"),
+            ("10.0.0.5", "https://10.0.0.5/start"),
+            ("localhost", "http://localhost:8080/a"),
+            ("www.new.example", "https://www.new.example/about.html"),
+        ] {
+            assert_eq!(
+                redirect_decision(Some(host), &url(target), 0, 7),
+                Redirect::Follow,
+                "{target}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_redirect_to_an_internal_address_of_an_other_host_is_refused() {
+        for target in [
+            "http://169.254.169.254/latest/meta-data/",
+            "http://192.168.1.10/",
+            "http://localhost/",
+            "http://app.localhost/",
+            "http://[::1]/",
+            "http://[fd00::1]/",
+            "http://metadata.google.internal/",
+            "http://0.0.0.0/",
+        ] {
+            assert!(
+                matches!(
+                    redirect_decision(Some("www.new.example"), &url(target), 0, 7),
+                    Redirect::Refuse(_)
+                ),
+                "{target}"
+            );
+        }
+        // Also from one internal host to an other.
+        assert!(matches!(
+            redirect_decision(Some("127.0.0.1"), &url("http://localhost/"), 0, 7),
+            Redirect::Refuse(_)
+        ));
+    }
+
+    #[test]
+    fn a_redirect_to_a_public_host_is_followed() {
+        assert_eq!(
+            redirect_decision(Some("new.example"), &url("https://www.new.example/"), 0, 7),
+            Redirect::Follow
+        );
+        assert_eq!(
+            redirect_decision(Some("127.0.0.1"), &url("https://www.new.example/"), 0, 7),
+            Redirect::Follow
+        );
+    }
+
+    #[test]
+    fn the_limit_and_the_scheme_refuse_a_redirect() {
+        assert_eq!(
+            redirect_decision(Some("a.example"), &url("http://a.example/x"), 8, 7),
+            Redirect::Refuse("too many redirects")
+        );
+        assert_eq!(
+            redirect_decision(Some("a.example"), &url("http://a.example/x"), 7, 7),
+            Redirect::Follow
+        );
+        assert!(matches!(
+            redirect_decision(Some("a.example"), &url("ftp://a.example/x"), 0, 7),
+            Redirect::Refuse(_)
+        ));
+    }
 }

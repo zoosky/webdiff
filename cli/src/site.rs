@@ -40,8 +40,8 @@ pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<(), String> {
     let old_site = crawl::website(args.old.as_str(), cli)?;
     let new_site = crawl::website(args.new.as_str(), cli)?;
     let (old_crawl, new_crawl) = tokio::join!(crawl::crawl(old_site), crawl::crawl(new_site));
-    let old = site(args.old, old_crawl?)?;
-    let new = site(args.new, new_crawl?)?;
+    let old = site(args.old, old_crawl)?;
+    let new = site(args.new, new_crawl)?;
 
     let normalizer = Normalizer::new().with_trailing_slash(if args.strict_trailing_slash {
         TrailingSlash::Keep
@@ -64,13 +64,6 @@ pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<(), String> {
 /// the site. Then the site cannot be reached, and a comparison would report
 /// each page of the other site as missing or new.
 fn site(start: &Url, crawl: Crawl) -> Result<Site<'_>, String> {
-    if crawl.lost > 0 {
-        eprintln!(
-            "Warning: the crawl of {} lost {}. The comparison is incomplete.",
-            shown(start),
-            pages(crawl.lost as usize)
-        );
-    }
     let first = crawl.pages.first().map(|page| page.status);
     let inventory = Inventory::new(start, crawl.pages);
     if inventory.pages().iter().any(CrawledPage::is_success) {

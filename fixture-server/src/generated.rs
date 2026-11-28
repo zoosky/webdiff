@@ -1,7 +1,7 @@
 //! Generated sites: an old site and a new site of any size.
 //!
 //! The fixture sites in `sites/` have a few pages. A test of a large crawl,
-//! and the benchmark of `webdiff-bench`, need many pages. [`generate`]
+//! and a benchmark, need many pages. [`generate`]
 //! writes two sites with a known set of differences into a sites directory.
 //! A run of `webdiff site` on them must give the counts of [`Expected`].
 //!
@@ -128,7 +128,7 @@ fn write_page(path: &Path, title: &str, links: &[String]) -> io::Result<()> {
     }
     html.push_str("</p>\n<ul>\n");
     for link in links {
-        // Writing to a String does not fail.
+        // A write to a String does not fail.
         let _ = writeln!(html, "<li><a href=\"{link}\">{link}</a></li>");
     }
     html.push_str("</ul>\n</body>\n</html>\n");

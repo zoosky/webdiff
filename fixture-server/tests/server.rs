@@ -376,5 +376,5 @@ async fn the_log_counts_the_connections() {
     // A new client opens a new connection.
     get(&server, "/faq.html").await;
     assert_eq!(server.connections(), 2);
-    assert!(server.requests().iter().all(|r| r.peer.is_some()));
+    assert!(server.requests().iter().all(|r| r.connection.is_some()));
 }

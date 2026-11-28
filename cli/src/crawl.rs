@@ -1,7 +1,8 @@
 //! The crawl of one site with `spider`, as a list of crawled pages.
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use spider::page::Page;
-use spider::tokio::sync::broadcast::error::RecvError;
 use spider::website::Website;
 use webdiff::inventory::CrawledPage;
 use webdiff::url::Url;
@@ -14,43 +15,17 @@ use crate::options::Cli;
 /// Without a limit, `spider` derives the concurrency from the CPU count: 20
 /// on a CI runner with 4 vCPUs, and 144 on a machine with 12 cores. With
 /// 144, the crawl opened a new TCP connection for almost each request
-/// (b0013), and the page channel overflowed (b0012). A fixed limit also
-/// gives the same load on each machine, which is polite to the site.
+/// (b0013). A fixed limit also gives the same load on each machine, which is
+/// polite to the site.
+///
+/// `cli/tests/large_site.rs` has a copy of this value. Change both.
 pub const CONCURRENCY: usize = 16;
 
-/// The number of pages that the page channel holds before the collector
-/// receives them.
-///
-/// After each page, a crawl task waits until the collector confirms the
-/// page (the channel guard of [`crawl`]). So the channel holds at most
-/// [`CONCURRENCY`] pages, and a capacity of that size cannot overflow.
-const CHANNEL_CAPACITY: usize = 512;
-
-// The channel must hold one page of each crawl task.
-const _: () = assert!(CHANNEL_CAPACITY >= CONCURRENCY);
-
-/// The environment variable that sets an other channel capacity, for the
-/// tests. A test sets the capacity to [`CONCURRENCY`], the smallest size
-/// that must not lose a page.
-const CAPACITY_VARIABLE: &str = "WEBDIFF_PAGE_CHANNEL_CAPACITY";
-
-/// The capacity of the page channel: [`CAPACITY_VARIABLE`], or
-/// [`CHANNEL_CAPACITY`].
-fn channel_capacity() -> usize {
-    std::env::var(CAPACITY_VARIABLE)
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .filter(|&capacity| capacity > 0)
-        .unwrap_or(CHANNEL_CAPACITY)
-}
-
 /// The result of one crawl.
+#[derive(Debug, Default)]
 pub struct Crawl {
     /// One entry for each URL that the crawl requested.
     pub pages: Vec<CrawledPage>,
-    /// The number of pages that the collector lost, because the channel was
-    /// full. When it is not 0, the inventory is incomplete.
-    pub lost: u64,
     /// The first request error of the crawl, for example "connection
     /// refused".
     pub first_error: Option<String>,
@@ -92,46 +67,29 @@ pub fn website(url: &str, cli: &Cli) -> Result<Website, String> {
 
 /// Crawls `website` and collects each page that the crawl requested.
 ///
-/// # Errors
-///
-/// Returns a message for the user when the collector task fails.
-pub async fn crawl(mut website: Website) -> Result<Crawl, String> {
-    let mut receiver = website.subscribe(channel_capacity());
-    // With the guard, a crawl task waits after each page until the collector
-    // confirms it with `inc`, so at most CONCURRENCY pages wait in the
-    // channel. Without it, a slow collector can lose pages (b0012).
-    let mut guard = website.subscribe_guard();
-    let collector = tokio::spawn(async move {
-        let mut crawl = Crawl {
-            pages: Vec::new(),
-            lost: 0,
-            first_error: None,
-        };
-        loop {
-            match receiver.recv().await {
-                Ok(page) => {
-                    if crawl.first_error.is_none() {
-                        crawl.first_error = page.error_status.as_ref().map(ToString::to_string);
-                    }
-                    crawl.pages.extend(crawled_page(&page));
-                    if let Some(guard) = guard.as_mut() {
-                        guard.inc();
-                    }
-                }
-                Err(RecvError::Lagged(count)) => crawl.lost += count,
-                Err(RecvError::Closed) => return crawl,
-            }
+/// The collector is a callback of `spider` that runs in the crawl task of
+/// each page, before the crawl follows the links of the page. So the
+/// collector cannot fall behind and lose a page, as the earlier page channel
+/// did (b0012), and `spider` holds no page for a subscriber.
+pub async fn crawl(mut website: Website) -> Crawl {
+    let collected = Arc::new(Mutex::new(Crawl::default()));
+    let sink = Arc::clone(&collected);
+    website.with_on_should_crawl_callback_closure(Some(move |page: &Page| {
+        let mut crawl = sink.lock().unwrap_or_else(PoisonError::into_inner);
+        if crawl.first_error.is_none() {
+            crawl.first_error = page.error_status.as_ref().map(ToString::to_string);
         }
-    });
+        crawl.pages.extend(crawled_page(page));
+        // True: follow the links of the page.
+        true
+    }));
 
     website.crawl().await;
-    // This drops the sender, so the collector receives `Closed` after the
-    // last page.
-    website.unsubscribe();
 
-    collector
-        .await
-        .map_err(|error| format!("The page collector failed: {error}"))
+    // `website` holds the callback, and with it the other `Arc`.
+    drop(website);
+    let mut crawl = collected.lock().unwrap_or_else(PoisonError::into_inner);
+    std::mem::take(&mut *crawl)
 }
 
 /// The crawled page of a `spider` page, or `None` when its URL is not

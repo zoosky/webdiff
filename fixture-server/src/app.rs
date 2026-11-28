@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::{Body, Bytes};
+use axum::extract::connect_info::Connected;
 use axum::extract::{ConnectInfo, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
@@ -80,6 +81,29 @@ pub(crate) fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
+/// The TCP connection of a request: an ID, and the address of the client.
+///
+/// axum creates one value for each accepted connection. The ID counts all
+/// connections of the process, so two connections never have the same ID,
+/// also when the OS gives a client port to a second connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Connection {
+    /// The ID of the connection.
+    pub id: u64,
+    /// The address of the client.
+    pub peer: SocketAddr,
+}
+
+impl Connected<axum::serve::IncomingStream<'_, tokio::net::TcpListener>> for Connection {
+    fn connect_info(stream: axum::serve::IncomingStream<'_, tokio::net::TcpListener>) -> Self {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        Self {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            peer: *stream.remote_addr(),
+        }
+    }
+}
+
 /// Records each request in the log of the server.
 async fn record(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let headers = request
@@ -98,9 +122,9 @@ async fn record(State(state): State<AppState>, request: Request, next: Next) -> 
         query: request.uri().query().map(str::to_owned),
         headers,
         received: Instant::now(),
-        peer: request
+        connection: request
             .extensions()
-            .get::<ConnectInfo<SocketAddr>>()
+            .get::<ConnectInfo<Connection>>()
             .map(|info| info.0),
     });
     next.run(request).await

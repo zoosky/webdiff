@@ -19,7 +19,7 @@
 //! - Each server records the requests that it receives. See
 //!   [`FixtureServer::requests`].
 //! - [`generated`] writes an old site and a new site of any size, for the
-//!   tests of a large crawl and for the benchmark.
+//!   tests of a large crawl and for benchmarks.
 //! - `GET /login?user=example&password=3x4mpl3` starts a cookie session, and
 //!   `GET /counter` gives 403 without it.
 //!
@@ -62,7 +62,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::oneshot;
 
-pub use app::{SESSION_PASSWORD, SESSION_USER};
+pub use app::{Connection, SESSION_PASSWORD, SESSION_USER};
 
 /// The errors of [`FixtureServer::start`] and [`FixtureServer::start_with`].
 #[derive(Debug, thiserror::Error)]
@@ -140,9 +140,9 @@ pub struct RecordedRequest {
     /// process share the clock, so a test can compare the times of two
     /// servers, for example to see that two crawls overlap.
     pub received: Instant,
-    /// The address of the client. Each TCP connection has its own address,
-    /// so a test can count the connections of a crawl.
-    pub peer: Option<SocketAddr>,
+    /// The TCP connection that sent the request, with its ID and the
+    /// address of the client. A test can count the connections of a crawl.
+    pub connection: Option<Connection>,
 }
 
 impl RecordedRequest {
@@ -262,12 +262,14 @@ impl FixtureServer {
         self.log.lock().iter().map(|r| r.path.clone()).collect()
     }
 
-    /// The number of TCP connections that sent the requests of the log: the
-    /// number of different client addresses.
+    /// The number of TCP connections that sent the requests of the log.
     pub fn connections(&self) -> usize {
         let log = self.log.lock();
-        let peers: std::collections::HashSet<_> = log.iter().filter_map(|r| r.peer).collect();
-        peers.len()
+        let ids: std::collections::HashSet<u64> = log
+            .iter()
+            .filter_map(|request| request.connection.map(|connection| connection.id))
+            .collect();
+        ids.len()
     }
 
     /// Removes all requests from the log.
@@ -317,7 +319,7 @@ fn serve(
             }
         };
         let _ = ready.send(Ok(()));
-        let app = app::router(state).into_make_service_with_connect_info::<SocketAddr>();
+        let app = app::router(state).into_make_service_with_connect_info::<Connection>();
         let server = axum::serve(listener, app).into_future();
         tokio::select! {
             _ = server => {}

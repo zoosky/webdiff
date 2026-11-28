@@ -1,0 +1,626 @@
+//! The project file `webdiff.yml` (f0007): a migration check that a team can
+//! commit next to its migration plan, and run the same way each time.
+//!
+//! [`load`] reads the file with yqr. Each error names its position, for
+//! example `webdiff.yml:12:5: unknown key ...`. A CLI flag overrides the same
+//! value of the file (see `main.rs`). `cli/README.md` describes each key.
+//!
+//! # Example
+//!
+//! ```yaml
+//! sites:
+//!   old:
+//!     url: https://www.old.example/
+//!   new:
+//!     url: https://staging.new.example/
+//!     basic_auth:
+//!       user: review
+//!       password: ${WEBDIFF_NEW_PASSWORD}
+//! map:
+//!   - prefix: /de/produkte/
+//!     to: /de/products/
+//! ```
+
+mod reader;
+
+use std::path::{Path, PathBuf};
+
+use clap::ValueEnum;
+use webdiff::inventory::MapRule;
+use webdiff::url::Url;
+use yqr::fidelity::Path as NodePath;
+
+use crate::options::sub_command::{FailClass, Format, RedirectClass};
+use reader::{Node, Reader};
+
+/// The default name of the project file, in the current directory.
+pub const DEFAULT_FILE: &str = "webdiff.yml";
+
+/// The commented example that `webdiff init` writes.
+pub const TEMPLATE: &str = include_str!("template.yml");
+
+/// The values of a project file. Each value is `None` when the file does
+/// not set it.
+#[derive(Debug, Default)]
+pub struct Project {
+    /// The start URL of the old site, with its `basic_auth`.
+    pub old: Option<Url>,
+    /// The start URL of the new site, with its `basic_auth`.
+    pub new: Option<Url>,
+    /// The mapping rules, in order.
+    pub map: Option<Vec<MapRule>>,
+    /// The crawl settings.
+    pub crawl: Crawl,
+    /// The settings of `webdiff site`.
+    pub site: SiteSection,
+    /// The settings of `webdiff redirects`.
+    pub redirects: RedirectsSection,
+}
+
+/// The `crawl` section: the global crawl options.
+#[derive(Debug, Default)]
+pub struct Crawl {
+    /// `--limit`.
+    pub limit: Option<u32>,
+    /// `--delay`, in milliseconds.
+    pub delay_ms: Option<u64>,
+    /// `--depth`.
+    pub depth: Option<usize>,
+    /// `--tld`.
+    pub tld: Option<bool>,
+    /// `--blacklist-url`, one regular expression for each item.
+    pub exclude: Option<Vec<String>>,
+    /// `--accept-invalid-certs`.
+    pub accept_invalid_certs: Option<bool>,
+}
+
+/// The `site` section: the options of `webdiff site`.
+#[derive(Debug, Default)]
+pub struct SiteSection {
+    /// `--strict-trailing-slash`.
+    pub strict_trailing_slash: Option<bool>,
+    /// `--format`.
+    pub format: Option<Format>,
+    /// `--output`, relative to the current directory.
+    pub output: Option<PathBuf>,
+    /// `--fail-on`.
+    pub fail_on: Option<Vec<FailClass>>,
+}
+
+/// The `redirects` section: the options of `webdiff redirects`.
+#[derive(Debug, Default)]
+pub struct RedirectsSection {
+    /// `--from`.
+    pub from: Option<String>,
+    /// `--host`.
+    pub host: Option<Url>,
+    /// `--target`.
+    pub target: Option<Url>,
+    /// `--max-redirects`.
+    pub max_redirects: Option<usize>,
+    /// `--strict-trailing-slash`.
+    pub strict_trailing_slash: Option<bool>,
+    /// `--format`.
+    pub format: Option<Format>,
+    /// `--output`, relative to the current directory.
+    pub output: Option<PathBuf>,
+    /// `--fail-on`.
+    pub fail_on: Option<Vec<RedirectClass>>,
+}
+
+impl Project {
+    /// Gives `cli` the values of the `crawl` section that its options do
+    /// not set. A flag of the command line can only turn a switch on, so
+    /// `tld: true` in the file stays on.
+    pub fn apply_crawl(&self, cli: &mut crate::options::Cli) {
+        cli.limit = cli.limit.or(self.crawl.limit);
+        cli.delay = cli.delay.or(self.crawl.delay_ms);
+        cli.depth = cli.depth.or(self.crawl.depth);
+        cli.tld |= self.crawl.tld.unwrap_or(false);
+        cli.accept_invalid_certs |= self.crawl.accept_invalid_certs.unwrap_or(false);
+        if cli.blacklist_url.is_empty()
+            && let Some(exclude) = &self.crawl.exclude
+        {
+            cli.blacklist_url.clone_from(exclude);
+        }
+    }
+}
+
+/// The project file to read: the file of `--config`, else `webdiff.yml` in
+/// the current directory when it exists, else none. `--no-config` gives
+/// none.
+pub fn file(config: Option<&Path>, no_config: bool) -> Option<PathBuf> {
+    if no_config {
+        return None;
+    }
+    match config {
+        Some(path) => Some(path.to_path_buf()),
+        None => {
+            let default = PathBuf::from(DEFAULT_FILE);
+            default.is_file().then_some(default)
+        }
+    }
+}
+
+/// Reads the project file at `path`.
+///
+/// # Errors
+///
+/// Returns a message for the user when the file cannot be read, when it is
+/// not valid YAML, when a key is unknown, when a value has the wrong type,
+/// or when a placeholder names an environment variable that does not exist.
+/// The message names the position, for example `webdiff.yml:3:5`.
+pub fn load(path: &Path) -> Result<Project, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| {
+        format!(
+            "The project file {} cannot be read: {error}.",
+            path.display()
+        )
+    })?;
+    // Strict mode also refuses a key that a mapping has two times.
+    if let Some(finding) = yqr::validate::check_str(&text, true).into_iter().next() {
+        let position = finding
+            .position
+            .map_or_else(String::new, |(line, column)| format!(":{line}:{column}"));
+        return Err(format!("{}{position}: {}", path.display(), finding.message));
+    }
+    let engine =
+        yqr::fidelity::open(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    match engine.doc_count() {
+        0 => return Ok(Project::default()),
+        1 => {}
+        _ => {
+            return Err(format!(
+                "{}: the file must have one YAML document.",
+                path.display()
+            ));
+        }
+    }
+    let value = engine
+        .value(0)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    let reader = Reader::new(engine.as_ref(), path);
+    let root = Node {
+        value: &value,
+        path: NodePath::root(),
+    };
+    if matches!(value, yqr::Value::Null) {
+        return Ok(Project::default());
+    }
+    read_project(&reader, &root)
+}
+
+/// The project of the root mapping.
+fn read_project(reader: &Reader<'_>, root: &Node<'_>) -> Result<Project, String> {
+    let mut project = Project::default();
+    for (key, node) in reader.mapping(root, &["sites", "map", "crawl", "site", "redirects"])? {
+        match key {
+            "sites" => {
+                for (site, node) in reader.mapping(&node, &["old", "new"])? {
+                    let url = read_site(reader, &node)?;
+                    if site == "old" {
+                        project.old = Some(url);
+                    } else {
+                        project.new = Some(url);
+                    }
+                }
+            }
+            "map" => {
+                let rules = reader
+                    .sequence(&node)?
+                    .iter()
+                    .map(|rule| read_rule(reader, rule))
+                    .collect::<Result<Vec<_>, _>>()?;
+                project.map = Some(rules);
+            }
+            "crawl" => project.crawl = read_crawl(reader, &node)?,
+            "site" => project.site = read_site_section(reader, &node)?,
+            _ => project.redirects = read_redirects(reader, &node)?,
+        }
+    }
+    Ok(project)
+}
+
+/// One site: its `url`, with the credentials of its `basic_auth`.
+fn read_site(reader: &Reader<'_>, node: &Node<'_>) -> Result<Url, String> {
+    let mut url = None;
+    let mut auth = None;
+    for (key, node) in reader.mapping(node, &["url", "basic_auth"])? {
+        if key == "url" {
+            url = Some((read_url(reader, &node)?, node));
+        } else {
+            let mut user = None;
+            let mut password = None;
+            for (key, value) in reader.mapping(&node, &["user", "password"])? {
+                let text = expand(reader, &value)?;
+                if key == "user" {
+                    user = Some(text);
+                } else {
+                    password = Some(text);
+                }
+            }
+            auth = Some((user, password, node));
+        }
+    }
+    let Some((mut url, url_node)) = url else {
+        return Err(reader.error(
+            &node.path,
+            &format!("`{}` needs a `url`", Reader::name(&node.path)),
+        ));
+    };
+    if let Some((user, password, auth_node)) = auth {
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err(reader.error(
+                &url_node.path,
+                "the URL has a user name, and the site has basic_auth too. Give the credentials one time",
+            ));
+        }
+        let Some(user) = user else {
+            return Err(reader.error(&auth_node.path, "`basic_auth` needs a `user`"));
+        };
+        // A URL of http or https can have credentials, so these calls do
+        // not fail.
+        let _ = url.set_username(&user);
+        let _ = url.set_password(password.as_deref());
+    }
+    Ok(url)
+}
+
+/// An `http` or `https` URL.
+fn read_url(reader: &Reader<'_>, node: &Node<'_>) -> Result<Url, String> {
+    let text = reader.string(node)?;
+    Url::parse(text)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+        .ok_or_else(|| {
+            reader.error(
+                &node.path,
+                &format!(
+                    "`{}` must be an http or https URL",
+                    Reader::name(&node.path)
+                ),
+            )
+        })
+}
+
+/// One mapping rule: `prefix` or `regex`, and `to`.
+fn read_rule(reader: &Reader<'_>, node: &Node<'_>) -> Result<MapRule, String> {
+    let mut prefix = None;
+    let mut regex = None;
+    let mut to = None;
+    for (key, value) in reader.mapping(node, &["prefix", "regex", "to"])? {
+        let text = reader.string(&value)?.to_owned();
+        match key {
+            "prefix" => prefix = Some((text, value)),
+            "regex" => regex = Some((text, value)),
+            _ => to = Some(text),
+        }
+    }
+    let Some(to) = to else {
+        return Err(reader.error(&node.path, "a rule needs `to`"));
+    };
+    let from = match (prefix, regex) {
+        (Some((prefix, value)), None) => {
+            if !prefix.starts_with('/') || prefix.contains('=') {
+                return Err(reader.error(
+                    &value.path,
+                    "a prefix must start with `/`, and it cannot have `=`",
+                ));
+            }
+            prefix
+        }
+        (None, Some((regex, value))) => {
+            if !regex.starts_with('^') {
+                return Err(reader.error(&value.path, "a regular expression must start with `^`"));
+            }
+            // `\x3D` is `=` in a regular expression, so the first `=` of the
+            // text form separates FROM and TO.
+            regex.replace('=', r"\x3D")
+        }
+        _ => return Err(reader.error(&node.path, "a rule needs `prefix` or `regex`, but not both")),
+    };
+    format!("{from}={to}")
+        .parse::<MapRule>()
+        .map_err(|error| reader.error(&node.path, &error.to_string()))
+}
+
+/// The `crawl` section.
+fn read_crawl(reader: &Reader<'_>, node: &Node<'_>) -> Result<Crawl, String> {
+    let mut crawl = Crawl::default();
+    let keys = [
+        "limit",
+        "delay_ms",
+        "depth",
+        "tld",
+        "exclude",
+        "accept_invalid_certs",
+    ];
+    for (key, value) in reader.mapping(node, &keys)? {
+        match key {
+            "limit" => crawl.limit = Some(to_u32(reader.number(&value, 1, i64::from(u32::MAX))?)),
+            "delay_ms" => crawl.delay_ms = Some(to_u64(reader.number(&value, 0, i64::MAX)?)),
+            "depth" => {
+                crawl.depth = Some(to_usize(reader.number(&value, 0, i64::from(u32::MAX))?))
+            }
+            "tld" => crawl.tld = Some(reader.boolean(&value)?),
+            "exclude" => {
+                let patterns = reader.strings(&value)?;
+                if let Some(index) = patterns
+                    .iter()
+                    .position(|pattern| regex::Regex::new(pattern).is_err())
+                {
+                    return Err(reader.error(
+                        &value.path.child(yqr::fidelity::PathSeg::Index(index)),
+                        "the pattern is not a valid regular expression",
+                    ));
+                }
+                crawl.exclude = Some(patterns);
+            }
+            _ => crawl.accept_invalid_certs = Some(reader.boolean(&value)?),
+        }
+    }
+    Ok(crawl)
+}
+
+/// The `site` section.
+fn read_site_section(reader: &Reader<'_>, node: &Node<'_>) -> Result<SiteSection, String> {
+    let mut section = SiteSection::default();
+    for (key, value) in reader.mapping(
+        node,
+        &["strict_trailing_slash", "format", "output", "fail_on"],
+    )? {
+        match key {
+            "strict_trailing_slash" => {
+                section.strict_trailing_slash = Some(reader.boolean(&value)?)
+            }
+            "format" => section.format = Some(choice(reader, &value)?),
+            "output" => section.output = Some(PathBuf::from(reader.string(&value)?)),
+            _ => section.fail_on = Some(choices(reader, &value)?),
+        }
+    }
+    Ok(section)
+}
+
+/// The `redirects` section.
+fn read_redirects(reader: &Reader<'_>, node: &Node<'_>) -> Result<RedirectsSection, String> {
+    let mut section = RedirectsSection::default();
+    let keys = [
+        "from",
+        "host",
+        "target",
+        "max_redirects",
+        "strict_trailing_slash",
+        "format",
+        "output",
+        "fail_on",
+    ];
+    for (key, value) in reader.mapping(node, &keys)? {
+        match key {
+            "from" => section.from = Some(reader.string(&value)?.to_owned()),
+            "host" => section.host = Some(read_url(reader, &value)?),
+            "target" => section.target = Some(read_url(reader, &value)?),
+            "max_redirects" => {
+                section.max_redirects = Some(to_usize(reader.number(&value, 0, 100)?))
+            }
+            "strict_trailing_slash" => {
+                section.strict_trailing_slash = Some(reader.boolean(&value)?)
+            }
+            "format" => section.format = Some(choice(reader, &value)?),
+            "output" => section.output = Some(PathBuf::from(reader.string(&value)?)),
+            _ => section.fail_on = Some(choices(reader, &value)?),
+        }
+    }
+    Ok(section)
+}
+
+/// A value of the choices of `T`, as the CLI names them, for example `json`.
+fn choice<T: ValueEnum>(reader: &Reader<'_>, node: &Node<'_>) -> Result<T, String> {
+    let text = reader.string(node)?;
+    T::from_str(text, false).map_err(|_| {
+        let names: Vec<String> = T::value_variants()
+            .iter()
+            .filter_map(|variant| {
+                variant
+                    .to_possible_value()
+                    .map(|value| value.get_name().to_owned())
+            })
+            .collect();
+        reader.error(
+            &node.path,
+            &format!(
+                "`{text}` is not a value of `{}`. The values are: {}",
+                Reader::name(&node.path),
+                names.join(", ")
+            ),
+        )
+    })
+}
+
+/// The list of choices at `node`.
+fn choices<T: ValueEnum>(reader: &Reader<'_>, node: &Node<'_>) -> Result<Vec<T>, String> {
+    reader
+        .sequence(node)?
+        .iter()
+        .map(|item| choice(reader, item))
+        .collect()
+}
+
+/// The string at `node`, with each `${NAME}` replaced by the environment
+/// variable `NAME`. A secret comes from the environment, never from the
+/// file.
+///
+/// # Errors
+///
+/// Returns a message that names the variable when it does not exist, and
+/// a message for a `${` with no `}`.
+fn expand(reader: &Reader<'_>, node: &Node<'_>) -> Result<String, String> {
+    let text = reader.string(node)?;
+    let mut expanded = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("${") {
+        expanded.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let Some(end) = after.find('}') else {
+            return Err(reader.error(&node.path, "a placeholder `${` has no `}`"));
+        };
+        let name = &after[..end];
+        let value = std::env::var(name).map_err(|_| {
+            reader.error(
+                &node.path,
+                &format!("the environment variable `{name}` of the placeholder `${{{name}}}` does not exist"),
+            )
+        })?;
+        expanded.push_str(&value);
+        rest = &after[end + 1..];
+    }
+    expanded.push_str(rest);
+    Ok(expanded)
+}
+
+/// `value` as `u32`. The reader checked the range.
+fn to_u32(value: i64) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+/// `value` as `u64`. The reader checked the range.
+fn to_u64(value: i64) -> u64 {
+    u64::try_from(value).unwrap_or_default()
+}
+
+/// `value` as `usize`. The reader checked the range.
+fn to_usize(value: i64) -> usize {
+    usize::try_from(value).unwrap_or(usize::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The project of `text`, from a temporary file `webdiff.yml`.
+    fn load_text(text: &str) -> Result<Project, String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("webdiff.yml");
+        std::fs::write(&path, text).unwrap();
+        load(&path).map_err(|error| error.replace(&dir.path().display().to_string(), "DIR"))
+    }
+
+    #[test]
+    fn the_template_is_a_valid_project() {
+        let project = load_text(TEMPLATE).unwrap();
+        assert!(project.old.is_some() && project.new.is_some());
+        assert!(project.map.is_some_and(|rules| !rules.is_empty()));
+    }
+
+    #[test]
+    fn each_section_is_read() {
+        let project = load_text(
+            "sites:\n  old:\n    url: https://www.old.example/\n  new:\n    url: https://staging.new.example/\n\
+             map:\n  - prefix: /de/produkte/\n    to: /de/products/\n  - regex: ^/news/(\\d+)=(.*)$\n    to: /blog/$1-${2}\n\
+             crawl:\n  limit: 50\n  delay_ms: 100\n  depth: 4\n  tld: true\n  exclude: [/search, /cart]\n  accept_invalid_certs: true\n\
+             site:\n  strict_trailing_slash: true\n  format: json\n  output: report.json\n  fail_on: [missing, new]\n\
+             redirects:\n  from: urls.txt\n  host: https://staging.new.example\n  max_redirects: 3\n  fail_on: [loop, broken]\n",
+        )
+        .unwrap();
+        assert_eq!(project.old.unwrap().as_str(), "https://www.old.example/");
+        let rules = project.map.unwrap();
+        assert_eq!(
+            rules[0].apply("/de/produkte/a.html").as_deref(),
+            Some("/de/products/a.html")
+        );
+        assert_eq!(
+            rules[1].apply("/news/2024=launch").as_deref(),
+            Some("/blog/2024-launch")
+        );
+        assert_eq!(project.crawl.limit, Some(50));
+        assert_eq!(
+            project.crawl.exclude,
+            Some(vec!["/search".to_owned(), "/cart".to_owned()])
+        );
+        assert_eq!(project.site.format, Some(Format::Json));
+        assert_eq!(
+            project.site.fail_on,
+            Some(vec![FailClass::Missing, FailClass::New])
+        );
+        assert_eq!(project.redirects.max_redirects, Some(3));
+        assert_eq!(
+            project.redirects.fail_on,
+            Some(vec![RedirectClass::Loop, RedirectClass::Broken])
+        );
+    }
+
+    #[test]
+    fn basic_auth_takes_its_secret_from_the_environment() {
+        // PATH exists in each environment, so the test needs no variable of
+        // its own.
+        let path = std::env::var("PATH").unwrap();
+        let project = load_text(
+            "sites:\n  new:\n    url: https://staging.new.example/\n    basic_auth:\n      user: review\n      password: x${PATH}x\n",
+        )
+        .unwrap();
+        let mut expected = Url::parse("https://review@staging.new.example/").unwrap();
+        expected.set_password(Some(&format!("x{path}x"))).unwrap();
+        assert!(project.new.unwrap() == expected, "the password is x$PATH");
+    }
+
+    #[test]
+    fn a_placeholder_with_no_variable_names_the_variable() {
+        let error = load_text(
+            "sites:\n  new:\n    url: https://staging.new.example/\n    basic_auth:\n      user: review\n      password: ${WEBDIFF_TEST_NO_SUCH_VARIABLE}\n",
+        )
+        .unwrap_err();
+        assert!(error.starts_with("DIR/webdiff.yml:6:17: "), "{error}");
+        assert!(error.contains("`WEBDIFF_TEST_NO_SUCH_VARIABLE`"), "{error}");
+    }
+
+    #[test]
+    fn the_errors_name_their_position() {
+        for (text, start, part) in [
+            (
+                "crawl:\n  limt: 5\n",
+                "DIR/webdiff.yml:2:3: ",
+                "unknown key `limt` in `crawl`",
+            ),
+            (
+                "sitez: {}\n",
+                "DIR/webdiff.yml:1:1: ",
+                "unknown key `sitez` in the file",
+            ),
+            (
+                "crawl:\n  limit: 0\n",
+                "DIR/webdiff.yml:2:10: ",
+                "`crawl.limit` must be a whole number",
+            ),
+            (
+                "site:\n  format: xml\n",
+                "DIR/webdiff.yml:2:11: ",
+                "The values are: text, json",
+            ),
+            (
+                "map:\n  - regex: /a/(.*)\n    to: /b/$1\n",
+                "DIR/webdiff.yml:2:12: ",
+                "must start with `^`",
+            ),
+            (
+                "map:\n  - prefix: /a/\n",
+                "DIR/webdiff.yml:2:5: ",
+                "a rule needs `to`",
+            ),
+            ("crawl:\n  limit: 5\n  limit: 6\n", "DIR/webdiff.yml:3:", ""),
+            (
+                "sites:\n  old:\n    url: ftp://old.example/\n",
+                "DIR/webdiff.yml:3:10: ",
+                "http or https",
+            ),
+        ] {
+            let error = load_text(text).unwrap_err();
+            assert!(error.starts_with(start), "{text:?}: {error}");
+            assert!(error.contains(part), "{text:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn an_empty_file_is_an_empty_project() {
+        assert!(load_text("").unwrap().old.is_none());
+        assert!(load_text("# only a comment\n").unwrap().map.is_none());
+    }
+}

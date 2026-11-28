@@ -32,6 +32,13 @@ have permission to test.
 ends at the new page with a permanent redirect. The old URLs come from a sitemap, a crawl, or a text file.
 See [`cli/README.md`](cli/README.md#check-the-redirects-of-the-old-urls).
 
+## Describe a check in a project file
+
+`webdiff init` writes `webdiff.yml`, a YAML file with the sites, the mapping rules, the crawl settings, and
+the thresholds of a migration check. Then `webdiff site` and `webdiff redirects` read it, so a team can
+commit the check and run it the same way each time. See
+[`cli/README.md`](cli/README.md#project-file).
+
 ## How to run the examples
 
     cargo run --example example

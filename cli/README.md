@@ -233,3 +233,66 @@ complete check.
 | `summary` | `urls`, `skipped` (the URLs that match `--blacklist-url`, with no request), and the count of each result |
 | `fail_on`, `failed` | As for `site` |
 | `results` | For each old URL: `old`, `request`, `expected`, `result`, `final` (the last URL), `error` (or `null`), and `steps`, each with `url`, `status` (or `null` with no response), and `location` (the next URL, or `null`) |
+
+## Project file
+
+A migration check has many inputs. `webdiff.yml` holds them, so a team can commit the check next to its
+migration plan, and run it the same way each time:
+
+```bash
+webdiff init                      # writes a commented example of webdiff.yml
+webdiff site                      # reads webdiff.yml in the current directory
+webdiff redirects --config migration.yml
+```
+
+webdiff reads `webdiff.yml` in the current directory when it exists, or the file of `--config <FILE>`.
+`--no-config` ignores `webdiff.yml`. An option of the command line overrides the same value of the file:
+`--map` replaces the rules of the file, and `--blacklist-url` replaces `crawl.exclude`. A switch, for
+example `--tld`, can only turn a value on.
+
+```yaml
+sites:
+  old:
+    url: https://www.old.example/
+  new:
+    url: https://staging.new.example/
+    basic_auth:
+      user: review
+      password: ${WEBDIFF_NEW_PASSWORD}
+
+map:
+  - prefix: /de/produkte/
+    to: /de/products/
+  - regex: ^/news/(\d{4})/(.*)$
+    to: /blog/$1-$2
+
+crawl:
+  limit: 5000
+  delay_ms: 100
+  exclude: [/search, /cart]
+
+site:
+  fail_on: [missing]
+
+redirects:
+  from: https://www.old.example/sitemap.xml
+  fail_on: [loop, broken, wrong_target]
+```
+
+| Key | Content |
+|-----|---------|
+| `sites.old`, `sites.new` | `url`, and an optional `basic_auth` with `user` and `password`. `site` compares the two sites |
+| `map` | The mapping rules, in order. Each rule has `prefix` or `regex`, and `to`. A regular expression starts with `^` |
+| `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` (a list of regular expressions), and `accept_invalid_certs`, as the global options |
+| `site` | `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `site` |
+| `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new` |
+
+Write no secret into the file. A placeholder `${NAME}` in `basic_auth` takes the value of the environment
+variable `NAME`. When the variable does not exist, the run fails with a message that names it. The reports
+hide the password.
+
+An unknown key or a value of the wrong type is an error that names its position, for example:
+
+```text
+webdiff.yml:12:3: unknown key `limt` in `crawl`. The keys are: limit, delay_ms, depth, tld, exclude, accept_invalid_certs
+```

@@ -42,6 +42,14 @@ pub struct Cli {
     /// trust.
     #[clap(short, long)]
     pub accept_invalid_certs: bool,
+    /// The project file (f0007). By default, webdiff reads `webdiff.yml` in
+    /// the current directory when it exists. An option of the command line
+    /// overrides the same value of the file.
+    #[clap(long, value_name = "FILE", global = true)]
+    pub config: Option<std::path::PathBuf>,
+    /// Do not read `webdiff.yml` in the current directory.
+    #[clap(long, global = true, conflicts_with = "config")]
+    pub no_config: bool,
 }
 
 /// Reads a pattern of `--blacklist-url`. It must be a valid regular

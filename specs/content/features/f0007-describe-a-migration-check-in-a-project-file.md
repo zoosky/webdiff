@@ -174,4 +174,8 @@ redirects:
   `.git/hooks/`, which git runs. Now no part of the path can start with
   `.`, and `Project::check_output` checks the real directory of the
   output before the write. A symbolic link as the output is refused.
+- A third review found that a Windows short name, for example `GIT~1`,
+  names `.git` with no `.`. Now the check of the real path refuses each
+  part that starts with `.`, and a path of the file cannot have `~` or
+  `:`, which also stops an NTFS alternate data stream.
 

@@ -401,8 +401,13 @@ fn read_site_section(reader: &Reader<'_>, node: &Node<'_>) -> Result<SiteSection
 /// [`Project::check_output`] checks its real directory before the write.
 fn read_output(reader: &Reader<'_>, node: &Node<'_>) -> Result<PathBuf, String> {
     let path = PathBuf::from(reader.string(node)?);
+    // `~` and `:` also stop a Windows short name, for example `GIT~1` for
+    // `.git`, and an NTFS alternate data stream, `name:stream`.
     let safe = path.components().all(|part| match part {
-        std::path::Component::Normal(name) => !name.to_string_lossy().starts_with('.'),
+        std::path::Component::Normal(name) => {
+            let name = name.to_string_lossy();
+            !name.starts_with('.') && !name.contains(['~', ':'])
+        }
         std::path::Component::CurDir => true,
         _ => false,
     });
@@ -410,7 +415,7 @@ fn read_output(reader: &Reader<'_>, node: &Node<'_>) -> Result<PathBuf, String> 
         return Err(reader.error(
             &node.path,
             &format!(
-                "`{}` must be a relative path in the directory of the project file, with no `..` and no part that starts with `.`",
+                "`{}` must be a relative path in the directory of the project file, with no `..`, no part that starts with `.`, and no `~` or `:`",
                 Reader::name(&node.path)
             ),
         ));
@@ -452,7 +457,14 @@ impl Project {
                 output.display()
             )
         })?;
-        if !real.starts_with(&base) {
+        // The real path has the real names, also of a Windows short name or
+        // of a name in an other case, so its parts must not start with `.`.
+        let hidden = real.strip_prefix(&base).map(|inside| {
+            inside
+                .components()
+                .any(|part| part.as_os_str().to_string_lossy().starts_with('.'))
+        });
+        if !matches!(hidden, Ok(false)) {
             return Err(leaves());
         }
         if std::fs::symlink_metadata(output).is_ok_and(|meta| meta.file_type().is_symlink()) {
@@ -704,6 +716,8 @@ mod tests {
             ".git/hooks/pre-commit",
             "reports/.GIT/config",
             ".husky/pre-commit",
+            "GIT~1/hooks/pre-commit",
+            "report.json:stream",
         ] {
             let error = load_text(&format!("site:\n  output: \"{path}\"\n")).unwrap_err();
             assert!(
@@ -744,6 +758,10 @@ mod tests {
                 .is_ok()
         );
         assert!(project.check_output(&dir.path().join("site.json")).is_ok());
+        // A real directory that starts with `.`, as the real name of a
+        // Windows short name has it.
+        std::fs::create_dir(dir.path().join(".git")).unwrap();
+        assert!(project.check_output(&dir.path().join(".git/hook")).is_err());
     }
 
     #[test]

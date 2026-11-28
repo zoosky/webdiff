@@ -92,12 +92,32 @@ The table of the problem gives these results now:
 | `^/a/(?<id>.*)$=/b/$idd` | `UnclearReference`: write `${id}d` |
 | `^/a/(.*)$=/b/${1}x` | `/a/x` becomes `/b/xx` |
 
+The code review of PR #21 found a panic, and four smaller points:
+
+- A braced name with a letter outside ASCII that names no group panicked,
+  for example `${grösse}`. The search for a near group sliced the name
+  inside a letter. The search now runs only for a name with no braces,
+  which has only ASCII bytes.
+- `$größe` is the group `gr` and the text `öße`, because a name with no
+  braces has only ASCII letters. When the longer name is a group, the
+  error now says to write `${größe}`.
+- For `$10` with one group, the error says that the group does not exist,
+  and gives `${1}0` for the group 1 and the text `0`.
+- The property tests did not find the panic. They now build the texts from
+  tokens, and a third test builds references with letters outside ASCII.
+  With the old search, two of them fail, with the minimal inputs `aö` and
+  `${größe}`. The test of the groups now checks both ways: a rule parses
+  when, and only when, each reference names a group.
+- `cli/README.md` says that the rules for `$` apply to a regular
+  expression rule only. A prefix rule uses TO as it is.
+
 Tests:
 
-- Unit tests for each row of the table, for each rule of the parser, and
-  for the error messages.
-- Two property tests: the pieces expand as `Regex::replace` does, and a
-  rule that parses refers only to groups that exist.
+- Unit tests for each row of the table, for each rule of the parser, for
+  letters outside ASCII, and for the error messages.
+- Three property tests: the pieces expand as `Regex::replace` does, a
+  reference with any name gives no panic, and a rule parses when, and only
+  when, each reference names a group.
 - `a_rule_with_a_group_that_does_not_exist_is_a_usage_error` in
   `cli/tests/site.rs` checks the exit status 2 and the message.
 

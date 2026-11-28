@@ -56,9 +56,10 @@ A rule has the form `FROM=TO`. The first `=` separates FROM and TO. Give `--map`
 A rule changes only the path. The query stays as it is, so TO cannot have a `?`, a `#`, or a host. Write
 `\x3D` for an `=` in a regular expression.
 
-Each group in TO must exist in FROM, or the rule is a usage error. A name after `$` includes all the letters,
-digits, and `_` that follow, so `$1x` is the group `1x`. Write `${1}x` for the group 1 and the text `x`.
-Write `$$` for a `$`.
+In a regular expression rule, each group in TO must exist in FROM, or the rule is a usage error. A name after
+`$` includes all the ASCII letters, digits, and `_` that follow, so `$1x` is the group `1x`. Write `${1}x`
+for the group 1 and the text `x`, and `${größe}` for a name with other letters. Write `$$` for a `$`. A
+prefix rule uses TO as it is, with each `$`.
 
 A rule matches the decoded path. Write `--map /de/größe/=/de/size/` or `--map "/my page/=/pages/"`, not the
 percent-encoded form. A prefix rule also accepts the encoded form.

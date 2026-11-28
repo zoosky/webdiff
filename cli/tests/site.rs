@@ -197,7 +197,11 @@ fn a_rule_with_a_group_that_does_not_exist_is_a_usage_error() {
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("refers to `$1x`, which is the name of no group. Write `${1}x`"),
+        stderr.contains("refers to `$1x`, but its regular expression has no such group"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("To refer to the group in the braces, write `${1}x`"),
         "{stderr}"
     );
 }

@@ -54,18 +54,20 @@ pub enum RuleError {
         /// The reference in TO, for example `$2`.
         reference: String,
     },
-    /// TO of a regex rule has a reference with text after the group in the
-    /// same name, for example `$1x`. The `regex` crate reads `$1x` as the
-    /// group `1x`, not as the group `1` and the text `x`.
+    /// TO of a regex rule has a reference with no braces that names no
+    /// group, but a group is near. The `regex` crate reads `$1x` as the
+    /// group `1x`, not as the group `1` and the text `x`. It reads `$größe`
+    /// as the group `gr` and the text `öße`.
     #[error(
-        "the mapping rule `{rule}` refers to `{reference}`, which is the name of no group. Write `{suggestion}` to put text after a group"
+        "the mapping rule `{rule}` refers to `{reference}`, but its regular expression has no such group. To refer to the group in the braces, write `{suggestion}`"
     )]
     UnclearReference {
         /// The text of the rule.
         rule: String,
-        /// The reference in TO, for example `$1x`.
+        /// The reference in TO, as the `regex` crate reads it, for example
+        /// `$1x`.
         reference: String,
-        /// The reference with braces, for example `${1}x`.
+        /// The form with braces, for example `${1}x` or `${größe}`.
         suggestion: String,
     },
 }
@@ -83,7 +85,9 @@ pub enum RuleError {
 ///   [`regex`](https://docs.rs/regex) crate. TO can use the capture groups
 ///   (`$1`, `${name}`). Write `\x3D` for an `=` in the expression. Write
 ///   `${1}x` for the group 1 and the text `x`, because `$1x` is the group
-///   `1x`. Write `$$` for a `$`. Each group in TO must exist in FROM.
+///   `1x`. A name with no braces has only ASCII letters, digits, and `_`, so
+///   write `${größe}` for a group with other letters. Write `$$` for a `$`.
+///   Each group in TO must exist in FROM.
 ///
 /// A rule changes only the path. The query of the URL stays as it is, so TO
 /// cannot have a `?`, a `#`, or a host.
@@ -298,37 +302,72 @@ fn refers_to_group(pattern: &Regex, name: &str) -> bool {
 ///
 /// # Errors
 ///
-/// - [`RuleError::UnclearReference`] when a reference with no braces starts
-///   with the name of a group, for example `$1x` or `$idd` with the group
-///   `id`. The error gives the form with braces.
+/// - [`RuleError::UnclearReference`] for a reference with no braces that
+///   names no group, when a group is near (see [`braced_form`]). Examples
+///   are `$1x`, and `$idd` with the group `id`.
 /// - [`RuleError::UnknownGroup`] for each other reference to a group that
 ///   does not exist, also `${}`.
 fn check_references(rule: &str, pattern: &Regex, to: &str) -> Result<(), RuleError> {
-    for piece in pieces(to) {
+    let pieces = pieces(to);
+    for (index, piece) in pieces.iter().enumerate() {
         let Piece::Reference(reference) = piece else {
             continue;
         };
         if refers_to_group(pattern, reference.name) {
             continue;
         }
-        // The name has only ASCII bytes, so each index is a char boundary.
-        let group = (1..reference.name.len())
-            .rev()
-            .find(|&len| refers_to_group(pattern, &reference.name[..len]));
-        if let Some(len) = group.filter(|_| !reference.braced) {
-            let (group, text) = reference.name.split_at(len);
-            return Err(RuleError::UnclearReference {
+        let suggestion = if reference.braced {
+            None
+        } else {
+            braced_form(pattern, reference.name, pieces.get(index + 1))
+        };
+        return Err(match suggestion {
+            Some(suggestion) => RuleError::UnclearReference {
                 rule: rule.to_owned(),
                 reference: reference.text.to_owned(),
-                suggestion: format!("${{{group}}}{text}"),
-            });
-        }
-        return Err(RuleError::UnknownGroup {
-            rule: rule.to_owned(),
-            reference: reference.text.to_owned(),
+                suggestion,
+            },
+            None => RuleError::UnknownGroup {
+                rule: rule.to_owned(),
+                reference: reference.text.to_owned(),
+            },
         });
     }
     Ok(())
+}
+
+/// The form with braces of the reference `$name`, which names no group,
+/// when the user probably means a group. `next` is the piece after the
+/// reference.
+///
+/// - The name and the letters after it name a group: `$größe` is the group
+///   `gr` and the text `öße`, because a name with no braces has only ASCII
+///   letters. So write `${größe}`.
+/// - A start of the name names a group: write `${1}x` for `$1x`, and
+///   `${1}0` for `$10` with one group.
+///
+/// Returns `None` when no group is near.
+fn braced_form(pattern: &Regex, name: &str, next: Option<&Piece<'_>>) -> Option<String> {
+    if let Some(Piece::Text(text)) = next {
+        let len: usize = text
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .map(char::len_utf8)
+            .sum();
+        let longer = format!("{name}{}", &text[..len]);
+        if len > 0 && refers_to_group(pattern, &longer) {
+            return Some(format!("${{{longer}}}"));
+        }
+    }
+    // A name with no braces has only ASCII bytes (see `pieces`), so each
+    // index is a char boundary.
+    (1..name.len())
+        .rev()
+        .find(|&len| refers_to_group(pattern, &name[..len]))
+        .map(|len| {
+            let (group, text) = name.split_at(len);
+            format!("${{{group}}}{text}")
+        })
 }
 
 impl fmt::Display for MapRule {
@@ -551,6 +590,47 @@ mod tests {
     }
 
     #[test]
+    fn a_reference_with_other_letters_does_not_panic() {
+        // A braced name can have each letter. No group has the name.
+        for text in [
+            r"^/a/(.*)$=/b/${grösse}",
+            r"^/a/(.*)$=/b/${ü}",
+            r"^/a/(.*)$=/b/${ü1x}",
+        ] {
+            assert!(
+                matches!(text.parse::<MapRule>(), Err(RuleError::UnknownGroup { .. })),
+                "{text}"
+            );
+        }
+        // With no braces, the name has only ASCII letters: `$größe` is the
+        // group `gr` and the text `öße`.
+        assert!(matches!(
+            r"^/de/(?<größe>.*)$=/de/size/$größe".parse::<MapRule>(),
+            Err(RuleError::UnclearReference { reference, suggestion, .. })
+                if reference == "$gr" && suggestion == "${größe}"
+        ));
+        assert_eq!(
+            rule(r"^/de/(?<größe>.*)$=/de/size/${größe}")
+                .apply("/de/xl")
+                .as_deref(),
+            Some("/de/size/xl")
+        );
+        // `$1ö` is the group 1 and the text `ö`.
+        assert_eq!(
+            rule(r"^/a/(.*)$=/b/$1ö").apply("/a/x").as_deref(),
+            Some("/b/xö")
+        );
+    }
+
+    #[test]
+    fn a_prefix_rule_does_not_read_references() {
+        assert_eq!(
+            rule("/old/=/a$$b/$1/").apply("/old/x").as_deref(),
+            Some("/a$$b/$1/x")
+        );
+    }
+
+    #[test]
     fn a_dollar_sign_with_no_group_stays_text() {
         for (text, expected) in [
             (r"^/a/(.*)$=/b/$$1", "/b/$1"),
@@ -595,9 +675,18 @@ mod tests {
         let error = r"^/a/(.*)$=/b/$1x".parse::<MapRule>().unwrap_err();
         assert_eq!(
             error.to_string(),
-            "the mapping rule `^/a/(.*)$=/b/$1x` refers to `$1x`, which is the name of no group. \
-             Write `${1}x` to put text after a group"
+            "the mapping rule `^/a/(.*)$=/b/$1x` refers to `$1x`, but its regular expression has \
+             no such group. To refer to the group in the braces, write `${1}x`"
         );
+        // `$10` is the group 10. The error also gives the group 1.
+        let error = r"^/a/(.*)$=/b/$10".parse::<MapRule>().unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("refers to `$10`, but its regular expression has no such group"),
+            "{error}"
+        );
+        assert!(error.to_string().ends_with("write `${1}0`"), "{error}");
         let error = r"^/a/(.*)$=/b/$2".parse::<MapRule>().unwrap_err();
         assert_eq!(
             error.to_string(),
@@ -749,18 +838,26 @@ mod tests {
                 .collect()
         }
 
-        /// A replacement text from the characters that the parser treats in
-        /// a special way.
+        /// The regular expression of the property tests. It has the groups
+        /// 1 to 3, `id`, and `ö`, and it matches `/a/news/2024`.
+        const PATTERN: &str = r"^/a/(?<id>[a-z]+)/(\d+)(?<ö>x?)$";
+
+        /// A replacement text from the tokens that the parser treats in a
+        /// special way. Tokens, not single characters, so `${`, `$$`, and
+        /// names with letters outside ASCII come often.
         fn replacement() -> impl Strategy<Value = String> {
-            let chars = vec!['$', '{', '}', '0', '1', '2', 'i', 'd', 'x', '_', '-', '/'];
-            prop::collection::vec(prop::sample::select(chars), 0..16)
-                .prop_map(|chars| chars.into_iter().collect())
+            let tokens = vec![
+                "$", "${", "}", "$$", "0", "1", "2", "3", "10", "id", "idd", "x", "_", "-", "/",
+                "ö", "größe",
+            ];
+            prop::collection::vec(prop::sample::select(tokens), 0..10)
+                .prop_map(|tokens| tokens.concat())
         }
 
         proptest! {
             #[test]
             fn the_pieces_expand_as_the_regex_crate_does(replacement in replacement()) {
-                let pattern = Regex::new(r"^/a/(?<id>[a-z]+)/(\d+)$").unwrap();
+                let pattern = Regex::new(PATTERN).unwrap();
                 let path = "/a/news/2024";
                 let captures = pattern.captures(path).unwrap();
                 prop_assert_eq!(
@@ -770,20 +867,33 @@ mod tests {
             }
 
             #[test]
-            fn a_rule_that_parses_refers_only_to_groups_that_exist(replacement in replacement()) {
-                let text = format!(r"^/a/(?<id>[a-z]+)/(\d+)$=/{replacement}");
-                prop_assume!(is_path(&format!("/{replacement}")));
-                if text.parse::<MapRule>().is_ok() {
-                    for piece in pieces(&replacement) {
-                        if let Piece::Reference(reference) = piece {
-                            prop_assert!(
-                                matches!(reference.name, "0" | "1" | "2" | "id")
-                                    || reference.name.parse::<usize>().is_ok_and(|n| n <= 2),
-                                "{}", reference.text
-                            );
-                        }
-                    }
+            fn a_reference_with_any_name_gives_a_result_and_no_panic(
+                name in "[a-z0-9_öß]{0,6}",
+                braced in any::<bool>(),
+            ) {
+                let to = if braced { format!("/b/${{{name}}}") } else { format!("/b/${name}") };
+                let text = format!("{PATTERN}={to}");
+                // The rule parses, or it gives an error of the references.
+                match text.parse::<MapRule>() {
+                    Ok(_) | Err(RuleError::UnknownGroup { .. } | RuleError::UnclearReference { .. }) => {}
+                    Err(other) => prop_assert!(false, "{other}"),
                 }
+            }
+
+            #[test]
+            fn a_rule_parses_when_each_reference_names_a_group(replacement in replacement()) {
+                let to = format!("/{replacement}");
+                prop_assume!(is_path(&to));
+                // The groups of PATTERN: 0 to 3, `id`, and `ö`.
+                let exists = |name: &str| {
+                    matches!(name, "id" | "ö") || name.parse::<usize>().is_ok_and(|n| n <= 3)
+                };
+                let all_exist = pieces(&replacement).iter().all(|piece| match piece {
+                    Piece::Text(_) => true,
+                    Piece::Reference(reference) => exists(reference.name),
+                });
+                let parsed = format!("{PATTERN}={to}").parse::<MapRule>();
+                prop_assert_eq!(parsed.is_ok(), all_exist, "{:?}", parsed.err());
             }
 
             #[test]

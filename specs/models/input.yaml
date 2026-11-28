@@ -1,0 +1,37 @@
+name: Input
+description: >-
+  Raw input material -- artifacts, reviews, and transcripts to be ingested
+  into the project. Lives under specs/content/input/ in the
+  YYYY-MM-DD-slug.md namespace. Not a work item: it is not registered in a
+  tracker.
+
+# Raw input is not a work item, so it carries no alias or uid: it has no
+# number namespace and no cross-reference identity.
+fields:
+  date:
+    type: date
+    required: true
+    label: Date
+    description: >-
+      The day the input was created. The filename date must match this value.
+  source:
+    type: string
+    required: false
+    label: Source
+    description: Where the input came from, e.g. "code review" or "user report".
+  ingested:
+    type: enum
+    values: [pending, ingested, rejected]
+    required: false
+    default: pending
+    label: Ingested
+    description: >-
+      Whether the input has been ingested into the project (as specs, bug
+      reports, or code). "pending" means not yet ingested.
+
+# Date-prefixed input file: YYYY-MM-DD-slug.md. The {date} segment
+# cross-validates against the `date` frontmatter.
+filename:
+  file:
+    pattern: "{date}-{slug}.md"
+    description: Input file, YYYY-MM-DD + slug.

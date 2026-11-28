@@ -1,3 +1,10 @@
+---
+title: "Code review: webdiff"
+date: 2026-11-28
+source: agent session
+ingested: pending
+---
+
 I'll start by exploring the project structure and the specs directory to understand the requirements.
 
 Now let me explore the code structure.

@@ -35,6 +35,6 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0015](b0015-a-regex-mapping-rule-with-an-invalid-group-reference-gives-a-wrong-expected-url.md) | A regex mapping rule with an invalid group reference gives a wrong expected URL | [PR #21](https://github.com/zoosky/webdiff/pull/21) |
 | [b0019](b0019-a-link-can-send-the-crawl-to-an-other-port-of-the-start-host-or-to-a-proxy-host.md) | A link can send the crawl to an other port of the start host or to a proxy host | [PR #22](https://github.com/zoosky/webdiff/pull/22) |
 | [b0005](b0005-four-global-cli-flags-have-no-effect.md) | Four global CLI flags have no effect | [PR #23](https://github.com/zoosky/webdiff/pull/23) |
-| [b0008](b0008-a-failed-request-in-fetch-page-html-raw-looks-like-200-ok.md) | A failed request in fetch_page_html_raw looks like 200 OK | PR pending |
-| [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | fetch_page_html_raw reports a redirect that did not happen | PR pending |
-| [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | fetch_page_html_raw loses the final URL of an error status | PR pending |
+| [b0008](b0008-a-failed-request-in-fetch-page-html-raw-looks-like-200-ok.md) | A failed request in fetch_page_html_raw looks like 200 OK | [PR #24](https://github.com/zoosky/webdiff/pull/24) |
+| [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | fetch_page_html_raw reports a redirect that did not happen | [PR #24](https://github.com/zoosky/webdiff/pull/24) |
+| [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | fetch_page_html_raw loses the final URL of an error status | [PR #24](https://github.com/zoosky/webdiff/pull/24) |

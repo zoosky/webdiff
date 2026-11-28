@@ -3,7 +3,7 @@ title: 'B0009: fetch_page_html_raw reports a redirect that did not happen'
 uid: 01a21f6f-3ed7-7244-bf49-6519e3145809
 alias: b0009
 state: resolved
-fixed_in: ""
+fixed_in: 'PR #24'
 affects: webdiff library
 file_refs:
   - webdiff/src/utils/mod.rs
@@ -12,7 +12,7 @@ related: [b0008, b0010, f0005, f0015]
 
 # B0009: fetch_page_html_raw reports a redirect that did not happen
 
-**Status:** Resolved (2026-11-28)
+**Status:** Resolved (2026-11-28, PR #24)
 **Priority:** P2. A redirect check (f0005) would report a redirect for each
 URL that is not in the normalized form
 **Affects:** the public function `webdiff::utils::fetch_page_html_raw`

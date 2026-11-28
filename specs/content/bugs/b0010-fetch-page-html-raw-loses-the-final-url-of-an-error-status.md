@@ -3,7 +3,7 @@ title: 'B0010: fetch_page_html_raw loses the final URL of an error status'
 uid: 01a21f6f-3ee0-71e8-acb5-0cba3ec65f0c
 alias: b0010
 state: resolved
-fixed_in: ""
+fixed_in: 'PR #24'
 affects: webdiff library
 file_refs:
   - webdiff/src/utils/mod.rs
@@ -13,7 +13,7 @@ related: [b0008, b0009, f0005, f0015]
 
 # B0010: fetch_page_html_raw loses the final URL of an error status
 
-**Status:** Resolved (2026-11-28)
+**Status:** Resolved (2026-11-28, PR #24)
 **Priority:** P2. A migration check must show where an old URL goes, also
 when the target page is missing
 **Affects:** the public function `webdiff::utils::fetch_page_html_raw`

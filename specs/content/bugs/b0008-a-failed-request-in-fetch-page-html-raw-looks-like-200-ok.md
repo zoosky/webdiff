@@ -2,7 +2,7 @@
 title: 'B0008: A failed request in fetch_page_html_raw looks like 200 OK'
 alias: b0008
 state: resolved
-fixed_in: ""
+fixed_in: 'PR #24'
 affects: webdiff library
 file_refs:
   - webdiff/src/utils/mod.rs
@@ -12,7 +12,7 @@ uid: 01a21f0e-67d5-7393-960a-c0dd0736becf
 
 # B0008: A failed request in fetch_page_html_raw looks like 200 OK
 
-**Status:** Resolved (2026-11-28)
+**Status:** Resolved (2026-11-28, PR #24)
 **Priority:** P2. For a tool that checks whether pages exist, a page that
 cannot be reached must never look like a success
 **Affects:** the public function `webdiff::utils::fetch_page_html_raw`

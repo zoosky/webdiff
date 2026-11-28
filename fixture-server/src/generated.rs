@@ -1,7 +1,7 @@
 //! Generated sites: an old site and a new site of any size.
 //!
-//! The fixture sites in `sites/` have a few pages. A test of a large crawl,
-//! and a benchmark, need many pages. [`generate`]
+//! The fixture sites in `sites/` have a few pages. A test of a large crawl
+//! needs many pages. [`generate`]
 //! writes two sites with a known set of differences into a sites directory.
 //! A run of `webdiff site` on them must give the counts of [`Expected`].
 //!

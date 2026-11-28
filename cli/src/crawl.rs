@@ -12,11 +12,10 @@ use crate::options::Cli;
 /// The maximum number of requests that the crawl of one site sends at the
 /// same time.
 ///
-/// Without a limit, `spider` derives the concurrency from the CPU count: 20
-/// on a CI runner with 4 vCPUs, and 144 on a machine with 12 cores. With
-/// 144, the crawl opened a new TCP connection for almost each request
-/// (b0013). A fixed limit also gives the same load on each machine, which is
-/// polite to the site.
+/// Without a limit, the crawl opened a new TCP connection for almost each
+/// request (b0013). With a limit of N, it opens about N connections. A fixed
+/// limit also gives the same load on each machine, which is polite to the
+/// site.
 ///
 /// `cli/tests/large_site.rs` has a copy of this value. Change both.
 pub const CONCURRENCY: usize = 16;
@@ -68,9 +67,10 @@ pub fn website(url: &str, cli: &Cli) -> Result<Website, String> {
 /// Crawls `website` and collects each page that the crawl requested.
 ///
 /// The collector is a callback of `spider` that runs in the crawl task of
-/// each page, before the crawl follows the links of the page. So the
-/// collector cannot fall behind and lose a page, as the earlier page channel
-/// did (b0012), and `spider` holds no page for a subscriber.
+/// each page, before the crawl follows the links of the page. There is no
+/// queue between the crawl and the collector, so no page can get lost, as
+/// with the earlier page channel (b0012). Also, `spider` holds no page for a
+/// subscriber.
 pub async fn crawl(mut website: Website) -> Crawl {
     let collected = Arc::new(Mutex::new(Crawl::default()));
     let sink = Arc::clone(&collected);

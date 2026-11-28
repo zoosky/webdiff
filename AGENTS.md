@@ -269,9 +269,9 @@ These failures exist before your change. The bug reports in `specs/content/bugs/
   - `fixture-server/sites/README.md` lists the sites (`site-a`, `site-b`, `staging`) and each known
     difference between them. A change to a fixture site updates that list in the same commit.
   - A site defines redirects, status codes, delays, truncated bodies, and Basic Auth in its `_routes.toml`.
-  - Each server records its requests (`requests()`, `requested_paths()`) with the time of arrival
-    (`received`) and the TCP connection (`connection`), so a test can check what a crawl sent, and when.
-    `connections()` counts the TCP connections.
+  - Each server records its requests (`requests()`, `requested_paths()`). Each request has the time of
+    arrival (`received`) and the TCP connection (`connection`). So a test can check what a crawl sent, and
+    when. `connections()` counts the TCP connections that the server accepted.
   - For a large crawl, `webdiff_fixture_server::generated::generate(dir, articles)` writes an old site and a
     new site of any size, with known differences. `cli/tests/large_site.rs` uses sites of 1,000 articles.
   - A CLI test runs the binary with `Command::new(env!("CARGO_BIN_EXE_webdiff"))`.

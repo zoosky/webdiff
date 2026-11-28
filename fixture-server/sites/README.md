@@ -65,8 +65,8 @@ page links to `/private/`), and a `sitemap.xml` with their own pages.
 ## Generated sites
 
 `webdiff_fixture_server::generated::generate(dir, articles)` writes the sites
-`old` and `new` into `dir`, for a test of a large crawl and for the
-benchmark. Start a server for each with `Options { sites_dir: dir, .. }`.
+`old` and `new` into `dir`, for a test of a large crawl. Start a server for
+each with `Options { sites_dir: dir, .. }`.
 Each site has a start page, one section page for each 50 articles, and the
 articles. The new site has these differences:
 

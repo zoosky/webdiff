@@ -71,14 +71,16 @@ fn the_crawl_reuses_its_connections() {
 
     assert_complete(&site(&old, &new), expected, &old, &new);
 
-    // Each crawl task keeps its connection, so a crawl of about 1,000 pages
-    // needs about CONCURRENCY connections, not one for each request.
+    // With a limit of N requests at the same time, the crawl opened about N
+    // connections. Without the limit, it opened about one for each request.
     for server in [&old, &new] {
-        let requests = server.requests().len();
+        let requests = server.requests();
+        assert!(requests.iter().all(|r| r.connection.is_some()));
         let connections = server.connections();
         assert!(
-            connections <= 2 * CONCURRENCY,
-            "{connections} connections for {requests} requests"
+            (1..=2 * CONCURRENCY).contains(&connections),
+            "{connections} connections for {} requests",
+            requests.len()
         );
     }
 }

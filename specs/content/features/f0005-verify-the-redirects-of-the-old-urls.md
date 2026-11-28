@@ -135,7 +135,11 @@ The code review of PR #25 found these points, and the PR closes them:
 - **An internal `--target`:** the guard trusted only `--host`, so a check
   after the cutover failed on an internal network. The guard now trusts
   the service of `--target` too, with its own record of its first DNS
-  answer (`Learned::target_internal`).
+  answer (`Learned::target_internal`). An automated security review found
+  that an other port of an internal target name then passed, because the
+  resolver trusts the name. The policy now classes the target host as it
+  classes the start host, and it refuses an other port or scheme of an
+  internal target host, or of one with no known address.
 - **The step limit:** the check followed one redirect less than
   `max_steps`. With `--max-redirects 10`, a good chain of 10 redirects
   was `chain_too_long`. `max_steps` is now at least `--max-redirects` + 1.

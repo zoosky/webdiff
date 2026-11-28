@@ -37,12 +37,24 @@ pub(super) enum StartClass {
 impl StartClass {
     /// The class of the host of `start`, with the record of the resolver.
     pub(super) fn of(start: &Url, learned: &Learned) -> Self {
-        if is_internal(start) {
+        Self::with_pin(start, learned.start_internal.as_ref())
+    }
+
+    /// The class of the host of the target service `target` (see `apply`),
+    /// with the record of the resolver.
+    fn of_target(target: &Url, learned: &Learned) -> Self {
+        Self::with_pin(target, learned.target_internal.as_ref())
+    }
+
+    /// The class of the host of `url`, with `pin`, the internal addresses of
+    /// the first answer for its name.
+    fn with_pin(url: &Url, pin: Option<&HashSet<IpAddr>>) -> Self {
+        if is_internal(url) {
             Self::Internal
-        } else if host_ip(start).is_some() {
+        } else if host_ip(url).is_some() {
             Self::Public
         } else {
-            match &learned.start_internal {
+            match pin {
                 None => Self::Unknown,
                 Some(internal) if internal.is_empty() => Self::Public,
                 Some(_) => Self::Internal,
@@ -61,6 +73,9 @@ struct Rules<'a> {
     limit: usize,
     /// The class of the start host.
     start_class: StartClass,
+    /// The class of the host of `target`. [`StartClass::Public`] with no
+    /// target.
+    target_class: StartClass,
     /// The proxy hosts, as [`host_key`] gives them.
     proxy_hosts: &'a [String],
     /// The addresses of the proxy hosts (see [`Learned::proxy_addrs`]).
@@ -146,6 +161,23 @@ fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect 
             }
         }
     }
+    // The same rule for the host of the target service, which the resolver
+    // trusts as it trusts the start host.
+    if let Some(service) = rules.target
+        && same_host(service, target)
+    {
+        match rules.target_class {
+            StartClass::Public => {}
+            StartClass::Internal => {
+                return Redirect::Refuse("a redirect to an other internal service");
+            }
+            StartClass::Unknown => {
+                return Redirect::Refuse(
+                    "a redirect to an other port or scheme of a target host with no known address",
+                );
+            }
+        }
+    }
     Redirect::Follow
 }
 
@@ -206,6 +238,9 @@ pub(super) fn decide(
         target: context.service,
         limit: context.limit,
         start_class: StartClass::of(context.start, &learned),
+        target_class: context.service.map_or(StartClass::Public, |service| {
+            StartClass::of_target(service, &learned)
+        }),
         proxy_hosts: context.proxy_hosts,
         proxy_addrs: &learned.proxy_addrs,
         proxy_pending: !learned.proxy_pending.is_empty(),
@@ -287,6 +322,7 @@ mod tests {
             target: None,
             limit: 7,
             start_class,
+            target_class: StartClass::Public,
             proxy_hosts: &proxy_hosts,
             proxy_addrs: &proxy_addrs,
             proxy_pending,
@@ -541,6 +577,7 @@ mod tests {
             target: Some(&service),
             limit: 7,
             start_class: StartClass::Internal,
+            target_class: StartClass::Internal,
             proxy_hosts: &proxy_hosts,
             proxy_addrs: &proxy_addrs,
             proxy_pending: false,
@@ -562,6 +599,54 @@ mod tests {
             redirect_decision(&without, &to, 1),
             Redirect::Refuse(_)
         ));
+    }
+
+    #[test]
+    fn an_other_port_of_an_internal_target_name_is_refused() {
+        // The resolver trusts the target name, so the policy must refuse its
+        // other services, as for the start host.
+        let start = url("http://old.staging.corp/");
+        let service = url("http://new.staging.corp/");
+        let proxy_hosts: [String; 0] = [];
+        let proxy_addrs = HashSet::new();
+        let user = RegexSet::empty();
+        let internal = Rules {
+            start: &start,
+            target: Some(&service),
+            limit: 7,
+            start_class: StartClass::Internal,
+            target_class: StartClass::Internal,
+            proxy_hosts: &proxy_hosts,
+            proxy_addrs: &proxy_addrs,
+            proxy_pending: false,
+            user: &user,
+        };
+        let unknown = Rules {
+            target_class: StartClass::Unknown,
+            ..internal
+        };
+        let public = Rules {
+            target_class: StartClass::Public,
+            ..internal
+        };
+        let same = url("http://new.staging.corp/de/products/");
+        let other_port = url("http://new.staging.corp:2375/containers/json");
+        let other_scheme = url("https://new.staging.corp/");
+        for rules in [&internal, &unknown, &public] {
+            assert_eq!(redirect_decision(rules, &same, 1), Redirect::Follow);
+        }
+        for target in [&other_port, &other_scheme] {
+            assert_eq!(
+                redirect_decision(&internal, target, 1),
+                Redirect::Refuse("a redirect to an other internal service"),
+                "{target}"
+            );
+            assert!(matches!(
+                redirect_decision(&unknown, target, 1),
+                Redirect::Refuse(_)
+            ));
+            assert_eq!(redirect_decision(&public, target, 1), Redirect::Follow);
+        }
     }
 
     #[test]

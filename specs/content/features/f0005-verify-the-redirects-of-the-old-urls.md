@@ -119,4 +119,9 @@ The implementation follows these rules:
 - The sitemap reader finds the `<loc>` elements in the text, with no XML
   parser. It decodes the XML entities and a CDATA section, and it follows
   a sitemap index for one level.
+- One client with one guard fetches each sitemap. The start of the guard
+  is the `--from` URL, which the user gave. A sitemap of an index goes
+  through `Guard::check_redirect` first, so an index cannot send the fetch
+  to an internal service. An automated security review found that a new
+  guard for each child sitemap trusted the child as a start.
 - Each request has a time limit of 30 seconds.

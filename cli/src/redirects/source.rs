@@ -130,30 +130,45 @@ async fn from_crawl(start: &Url, cli: &Cli) -> Result<Vec<Url>, String> {
 
 /// The URLs of the sitemap at `url`. A sitemap index gives the URLs of its
 /// sitemaps, for one level and at most [`SITEMAP_LIMIT`] sitemaps.
+///
+/// One client fetches each sitemap. Its guard has `url` as the start, the
+/// URL that the user gave. A sitemap of an index is a URL of the site, so
+/// the guard decides about it as about a redirect: a sitemap on an internal
+/// service of an other host is an error.
 async fn from_sitemap(url: &Url, cli: &Cli) -> Result<Vec<Url>, String> {
-    let document = fetch_sitemap(url, cli).await?;
+    let builder = ClientBuilder::new()
+        .danger_accept_invalid_certs(cli.accept_invalid_certs)
+        .user_agent(concat!("webdiff/", env!("CARGO_PKG_VERSION")))
+        .timeout(super::TIMEOUT);
+    let (builder, guard) = guard::apply(builder, url, 10, guard::proxy_hosts(), RegexSet::empty());
+    let client = builder
+        .build()
+        .map_err(|error| format!("The sitemap {} cannot be read: {error}.", shown(url)))?;
+    guard.learn().await;
+
+    let document = fetch_sitemap(&client, url).await?;
     if !document.contains("<sitemapindex") {
         return Ok(locations(&document));
     }
     let mut urls = Vec::new();
     for sitemap in locations(&document).into_iter().take(SITEMAP_LIMIT) {
-        let document = fetch_sitemap(&sitemap, cli).await?;
+        guard.check_redirect(&sitemap, 1).map_err(|reason| {
+            format!(
+                "The sitemap index {} lists {}, and the guard refuses it: {reason}.",
+                shown(url),
+                shown(&sitemap)
+            )
+        })?;
+        let document = fetch_sitemap(&client, &sitemap).await?;
         urls.extend(locations(&document));
     }
     Ok(urls)
 }
 
-/// The text of the sitemap at `url`, with a client that has the guard of
-/// the crawl, with `url` as the start URL.
-async fn fetch_sitemap(url: &Url, cli: &Cli) -> Result<String, String> {
+/// The text of the sitemap at `url`.
+async fn fetch_sitemap(client: &webdiff::Client, url: &Url) -> Result<String, String> {
     let fail = |reason: String| format!("The sitemap {} cannot be read: {reason}.", shown(url));
-    let builder = ClientBuilder::new()
-        .danger_accept_invalid_certs(cli.accept_invalid_certs)
-        .user_agent(concat!("webdiff/", env!("CARGO_PKG_VERSION")));
-    let (builder, guard) = guard::apply(builder, url, 10, guard::proxy_hosts(), RegexSet::empty());
-    let client = builder.build().map_err(|error| fail(error.to_string()))?;
-    guard.learn().await;
-    let page = fetch_page_html_raw(url.as_str(), &client)
+    let page = fetch_page_html_raw(url.as_str(), client)
         .await
         .map_err(|error| fail(error.to_string()))?;
     let Some(content) = page.content else {

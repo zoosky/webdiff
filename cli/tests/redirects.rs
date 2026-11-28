@@ -351,3 +351,78 @@ fn a_source_with_no_url_is_an_error() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be read"));
 }
+
+/// A server for a site with a sitemap index that lists `children`, and a
+/// sitemap `child.xml` with one URL.
+fn sitemap_index(dir: &Path, children: &[&str]) -> FixtureServer {
+    let site = dir.join("indexed");
+    std::fs::create_dir_all(&site).unwrap();
+    std::fs::write(site.join("index.html"), "<html></html>").unwrap();
+    let entries: String = children
+        .iter()
+        .map(|child| format!("<sitemap><loc>{child}</loc></sitemap>"))
+        .collect();
+    std::fs::write(
+        site.join("sitemap.xml"),
+        format!("<?xml version=\"1.0\"?><sitemapindex>{entries}</sitemapindex>"),
+    )
+    .unwrap();
+    std::fs::write(
+        site.join("child.xml"),
+        "<urlset><url><loc>http://www.old.example/about.html</loc></url></urlset>",
+    )
+    .unwrap();
+    let options = Options {
+        sites_dir: dir.to_path_buf(),
+        ..Default::default()
+    };
+    FixtureServer::start_with("indexed", options).unwrap()
+}
+
+#[test]
+fn a_sitemap_index_gives_the_urls_of_its_sitemaps() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = sitemap_index(dir.path(), &["{{origin}}/child.xml"]);
+    let new = FixtureServer::start("site-b").unwrap();
+    let (sitemap, host) = (old.url_for("/sitemap.xml"), new.url());
+
+    let output = webdiff(&[
+        "redirects",
+        "--from",
+        &sitemap,
+        "--host",
+        &host,
+        "--format",
+        "json",
+    ]);
+
+    let report = report(&output);
+    assert_eq!(report["summary"]["urls"], 1);
+    assert_eq!(report["summary"]["ok"], 1);
+    assert_eq!(old.requested_paths(), ["/sitemap.xml", "/child.xml"]);
+}
+
+#[test]
+fn the_guard_refuses_a_sitemap_on_an_internal_service() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = sitemap_index(
+        dir.path(),
+        &["http://169.254.169.254/latest/meta-data/sitemap.xml"],
+    );
+    let sitemap = old.url_for("/sitemap.xml");
+
+    let output = webdiff(&[
+        "redirects",
+        "--from",
+        &sitemap,
+        "--host",
+        "http://127.0.0.1:9",
+    ]);
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("and the guard refuses it: a redirect to an other internal service"),
+        "{stderr}"
+    );
+}

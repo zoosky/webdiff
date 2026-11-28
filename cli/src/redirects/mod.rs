@@ -34,7 +34,7 @@ const CONCURRENCY: usize = crate::crawl::CONCURRENCY;
 /// [`Options::max_steps`]).
 const MAX_STEPS: usize = 10;
 
-/// The time limit of one request.
+/// The time limit of one request, also of a sitemap.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The arguments of the `redirects` command.

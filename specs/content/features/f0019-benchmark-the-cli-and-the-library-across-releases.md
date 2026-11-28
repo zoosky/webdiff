@@ -17,7 +17,7 @@ related: [f0016, b0012, b0013]
 
 # F0019: Benchmark the CLI and the library across releases
 
-**Status:** Done (2026-11-28)
+**Status:** Done (2026-11-28, PR #13)
 **Priority:** P2. The user asked for a performance record across releases
 **Dependencies:** f0002 (the fixture server), f0004 (`webdiff site`)
 
@@ -52,7 +52,7 @@ The user chose these two options on 2026-11-28:
 
 ## Result
 
-Delivered on 2026-11-28.
+Delivered in PR #13 on 2026-11-28.
 
 - `bench/` (package `webdiff-bench`, `publish = false`) has these
   subcommands:

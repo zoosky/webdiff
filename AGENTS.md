@@ -8,7 +8,8 @@
 2. **Create a branch first.** Use `git checkout -b feature/<name>` or `fix/<name>`.
 3. **Run the quality gate before you commit.** See [Quality gate](#quality-gate).
 4. **Open a pull request with `gh pr create`.** Wait for review and for CI before you merge. CI
-   (`.github/workflows/ci.yml`) runs the same jobs as the local quality gate.
+   (`.github/workflows/ci.yml`) runs the same jobs as the local quality gate. In the work cycle of
+   `CLAUDE.md`, the `/code-review` step is the review.
 5. **No AI attribution, anywhere.** Do not add `Co-Authored-By: Claude ...`, `Claude-Session: ...`,
    "Generated with Claude Code", or any similar trailer, footer, or note to code, commit messages, PR titles,
    PR bodies, or issues. `.claude/settings.json` sets `includeCoAuthoredBy: false` to enforce this.
@@ -113,11 +114,11 @@ webdiff is a tool for website migration and redesign verification ("the Swiss Ar
 quality"). It crawls websites and compares two pages or two sites. It is built on
 [`spider`](https://crates.io/crates/spider) for crawling and on `reqwest` and `tokio` for HTTP.
 
-Development toolchain: Rust 1.100.0, pinned in `rust-toolchain.toml`. rustup selects it for each cargo
+Development toolchain: Rust 1.100.1, pinned in `rust-toolchain.toml`. rustup selects it for each cargo
 command in the workspace. Do not pass `+<toolchain>` to cargo, except for an MSRV check.
 
-Rust workspace, edition 2024, `rust-version = 1.88`, resolver 3. Resolver 3 prefers dependency versions that
-fit `rust-version`. `rust-version` is the minimum supported version, not the development toolchain. The
+Rust workspace, edition 2024, `rust-version = 1.100`, resolver 3. Resolver 3 prefers dependency versions
+that fit `rust-version`. `rust-version` is the minimum supported version, not the development toolchain. The
 crates:
 
 | Directory   | Package            | Purpose                                                              |
@@ -212,7 +213,7 @@ commands. Run the whole gate before each push:
 | `clippy-all-features` | clippy with `--all-features`. Code in `#[cfg(feature = "...")]` compiles only when its feature is on |
 | `test` | `cargo nextest run --workspace` (unit and integration tests), then `cargo test --workspace --doc` (doctests, which nextest does not run) |
 | `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings` |
-| `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names (1.88.0) |
+| `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names (1.100.0) |
 | `specs` | `accent validate` and `accent build` of the specs site |
 
 Each job uses its own cargo target directory when its settings differ (`target/`, `target-all-features/`,
@@ -310,9 +311,21 @@ Put a new optional capability behind a Cargo feature in `webdiff/Cargo.toml` and
 - Audit dependencies with `cargo audit`.
 - Pin major versions in `Cargo.toml`.
 - Add a comment that explains why a dependency is necessary when the reason is not obvious.
-- Keep shared dependencies on the same version in all three crates (for example `spider = "2"`).
-- A dependency bump that needs a newer Rust than 1.88 also needs a `rust-version` bump in all three manifests.
-  The `msrv` job reads `rust-version`, and CI installs that toolchain, so no other change is necessary.
+- Keep shared dependencies on the same version in all crates (for example `tokio = "1"`).
+- Raise `rust-version` only for one of these reasons. The `msrv` job reads `rust-version`, and CI installs
+  that toolchain:
+  - A dependency needs a newer Rust than the current `rust-version`.
+  - The user decides to move the minimum version, as f0018 did for Rust 1.100.
+- To move the development toolchain to a new Rust release:
+  1. Change `channel` in `rust-toolchain.toml`.
+  2. Change the version in the line "Development toolchain" of this file.
+  3. Run the quality gate, and record the change in `CHANGELOG.md`.
+- To raise `rust-version`, also change these places:
+  1. `rust-version` in the four manifests (`webdiff`, `cli`, `examples`, `fixture-server`).
+  2. The `rust-version` badge at the top of `README.md`.
+  3. In this file: the `rust-version` value in [Project overview](#project-overview), and the version of the
+     `msrv` row in [Quality gate](#quality-gate).
+  4. Run `cargo update`, so resolver 3 can select the newer dependency versions.
 
 ## Crate documentation lookup
 

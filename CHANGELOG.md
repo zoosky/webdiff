@@ -21,9 +21,11 @@
 
 ### Changed
 
-- The minimum supported Rust version is 1.88 (was 1.85). The locked dependencies need 1.88, so a build
-  with 1.85 to 1.87 failed.
+- The minimum supported Rust version is 1.100. Release 0.1.0 declared none. The development toolchain is
+  Rust 1.100.1.
 - The workspace uses Cargo resolver 3. It prefers dependency versions that fit `rust-version`.
+- The dependencies are at their latest versions for Rust 1.100, for example `spider` 2.54.2, `tokio`
+  1.54.1, and `reqwest` 0.13.5. The fixture server uses `base64` 0.23.
 
 ### Removed
 

@@ -14,4 +14,19 @@ Do the specs in this cycle:
 7. Wait until CI passes. Then merge the pull request, and start the next item.
 
 Merge only when the user started the cycle with `/loop`. Without `/loop`, stop before the merge and ask the
-user. Delete a merged branch only when the user says so. Otherwise, give the user the command.
+user. In a `/loop` cycle, merge in two steps:
+
+1. Run `gh pr checks <N> --watch --fail-fast`. Merge only when it exits with status 0 and each check shows
+   `pass`. The ruleset of `main` does not require the CI checks, so no other step stops a merge with a red
+   or pending CI.
+2. Run `gh pr merge <N> --squash --admin --match-head-commit <SHA>`, with the SHA that the checks ran on.
+
+The reasons for these options:
+
+- The ruleset of `main` requires a linear history, so a merge commit (`--merge`) fails.
+- The ruleset requires an approving review. The pull requests come from the account of the user, and an
+  author cannot approve their own pull request. `--admin` skips this rule. The `/code-review` step of the
+  cycle takes the place of the approval. The user allowed `--admin` for `/loop` cycles on 2026-11-28. Do not
+  use it outside a `/loop` cycle.
+
+Delete a merged branch only when the user says so. Otherwise, give the user the command.

@@ -28,8 +28,9 @@ CI, tests, and a clean library: the base for every other feature.
 | [f0001](f0001-run-the-quality-gate-in-ci.md) | Run the quality gate in CI | Done | P2 |
 | [f0002](f0002-test-against-a-local-fixture-site.md) | Test against a local fixture site | Done | P2 |
 | [f0003](f0003-remove-dead-code-and-unused-dependencies.md) | Remove dead code and unused dependencies | Done | P2 |
+| [f0018](f0018-upgrade-the-project-to-rust-1-100.md) | Upgrade the project to Rust 1.100 | Done | P1 |
 
-**Progress: 3/3 done**
+**Progress: 4/4 done**
 
 ---
 
@@ -95,9 +96,9 @@ A public API, releases, and user documentation.
 
 | Group | Done | In Progress | Open or Proposed |
 |-------|------|-------------|------------------|
-| Foundation | 3 | 0 | 0 |
+| Foundation | 4 | 0 | 0 |
 | Migration check | 1 | 0 | 4 |
 | Page comparison | 0 | 0 | 3 |
 | Visual and regression | 0 | 0 | 3 |
 | Library and distribution | 0 | 0 | 3 |
-| **Total** | **4** | **0** | **13** |
+| **Total** | **5** | **0** | **13** |

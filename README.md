@@ -1,5 +1,12 @@
 # Web Diff
 
+[![CI](https://github.com/zoosky/webdiff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zoosky/webdiff/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/webdiff.svg)](https://crates.io/crates/webdiff)
+[![docs.rs](https://img.shields.io/docsrs/webdiff)](https://docs.rs/webdiff)
+[![downloads](https://img.shields.io/crates/d/webdiff.svg)](https://crates.io/crates/webdiff)
+[![rust-version](https://img.shields.io/badge/rust--version-1.100-blue.svg)](webdiff/Cargo.toml)
+[![license](https://img.shields.io/crates/l/webdiff.svg)](LICENSE)
+
 Web Diff (`webdiff`) is a tool for website migration, redesign verification.
 
 ## Compare the pages of an old site and a new site

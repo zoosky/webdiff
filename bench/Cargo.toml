@@ -1,0 +1,32 @@
+[package]
+name = "webdiff-bench"
+version = "0.1.0"
+authors = [
+    "Zoo Sky <zoosky@gmail.com>"
+]
+description = "Benchmarks of the webdiff CLI and library across releases."
+license = "MIT"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+# Finds the previous release among the result files.
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+# The result files, and the JSON exports of hyperfine and criterion.
+serde_json = "1"
+# The directory of the generated sites.
+tempfile = "3"
+webdiff-fixture-server = { path = "../fixture-server" }
+
+[dev-dependencies]
+# The library benchmarks. Without plotters and rayon, the build stays small.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+# The library benchmarks measure its inventory comparison.
+webdiff = { path = "../webdiff" }
+
+[[bench]]
+name = "inventory"
+harness = false

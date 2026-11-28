@@ -1,0 +1,62 @@
+# webdiff-bench
+
+The benchmarks of webdiff across releases. The package is internal
+(`publish = false`).
+
+## What it measures
+
+| Benchmark | What it does |
+|-----------|--------------|
+| `site/100`, `site/1000` | hyperfine runs `webdiff site` 10 times on two generated sites of 100 and 1,000 articles, after one warm-up run. It records the wall time, the peak memory, and the CPU instructions, when the machine gives access to them |
+| `inventory/key/1000` | `Normalizer::key` for 1,000 URLs |
+| `inventory/map/1000` | `UrlMapper::map` for 1,000 URLs, with a prefix rule and a regex rule |
+| `inventory/compare/1000`, `inventory/compare/10000` | `compare` of two inventories of 1,000 and 10,000 pages |
+
+The generated sites come from `webdiff_fixture_server::generated`, and the
+fixture server serves them on loopback. Before the timed runs, `run` checks
+one run of `webdiff site` for the counts of the generated sites. So the
+benchmark never times a wrong comparison.
+
+## Commands
+
+Run these commands from the repository root:
+
+```bash
+# Install hyperfine. The runner requires this exact version.
+cargo install hyperfine --locked --version "$(cargo run -q -p webdiff-bench -- hyperfine-version)"
+
+# Run all benchmarks. This writes target/bench-results/unreleased.json.
+cargo run --release -p webdiff-bench -- run
+
+# Compare a result file with the result file of the previous release in benchmarks/results/.
+cargo run --release -p webdiff-bench -- compare target/bench-results/unreleased.json
+
+# Compare two files, and warn from a change of 5 percent.
+cargo run --release -p webdiff-bench -- compare current.json --baseline earlier.json --threshold 5
+
+# Only the library benchmarks, with the criterion reports in target/criterion.
+cargo bench -p webdiff-bench --bench inventory
+
+# Write the generated sites into a directory, and serve the new site by hand.
+cargo run -p webdiff-bench -- generate /tmp/sites --articles 1000
+cargo run -p webdiff-fixture-server -- --sites-dir /tmp/sites --site new --port 9000
+```
+
+`run --help` shows the other options, for example `--articles`, `--runs` (2
+or more), `--skip-cli`, and `--skip-library`. `compare` reads the results of
+the releases from `benchmarks/results/` in the workspace, or from
+`--results-dir`. It warns about a result file of an other schema version,
+and about a benchmark of the baseline that the current run does not have.
+
+## Results across releases
+
+The Benchmark workflow (`.github/workflows/benchmark.yml`) runs `run` and
+`compare` for each release tag on the runner image `ubuntu-24.04`. It
+uploads the result file as an artifact, and the release steps in
+`AGENTS.md` commit it to `benchmarks/results/vX.Y.Z.json`.
+
+A change of more than 10 percent gives a warning, not a failure. Shared
+runners can differ by 10 to 20 percent between two runs of the same code.
+The instruction count changes less than the wall time, so look at it
+first. `compare` also says when the two runs come from different machines
+or toolchains.

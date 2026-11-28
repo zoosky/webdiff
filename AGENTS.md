@@ -127,6 +127,7 @@ crates:
 | `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`. It crawls with `spider` directly (`crawl.rs`) and compares with the library (f0015 moves the crawl into the library) |
 | `examples/` | `webdiff_examples` | Internal examples (`example`, `crawl`), `publish = false`            |
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
+| `bench/` | `webdiff-bench` | The benchmarks of the CLI and the library across releases, `publish = false`. See [Benchmarks](#benchmarks) |
 
 The `webdiff` crate has no Cargo features. Put a new optional capability behind a feature (see
 [Feature gating](#feature-gating)). Each feature combination must compile, so the quality gate lints with
@@ -279,6 +280,20 @@ These failures exist before your change. The bug reports in `specs/content/bugs/
 - **Property-based tests:** Use `proptest` for complex logic, for example URL normalization.
 - **Coverage:** Aim for more than 80%.
 
+## Benchmarks
+
+`bench/` (package `webdiff-bench`) measures the performance of webdiff across releases. `bench/README.md`
+describes the benchmarks and the commands:
+
+- `webdiff-bench run` times `webdiff site` with hyperfine on generated sites of 100 and 1,000 articles. It
+  also runs the criterion benchmarks of `webdiff::inventory`, and writes one result file.
+- `webdiff-bench compare` compares a result file with the result file of the previous release in
+  `benchmarks/results/`. A metric that is worse by more than 10 percent gives a warning.
+- The Benchmark workflow (`.github/workflows/benchmark.yml`) runs both for each release tag, and on demand.
+
+The benchmark is not part of the quality gate: it takes minutes, and its numbers depend on the machine.
+Commit only the result files of the workflow to `benchmarks/results/`, never a result file of a local run.
+
 ## Coding conventions
 
 ### Error handling
@@ -360,3 +375,13 @@ webdiff follows [SemVer 2.0.0](https://semver.org/). To prepare a release:
 3. Run `cargo check` to update `Cargo.lock`.
 4. Commit with the message `chore: release vX.Y.Z` on a release branch, and merge it through a pull request.
 5. Tag the merge commit: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, then `git push origin vX.Y.Z`.
+6. The tag starts the Benchmark workflow. When it passes, commit its result file on a branch, and merge it
+   through a pull request:
+
+   ```bash
+   run=$(gh run list --workflow benchmark.yml --branch vX.Y.Z --limit 1 --json databaseId -q '.[0].databaseId')
+   gh run download "$run" --name benchmark-vX.Y.Z --dir benchmarks/results
+   ```
+
+   Read the job summary of the run first. It compares the release with the previous release. For the first
+   release with the workflow, it says that the run is the first baseline.

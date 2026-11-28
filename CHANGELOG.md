@@ -19,6 +19,14 @@
   `UrlMapper`, and `compare`. It does no network I/O, so another tool can compare the crawls that it makes
   itself.
 
+- The benchmark of the CLI and the library across releases (`bench/`, package `webdiff-bench`):
+  - `webdiff-bench run` times `webdiff site` with hyperfine 2.0.0 on generated sites of 100 and 1,000
+    articles, and runs criterion benchmarks of `webdiff::inventory`. It writes one result file.
+  - `webdiff-bench compare` compares a result file with the result file of the previous release. It warns
+    about each metric that is worse by more than 10 percent.
+  - The Benchmark workflow runs both for each release tag. The results of the releases go into
+    `benchmarks/results/`.
+
 ### Changed
 
 - The minimum supported Rust version is 1.100. Release 0.1.0 declared none. The development toolchain is

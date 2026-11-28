@@ -80,15 +80,16 @@ Screenshots, saved baselines, and a report for people.
 
 ## Library and distribution
 
-A public API, releases, and user documentation.
+A public API, releases, user documentation, and the performance record across releases.
 
 | Feature | Title | Status | Priority |
 |---------|-------|--------|----------|
 | [f0015](f0015-define-the-public-library-api.md) | Define the public library API | Proposed | P2 |
 | [f0016](f0016-release-binaries-and-publish-to-crates-io.md) | Release binaries and publish to crates.io | Proposed | P3 |
 | [f0017](f0017-write-the-user-documentation.md) | Write the user documentation | Proposed | P3 |
+| [f0019](f0019-benchmark-the-cli-and-the-library-across-releases.md) | Benchmark the CLI and the library across releases | Done | P2 |
 
-**Progress: 0/3 done**
+**Progress: 1/4 done**
 
 ---
 
@@ -100,5 +101,5 @@ A public API, releases, and user documentation.
 | Migration check | 1 | 0 | 4 |
 | Page comparison | 0 | 0 | 3 |
 | Visual and regression | 0 | 0 | 3 |
-| Library and distribution | 0 | 0 | 3 |
-| **Total** | **5** | **0** | **13** |
+| Library and distribution | 1 | 0 | 3 |
+| **Total** | **6** | **0** | **13** |

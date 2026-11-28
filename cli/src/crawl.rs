@@ -73,6 +73,15 @@ pub fn shown(url: &Url) -> String {
     url.into()
 }
 
+/// A crawl that is ready to start: the website of `spider`, with the client
+/// of webdiff, and the guard of that client.
+pub struct Crawler {
+    /// The website of `spider`.
+    website: Website,
+    /// The guard of the client (b0011, b0014).
+    guard: guard::Guard,
+}
+
 /// Builds the crawl of the site at `url` with the global crawl options.
 ///
 /// # Errors
@@ -80,7 +89,7 @@ pub fn shown(url: &Url) -> String {
 /// Returns a message for the user when `spider` cannot parse `url`. This is
 /// the only reason why `Website::build` fails, and its error value is the
 /// `Website` itself, with no detail.
-pub fn website(url: &str, cli: &Cli) -> Result<Website, String> {
+pub fn prepare(url: &str, cli: &Cli) -> Result<Crawler, String> {
     let mut website = Website::new(url);
 
     website.with_tld(cli.tld);
@@ -113,21 +122,27 @@ pub fn website(url: &str, cli: &Cli) -> Result<Website, String> {
         })?;
     website.configure_headers();
     let limit = website.configuration.redirect_limit;
-    let client = guard::apply(website.configure_http_client_builder(), &start, limit)
+    let (builder, guard) = guard::apply(website.configure_http_client_builder(), &start, limit);
+    let client = builder
         .build()
         .map_err(|error| format!("The crawl of {} cannot start: {error}.", shown_text(url)))?;
     website.set_http_client(client);
-    Ok(website)
+    Ok(Crawler { website, guard })
 }
 
-/// Crawls `website` and collects each page that the crawl requested.
+/// Crawls the site of `crawler` and collects each page that the crawl
+/// requested. First, the guard resolves the start host and the proxy names
+/// (see [`guard::Guard::learn`]).
 ///
 /// The collector is a callback of `spider` that runs in the crawl task of
 /// each page, before the crawl follows the links of the page. There is no
 /// queue between the crawl and the collector, so no page can get lost, as
 /// with the earlier page channel (b0012). Also, `spider` holds no page for a
 /// subscriber.
-pub async fn crawl(mut website: Website) -> Crawl {
+pub async fn crawl(crawler: Crawler) -> Crawl {
+    let Crawler { mut website, guard } = crawler;
+    guard.learn().await;
+
     let collected = Arc::new(Mutex::new(Crawl::default()));
     let sink = Arc::clone(&collected);
     website.with_on_should_crawl_callback_closure(Some(move |page: &Page| {

@@ -66,7 +66,9 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 
 - A redirect to a host name that resolves to an internal address passed the guard of the crawl (b0014). An
   example is a name that points to the cloud metadata service. A DNS resolver now checks the addresses at
-  each connection. A start host that resolved to public addresses cannot change to an internal address.
+  each connection. The start host keeps the internal addresses of its first answer, so DNS rebinding does not
+  pass. Before the crawl, webdiff resolves the start host and each proxy name. The crawl refuses a redirect
+  to a proxy host.
 - An other scheme of an internal start host is an other site, as an other port is. For example, the crawl
   refuses a redirect from `http://staging.corp/` to `https://staging.corp/` when the host is internal.
   Start the crawl with the final URL.

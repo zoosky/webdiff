@@ -23,8 +23,8 @@ use crate::output;
 pub async fn run(cli: &Cli, url1: &Url, url2: &Url) -> Result<(), String> {
     eprintln!("Comparing pages: {} and {}", shown(url1), shown(url2));
 
-    let website = crawl::website(url1.as_str(), cli)?;
-    let crawl = crawl::crawl(website).await;
+    let crawler = crawl::prepare(url1.as_str(), cli)?;
+    let crawl = crawl::crawl(crawler).await;
     if !crawl.found_a_page() {
         return Err(crawl::no_page_message(
             &shown(url1),

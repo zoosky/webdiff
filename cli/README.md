@@ -114,17 +114,23 @@ The lists are sorted by URL. Each URL hides its password (`***`), as in the text
 The output hides the password of a URL with credentials, for example `https://review:***@staging.example/`.
 
 The crawl of each site sends at most 16 requests at the same time, and reuses its connections. It follows a
-redirect on its own host and port, also when the host is internal, for example a staging site on
-`10.0.0.5:8080` or `localhost`. An other port is an other site, because an old site and a new site can run
-on one host. The crawl refuses a redirect to an other internal site or service, for example an other port
-or an other scheme of the same host, or a cloud metadata service. So start the crawl of an internal site
-with its final URL, for example with `https://` when the site redirects to https. The crawl checks the host
-in the URL, and, at each connection, the addresses that a host name resolves to. A host name that resolves
-to an internal address does not pass. Only the exact start host can resolve to an internal address.
+redirect on its own host and port, also when the host is internal. Examples are a staging site on
+`10.0.0.5:8080` or on `localhost`. An other port or scheme of the same host is an other site, because an old
+site and a new site can run on one host. The crawl refuses a redirect to an other internal site or service,
+for example a cloud metadata service. Start the crawl of an internal site with its final URL, for example
+with `https://`.
+
+The crawl checks the host in the URL. At each connection, it also checks the addresses that a host name
+resolves to. A host name that resolves to an internal address does not pass, with two exceptions: the exact
+start host and the proxy hosts. The start host keeps the internal addresses of its first answer. So a later
+answer cannot add an other internal address.
 
 With a proxy (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, or the proxy settings of the system), the proxy
 resolves the names of the targets. Then the crawl checks only the URLs of the redirects, not the addresses
-of the names. The crawl refuses a redirect to a proxy host, by its name or by its IP address.
+of the names. The crawl refuses a redirect to a proxy host, by its name or by its IP address. Before the
+crawl starts, webdiff resolves the start host and each proxy name. When the lookup of the start host fails,
+the crawl refuses a redirect to an other port or scheme of it. When the lookup of a proxy fails, the crawl
+refuses a redirect to an IP address.
 
 The global options `--tld` and `--delay` apply to the crawls of both sites. With `--tld`, the crawl also
 finds pages on other top-level domains, but the comparison ignores them. Put them before `site`, for

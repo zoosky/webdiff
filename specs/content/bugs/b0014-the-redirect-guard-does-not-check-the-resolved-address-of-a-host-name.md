@@ -6,7 +6,10 @@ state: resolved
 fixed_in: 'PR #19'
 affects: cli
 file_refs:
-  - cli/src/guard.rs
+  - cli/src/guard/mod.rs
+  - cli/src/guard/policy.rs
+  - cli/src/guard/resolver.rs
+  - cli/src/guard/address.rs
   - cli/src/crawl.rs
 related: [b0011, f0008]
 ---
@@ -61,69 +64,112 @@ policy resolves the name.
 
 ## Resolution
 
-The guard moved from `cli/src/crawl.rs` into `cli/src/guard.rs`. It has a
-second part, `GuardedResolver`, the DNS resolver of the client:
+The guard moved from `cli/src/crawl.rs` into the module `cli/src/guard/`:
+
+- `policy.rs` has the redirect policy of b0011.
+- `resolver.rs` has `GuardedResolver`, the DNS resolver of the client.
+- `mod.rs` has `apply`, which adds both to the client, and `Guard::learn`.
+- `address.rs` has the address checks.
+
+The resolver and the policy share one record (`Learned`).
+
+### The resolver
 
 - It wraps the DNS cache of `spider`
   (`spider::utils::dns_cache::shared_dns_cache`), so the crawl keeps the
   cache.
-- For each host other than the start host, it refuses a lookup when an
-  address of the answer is internal. It runs at each new connection, so it
-  checks the address that the client connects to.
+- For each host other than the start host and the proxy hosts, it refuses
+  a lookup when an address of the answer is internal. It runs at each new
+  connection, so it checks the address that the client connects to.
 - The start host can be internal, as the user names it. The first answer
-  sets its class, public or internal. When the class is public, the resolver
-  refuses a later internal answer, so DNS rebinding of the start host does
-  not pass. The code review of PR #19 found this case.
-- The redirect policy reads the class. So an other port of a start name
-  with an internal address is an other internal service. Example: a crawl of
-  `http://staging.company.example:8080/`, where the name resolves to
-  `10.0.0.5`, refuses a redirect to port 2375 of the name.
+  records its internal addresses. A later answer keeps its public addresses
+  and only these internal addresses. So DNS rebinding of the start host
+  cannot reach an other internal address.
 - The client calls the resolver only for a host name. The redirect policy
   checks an IP address in the URL, as before.
 
-The user decided three points on 2026-11-28, after the code review of
+### The policy
+
+- An other port or scheme of an internal start host is an other internal
+  service. Example: a crawl of `http://staging.company.example:8080/`
+  refuses a redirect to port 2375 of the name, when the name resolves to
+  `10.0.0.5`.
+- It refuses a redirect to a proxy host, by its name or by its address.
+- It compares each host in one normal form (`host_key`): lower case, no
+  brackets around an IPv6 address, and no final dot. The resolver uses the
+  same form.
+- It compares an IP address in all its forms (`ip_forms`). An IPv6 address
+  can hold an IPv4 address, for example `::ffff:203.0.113.5`.
+
+### Before the crawl
+
+The client resolves a name only when it connects to it. Through a proxy, it
+never resolves the start host. It resolves a proxy only when a request uses
+that proxy. So `Guard::learn` resolves the start host and each proxy name
+before the crawl starts. When a lookup fails, the policy does not have the
+facts for a decision. Then it refuses:
+
+- A redirect to an other port or scheme of the start host, when the start
+  host has no answer.
+- A redirect to an IP address, when a proxy name has no answer.
+
+### Decisions of the user
+
+The user decided three points on 2026-11-28, after the first code review of
 PR #19:
 
 - **Proxy:** the crawl uses the proxy of the environment or of the system,
   as before. The resolver lets the proxy hosts pass. It asks the proxy
-  matcher of `hyper-util`, which reqwest uses too, for the proxy of an
-  `http` URL and of an `https` URL. Through a proxy, the proxy resolves the
-  names of the targets, so only the redirect policy applies. `cli/README.md`
-  says so. An automated security review of the PR found that a page could
-  then send the crawl to an other service on the proxy host. So the redirect
-  policy refuses each redirect to a proxy host, on each port and scheme. A
-  second review found two ways around that check, and the PR closes both:
-  - Each comparison of hosts uses one normal form (`host_key`): lower case,
-    no brackets around an IPv6 address, and no final dot. So
-    `PROXY.corp.` is the proxy host `proxy.corp`.
-  - The resolver records the addresses of each proxy name, and the policy
-    refuses a redirect to one of these IP addresses too. A proxy with an IP
-    address in its URL goes into the record at the start.
-  - A third review found two more gaps, and the PR closes them too. The
-    policy compared the raw host with the start host, but the resolver used
-    `host_key`, so `staging.corp.` with a final dot passed the policy as an
-    other host and the resolver as the start host. Both use `host_key` now
-    (`same_host`). And the proxy addresses compare in all their forms: the
-    address and the IPv4 address inside an IPv6 address (`ip_forms`, with
-    the same `embedded_v4` as the internal check).
+  matcher of `hyper-util` for the proxy of an `http` URL and of an `https`
+  URL. reqwest uses the same matcher. Through a proxy, the proxy resolves
+  the names of the targets, so only the redirect policy applies.
+  `cli/README.md` says so.
 - **Scheme:** an other scheme of the start host is an other site, as an
   other port is. So the policy refuses a redirect from `http` to `https` on
   an internal start host. `same_service` compares the scheme too.
 - **Related names:** only the exact start host can resolve to an internal
   address. `www.<start>` and the other names of the same domain cannot.
 
-Tests:
+### Reviews
 
-- 6 unit tests of the resolver, with a fixed inner resolver, so no test
-  needs DNS. They cover an internal answer, a mixed answer, a public answer,
-  an internal start host, DNS rebinding of a public start host, a start
-  host that stays internal, and a proxy host.
-- Unit tests of the port rule and of the scheme rule for an internal start.
-- `apply_installs_the_resolver_and_shares_the_class_with_the_policy` builds
-  a client with `apply_with` and sends requests to a fixture server. A name
-  that is not the start host fails, and a redirect to an other port of the
-  start host fails. The test fails with no resolver, and with a policy that
-  has its own record of the class.
+- The first code review found the DNS rebinding of a public start host. It
+  also found the open points of the proxy, the scheme, and the related
+  names.
+- Three automated security reviews found these ways around the proxy rule:
+  - A redirect to an other port of the proxy host.
+  - An other form of the name of the proxy host, or its IP address.
+  - An IPv4 address inside an IPv6 address.
+- They also found that the policy and the resolver compared the start host
+  in different forms.
+- The second code review found three more gaps:
+  - Through a proxy, the client never resolved the start host. So an other
+    port of an internal start host passed. `Guard::learn` closes this gap.
+  - The record of the proxy addresses was empty until a request used the
+    proxy. `Guard::learn` closes this gap too.
+  - A first answer with a public and an internal address allowed each later
+    internal address. Now only the internal addresses of the first answer
+    are allowed.
+- The second code review also found two gaps in the links that the crawl
+  follows. They existed before this PR, and b0019 records them.
+
+### Tests
+
+- Unit tests of the resolver, with a fixed inner resolver, so no test needs
+  DNS. They cover an internal answer, a public answer, an internal start
+  host, DNS rebinding of a public start host, a mixed first answer, an
+  empty answer, and a proxy host.
+- Unit tests of the policy: the port rule, the scheme rule, the proxy rules,
+  a start host with no answer, and a proxy with no answer.
+- `learn_resolves_the_start_host_and_the_proxy_names_before_the_crawl`
+  checks the record after `Guard::learn`.
+- `apply_installs_the_resolver_and_shares_the_record_with_the_policy` builds
+  a client with `apply_with`, and sends requests to a fixture server. It
+  does not call `learn`. A name that is not the start host fails. A redirect
+  to an other port of the start host fails as an other internal service.
+  That reason needs the record of the lookup of the client.
 - `a_start_host_name_that_resolves_to_loopback_is_crawled` crawls
   `http://localhost:<port>/` through the resolver.
+- No CLI test resolves an other name to an internal address, because the
+  tests have no DNS server. The unit test above covers the client that
+  `apply` builds.
 - The benchmark uses IP addresses, so it does not use the resolver.

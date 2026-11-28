@@ -17,8 +17,11 @@ rust-version = "1.88"
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 env_logger = "0.11"
-spider = "2"
+# `headers` keeps the response headers of each page, for the content type.
+spider = { version = "2", features = ["headers"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+# The inventory comparison of the `site` command.
+webdiff = { path = "../webdiff", version = "0.1.0" }
 
 [[bin]]
 name = "webdiff"
@@ -26,7 +29,4 @@ path = "src/main.rs"
 doc = false
 
 [dev-dependencies]
-# Creates the working directory of the CLI tests: `webdiff website` writes
-# a directory into the current directory (bug b0006).
-tempfile = "3"
 webdiff-fixture-server = { path = "../fixture-server" }

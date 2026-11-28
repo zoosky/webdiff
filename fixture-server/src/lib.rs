@@ -55,7 +55,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::sync::oneshot;
 
@@ -133,6 +133,10 @@ pub struct RecordedRequest {
     pub query: Option<String>,
     /// The headers, in the order of the request. Names are lower case.
     pub headers: Vec<(String, String)>,
+    /// The time when the server received the request. All servers of one
+    /// process share the clock, so a test can compare the times of two
+    /// servers, for example to see that two crawls overlap.
+    pub received: Instant,
 }
 
 impl RecordedRequest {

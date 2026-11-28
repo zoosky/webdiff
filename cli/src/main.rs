@@ -1,31 +1,14 @@
+mod crawl;
 pub mod options;
+mod site;
 
 use clap::Parser;
 use options::{Cli, Commands};
-use spider::website::Website;
 use std::io::{self, Write};
-use std::path::Path;
-
-fn configure_website(url: &str, cli: &Cli) -> Option<Website> {
-    let mut website = Website::new(url);
-
-    website.with_tld(cli.tld);
-
-    if let Some(delay) = cli.delay {
-        website.with_delay(delay);
-    }
-
-    match website.build() {
-        Ok(website) => Some(website),
-        Err(e) => {
-            eprintln!("Failed to build website: {:?}", e);
-            None
-        }
-    }
-}
+use std::process::ExitCode;
 
 #[tokio::main]
-async fn main() {
+async fn main() -> ExitCode {
     let cli = Cli::parse();
 
     if cli.verbose {
@@ -41,9 +24,13 @@ async fn main() {
         Some(Commands::Page { url1, url2 }) => {
             println!("Comparing pages: {} and {}", url1, url2);
 
-            let mut website = match configure_website(url1, &cli) {
-                Some(website) => website,
-                None => return,
+            let mut website = match crawl::website(url1, &cli) {
+                Ok(website) => website,
+                Err(message) => {
+                    eprintln!("{message}");
+                    // Bug b0007: the exit status is 0 after this error.
+                    return ExitCode::SUCCESS;
+                }
             };
 
             website.crawl().await;
@@ -58,25 +45,26 @@ async fn main() {
                 .write_all(format!("{:?}", links).as_bytes())
                 .unwrap();
         }
-        Some(Commands::Website { domain1, domain2 }) => {
-            println!("Comparing website: {} and {}", domain1, domain2);
-
-            let tmp_dir: String = domain1.to_owned();
-            let tmp_path = Path::new(&tmp_dir);
-
-            if !tmp_path.exists() {
-                let _ = std::fs::create_dir_all(tmp_path);
-            }
-
-            let mut website = match configure_website(domain1, &cli) {
-                Some(website) => website,
-                None => return,
+        Some(Commands::Site {
+            old,
+            new,
+            map,
+            strict_trailing_slash,
+        }) => {
+            let args = site::SiteArgs {
+                old,
+                new,
+                rules: map,
+                strict_trailing_slash: *strict_trailing_slash,
             };
-
-            website.scrape().await;
+            if let Err(message) = site::run(&cli, &args).await {
+                eprintln!("{message}");
+                return ExitCode::from(2);
+            }
         }
         None => {
             eprintln!("No command provided.");
         }
     }
+    ExitCode::SUCCESS
 }

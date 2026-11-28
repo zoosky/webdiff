@@ -567,6 +567,8 @@ dependencies = [
  "env_logger",
  "http",
  "hyper-util",
+ "proptest",
+ "regex",
  "serde",
  "serde_json",
  "spider",

@@ -2,12 +2,15 @@ use crate::options::sub_command::Commands;
 use clap::Parser;
 
 /// program to crawl a website and gather valid web urls.
+///
+/// Without a subcommand, the program prints the help and exits with status 2
+/// (b0007).
 #[derive(Parser)]
-#[clap(author, version, about, long_about = None)]
+#[clap(author, version, about, long_about = None, arg_required_else_help = true)]
 pub struct Cli {
     /// Build main sub commands
     #[clap(subcommand)]
-    pub command: Option<Commands>,
+    pub command: Commands,
     /// Allow all tlds for domain.
     #[clap(short, long)]
     pub tld: bool,
@@ -29,4 +32,18 @@ pub struct Cli {
     /// Dangerously accept invalid certficates
     #[clap(short, long)]
     pub accept_invalid_certs: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Cli;
+    use clap::CommandFactory;
+
+    /// clap checks the definition of each command and option, for example
+    /// that two options do not use the same short flag (b0003). A debug
+    /// build does this check at startup and panics on a defect.
+    #[test]
+    fn the_command_line_definition_is_valid() {
+        Cli::command().debug_assert();
+    }
 }

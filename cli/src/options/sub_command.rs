@@ -17,7 +17,8 @@ pub enum Commands {
         #[clap(short, long)]
         url1: String,
         /// URL of the second page
-        #[clap(short, long)]
+        // No short flag: `-u` is the short flag of `--url1` (b0003).
+        #[clap(long)]
         url2: String,
     },
     /// Compare the page inventory of an old site and a new site.

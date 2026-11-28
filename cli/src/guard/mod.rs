@@ -13,6 +13,9 @@
 //!   addresses of its first answer, so DNS rebinding does not pass either.
 //! - [`Guard::learn`] resolves the start host and the proxy names before the
 //!   crawl, so the redirect policy has their addresses at the first redirect.
+//! - [`Guard::link_blacklist`] gives the links that the crawl must not follow
+//!   (`links`, b0019). `spider` decides which links to follow, and it does
+//!   not compare their ports.
 //!
 //! The resolver and the policy share one record ([`Learned`]).
 //!
@@ -25,10 +28,12 @@
 //! let (builder, guard) = guard::apply(website.configure_http_client_builder(), &start, limit);
 //! website.set_http_client(builder.build()?);
 //! guard.learn().await;
+//! website.with_blacklist_url(Some(guard.link_blacklist()));
 //! website.crawl().await;
 //! ```
 
 mod address;
+mod links;
 mod policy;
 mod resolver;
 
@@ -103,11 +108,18 @@ fn apply_with(
     let builder = builder
         .redirect(policy::redirect_policy(start, limit, proxy_hosts, learned))
         .dns_resolver(Arc::clone(&resolver));
-    (builder, Guard { resolver, names })
+    let guard = Guard {
+        start: start.clone(),
+        resolver,
+        names,
+    };
+    (builder, guard)
 }
 
 /// The guard of one crawl, after [`apply`] added it to the client.
 pub struct Guard {
+    /// The start URL of the crawl.
+    start: Url,
     /// The resolver of the client.
     resolver: Arc<GuardedResolver>,
     /// The start host and the proxy names, as [`host_key`] gives them.
@@ -134,6 +146,22 @@ impl Guard {
                 let _ = self.resolver.resolve(name).await;
             }
         }
+    }
+
+    /// The regular expressions of the links that the crawl must not follow,
+    /// for the blacklist of `spider` (see `links`).
+    ///
+    /// Call it after [`Guard::learn`]: the patterns for the ports and the
+    /// schemes of the start host depend on its class. When the class is not
+    /// known, the patterns refuse each other port and scheme.
+    pub fn link_blacklist(&self) -> Vec<String> {
+        let class = policy::StartClass::of(&self.start, &lock(&self.resolver.learned));
+        links::blacklist(
+            &self.start,
+            class,
+            &self.resolver.proxy_hosts,
+            &self.resolver.start_host,
+        )
     }
 }
 

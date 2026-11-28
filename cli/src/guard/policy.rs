@@ -21,7 +21,7 @@ enum Redirect {
 
 /// What the guard knows about the addresses of the start host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StartClass {
+pub(super) enum StartClass {
     /// The start host has only public addresses.
     Public,
     /// The start host is internal: by its URL, or by an address of the first
@@ -35,7 +35,7 @@ enum StartClass {
 
 impl StartClass {
     /// The class of the host of `start`, with the record of the resolver.
-    fn of(start: &Url, learned: &Learned) -> Self {
+    pub(super) fn of(start: &Url, learned: &Learned) -> Self {
         if is_internal(start) {
             Self::Internal
         } else if host_ip(start).is_some() {

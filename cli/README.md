@@ -137,6 +137,9 @@ crawl starts, webdiff resolves the start host and each proxy name. When the look
 the crawl refuses a redirect to an other port or scheme of it. When the lookup of a proxy fails, the crawl
 refuses a redirect to an IP address.
 
+The crawl follows links with the same rules. It does not follow a link to an other port or scheme of an
+internal start host, to a proxy host, or to an IP address other than the start host.
+
 The global options `--tld` and `--delay` apply to the crawls of both sites. With `--tld`, the crawl also
 finds pages on other top-level domains, but the comparison ignores them. Put them before `site`, for
 example `webdiff --delay 200 site <OLD> <NEW>`.

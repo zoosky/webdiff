@@ -45,5 +45,7 @@ in the CLI.
 
 - Apply each flag to the `spider` `Website`. f0008 defines the full set of
   crawl controls, so fix this bug as the first step of f0008.
+- `crawl::crawl` gives `spider` a blacklist of the guard (b0019). Add the
+  patterns of `--blacklist-url` to it. Do not replace it.
 - Add a test for each flag against the fixture server of f0002. For example,
   `--limit 3` requests no more than three pages.

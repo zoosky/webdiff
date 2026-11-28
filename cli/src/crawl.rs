@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use spider::compact_str::CompactString;
 use spider::page::Page;
 use spider::website::Website;
 use webdiff::inventory::CrawledPage;
@@ -132,7 +133,8 @@ pub fn prepare(url: &str, cli: &Cli) -> Result<Crawler, String> {
 
 /// Crawls the site of `crawler` and collects each page that the crawl
 /// requested. First, the guard resolves the start host and the proxy names
-/// (see [`guard::Guard::learn`]).
+/// (see [`guard::Guard::learn`]), and gives spider the links that the crawl
+/// must not follow (see [`guard::Guard::link_blacklist`]).
 ///
 /// The collector is a callback of `spider` that runs in the crawl task of
 /// each page, before the crawl follows the links of the page. There is no
@@ -142,6 +144,7 @@ pub fn prepare(url: &str, cli: &Cli) -> Result<Crawler, String> {
 pub async fn crawl(crawler: Crawler) -> Crawl {
     let Crawler { mut website, guard } = crawler;
     guard.learn().await;
+    refuse_links(&mut website, &guard);
 
     let collected = Arc::new(Mutex::new(Crawl::default()));
     let sink = Arc::clone(&collected);
@@ -161,6 +164,19 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
     drop(website);
     let mut crawl = collected.lock().unwrap_or_else(PoisonError::into_inner);
     std::mem::take(&mut *crawl)
+}
+
+/// Gives `website` the blacklist of the links that the crawl must not
+/// follow (b0019, see [`guard::Guard::link_blacklist`]). Call it after
+/// [`guard::Guard::learn`]. `spider` compiles the blacklist when the crawl
+/// starts.
+fn refuse_links(website: &mut Website, guard: &guard::Guard) {
+    let blacklist: Vec<CompactString> = guard
+        .link_blacklist()
+        .into_iter()
+        .map(CompactString::from)
+        .collect();
+    website.with_blacklist_url(Some(blacklist));
 }
 
 /// The crawled page of a `spider` page, or `None` when its URL is not
@@ -184,4 +200,41 @@ fn crawled_page(page: &Page) -> Option<CrawledPage> {
         redirect,
         content_type,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+    use spider::CaseInsensitiveString;
+    use spider::website::ProcessLinkStatus;
+
+    use super::*;
+
+    /// True when `spider` refuses `link` in the crawl of `website`.
+    fn refused(website: &Website, link: &str) -> bool {
+        matches!(
+            website.is_allowed_default(&CaseInsensitiveString::from(link)),
+            ProcessLinkStatus::Blocked
+        )
+    }
+
+    #[tokio::test]
+    async fn spider_refuses_the_links_of_the_guard() {
+        let cli = Cli::parse_from(["webdiff", "site", "http://a.example/", "http://b.example/"]);
+        // The start host is internal by its URL, so `learn` needs no lookup
+        // for it.
+        let Crawler { mut website, guard } = prepare("http://10.0.0.5/", &cli).unwrap();
+        guard.learn().await;
+        refuse_links(&mut website, &guard);
+        // `spider` does this step when the crawl starts.
+        website.configuration.configure_allowlist();
+
+        assert!(!refused(&website, "http://10.0.0.5/a"));
+        for link in [
+            "http://10.0.0.5:2375/containers/json",
+            "http://169.254.169.254/latest/meta-data/",
+        ] {
+            assert!(refused(&website, link), "{link}");
+        }
+    }
 }

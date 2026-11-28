@@ -28,4 +28,4 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0001](b0001-clippy-fails-with-two-lints-in-the-webdiff-crate.md) | Clippy fails with two lints in the webdiff crate | [PR #6](https://github.com/zoosky/webdiff/pull/6) |
 | [b0002](b0002-the-cache-feature-does-not-compile.md) | The cache feature does not compile | [PR #6](https://github.com/zoosky/webdiff/pull/6) |
 | [b0004](b0004-rust-version-1-85-is-lower-than-the-dependencies-need.md) | rust-version 1.85 is lower than the dependencies need | [PR #6](https://github.com/zoosky/webdiff/pull/6) |
-| [b0006](b0006-webdiff-website-creates-an-empty-directory-and-discards-the-scrape.md) | webdiff website creates an empty directory and discards the scrape | f0004 |
+| [b0006](b0006-webdiff-website-creates-an-empty-directory-and-discards-the-scrape.md) | webdiff website creates an empty directory and discards the scrape | [PR #10](https://github.com/zoosky/webdiff/pull/10) |

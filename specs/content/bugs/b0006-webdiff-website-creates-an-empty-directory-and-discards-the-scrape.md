@@ -2,7 +2,7 @@
 title: 'B0006: webdiff website creates an empty directory and discards the scrape'
 alias: b0006
 state: resolved
-fixed_in: 'f0004'
+fixed_in: 'PR #10'
 affects: cli
 file_refs:
   - cli/src/main.rs
@@ -13,7 +13,7 @@ uid: 01a21f0e-67d4-7484-addc-4b8adc6bf2c1
 
 # B0006: webdiff website creates an empty directory and discards the scrape
 
-**Status:** Resolved (2026-11-28). f0004 removes the `website` command
+**Status:** Resolved (2026-11-28, PR #10). f0004 removes the `website` command
 **Priority:** P2. The command does no useful work and leaves a directory
 behind
 **Affects:** the `webdiff website` command

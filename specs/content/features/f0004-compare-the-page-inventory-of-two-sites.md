@@ -18,7 +18,7 @@ uid: 01a21f0e-67bd-7074-9437-b4568c0a94f5
 
 # F0004: Compare the page inventory of two sites
 
-**Status:** Done (2026-11-28)
+**Status:** Done (2026-11-28, PR #10)
 **Priority:** P1. This is the central check of the product
 **Dependencies:** f0002, f0003
 
@@ -74,7 +74,7 @@ URL where its page is expected on the new site.
 
 ## Result
 
-Delivered on 2026-11-28.
+Delivered in PR #10 on 2026-11-28.
 
 - The library has the module `webdiff::inventory`. It does no network I/O:
   - `Normalizer` gives each URL a comparison key. The `url` crate writes

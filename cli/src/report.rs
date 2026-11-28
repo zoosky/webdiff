@@ -69,6 +69,9 @@ pub struct Site {
     /// The number of crawled URLs on other hosts, which the comparison
     /// ignores.
     pub other_hosts: usize,
+    /// True when the crawl stopped at `--limit`. Then the comparison is
+    /// partial: a page that the crawl did not reach shows as missing or new.
+    pub limit_reached: bool,
 }
 
 /// The options of the comparison.
@@ -78,6 +81,8 @@ pub struct Options {
     pub rules: Vec<String>,
     /// `ignore` or `keep`: the rule for a trailing slash.
     pub trailing_slash: &'static str,
+    /// The page limit of `--limit` for each crawl, or `null`.
+    pub limit: Option<u32>,
 }
 
 /// The number of entries of each result class.
@@ -135,10 +140,14 @@ pub struct New {
 
 /// The two crawled sites of a comparison, with their start URLs.
 pub struct Input<'a> {
-    /// The start URL and the inventory of the old site.
-    pub old: (&'a Url, &'a Inventory),
-    /// The start URL and the inventory of the new site.
-    pub new: (&'a Url, &'a Inventory),
+    /// The start URL and the inventory of the old site, and true when its
+    /// crawl stopped at `--limit`.
+    pub old: (&'a Url, &'a Inventory, bool),
+    /// The start URL and the inventory of the new site, and true when its
+    /// crawl stopped at `--limit`.
+    pub new: (&'a Url, &'a Inventory, bool),
+    /// The page limit of `--limit`.
+    pub limit: Option<u32>,
     /// The mapping rules, in their text form.
     pub rules: Vec<String>,
     /// True for `--strict-trailing-slash`.
@@ -152,11 +161,12 @@ pub struct Input<'a> {
 impl Report {
     /// The report of `comparison`.
     pub fn new(input: Input<'_>, comparison: &Comparison) -> Self {
-        let site = |(start, inventory): (&Url, &Inventory), pages| Site {
+        let site = |(start, inventory, limit_reached): (&Url, &Inventory, bool), pages| Site {
             start: shown(start),
             origin: shown(inventory.origin()),
             pages,
             other_hosts: inventory.other_hosts().len(),
+            limit_reached,
         };
         Self {
             schema_version: SCHEMA_VERSION,
@@ -176,6 +186,7 @@ impl Report {
                 } else {
                     "ignore"
                 },
+                limit: input.limit,
             },
             summary: Summary {
                 matched: comparison.matched.len(),

@@ -40,6 +40,11 @@ struct Args {
     /// sites directory of this repository.
     #[arg(long)]
     sites_dir: Option<PathBuf>,
+
+    /// Serve HTTPS with a new self-signed certificate, which a client
+    /// refuses by default.
+    #[arg(long)]
+    tls: bool,
 }
 
 fn main() -> ExitCode {
@@ -49,6 +54,7 @@ fn main() -> ExitCode {
         address: args.address,
         port: args.port,
         delay: Duration::from_millis(args.delay_ms),
+        tls: args.tls,
     };
     match FixtureServer::start_with(&args.site, options) {
         Ok(server) => {

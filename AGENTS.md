@@ -268,6 +268,8 @@ here. Then the next change does not see it as a new failure.
   - `fixture-server/sites/README.md` lists the sites (`site-a`, `site-b`, `staging`) and each known
     difference between them. A change to a fixture site updates that list in the same commit.
   - A site defines redirects, status codes, delays, truncated bodies, and Basic Auth in its `_routes.toml`.
+  - `Options { tls: true, .. }` serves HTTPS with a new self-signed certificate, so a client refuses it by
+    default. A test of `--accept-invalid-certs` uses it.
   - Each server records its requests (`requests()`, `requested_paths()`). Each request has the time of
     arrival (`received`) and the TCP connection (`connection`). So a test can check what a crawl sent, and
     when. `connections()` counts the TCP connections that the server accepted.

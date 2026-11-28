@@ -52,6 +52,7 @@ pub mod generated;
 pub mod routes;
 
 mod app;
+mod tls;
 
 use std::future::IntoFuture;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -90,6 +91,9 @@ pub enum Error {
     /// The server thread stopped before it was ready.
     #[error("the fixture server thread stopped before it was ready")]
     NotReady,
+    /// The TLS certificate or the TLS configuration cannot be made.
+    #[error("cannot make the TLS configuration of the fixture server: {0}")]
+    Tls(String),
 }
 
 /// The directory of the fixture sites in this repository,
@@ -113,6 +117,12 @@ pub struct Options {
     /// A delay before each response of the site, in addition to the delays
     /// of the route table. It does not apply to the session routes.
     pub delay: Duration,
+    /// Serve HTTPS with a new self-signed certificate for `localhost` and
+    /// `127.0.0.1`, so a client refuses it by default. Then
+    /// [`FixtureServer::url`] starts with `https://`. A connection with a
+    /// failed TLS handshake counts in [`FixtureServer::connections`], and it
+    /// sends no request.
+    pub tls: bool,
 }
 
 impl Default for Options {
@@ -122,6 +132,7 @@ impl Default for Options {
             address: IpAddr::V4(Ipv4Addr::LOCALHOST),
             port: 0,
             delay: Duration::ZERO,
+            tls: false,
         }
     }
 }
@@ -178,6 +189,8 @@ impl RequestLog {
 #[derive(Debug)]
 pub struct FixtureServer {
     addr: SocketAddr,
+    /// `http`, or `https` with [`Options::tls`].
+    scheme: &'static str,
     log: RequestLog,
     accepted: Arc<AtomicUsize>,
     shutdown: Option<oneshot::Sender<()>>,
@@ -212,6 +225,12 @@ impl FixtureServer {
             });
         }
         let routes = routes::Routes::load(&site_dir)?;
+        let acceptor = if options.tls {
+            Some(tls::acceptor()?)
+        } else {
+            None
+        };
+        let scheme = if options.tls { "https" } else { "http" };
 
         // Bind in this thread, so the port is known and reserved when the
         // function returns.
@@ -221,7 +240,7 @@ impl FixtureServer {
 
         let log = RequestLog::default();
         let accepted = Arc::new(AtomicUsize::new(0));
-        let state = app::AppState::new(site_dir, routes, options.delay, addr, log.clone());
+        let state = app::AppState::new(site_dir, routes, options.delay, addr, scheme, log.clone());
         let (shutdown, stop) = oneshot::channel::<()>();
         let (ready, started) = mpsc::channel::<std::io::Result<()>>();
 
@@ -229,12 +248,13 @@ impl FixtureServer {
             .name(format!("fixture-server-{site}"))
             .spawn({
                 let accepted = Arc::clone(&accepted);
-                move || serve(listener, state, accepted, stop, ready)
+                move || serve(listener, acceptor, state, accepted, stop, ready)
             })?;
 
         match started.recv() {
             Ok(Ok(())) => Ok(Self {
                 addr,
+                scheme,
                 log,
                 accepted,
                 shutdown: Some(shutdown),
@@ -251,14 +271,15 @@ impl FixtureServer {
     }
 
     /// The base URL of the server, for example `http://127.0.0.1:53124`,
-    /// with no trailing slash.
+    /// with no trailing slash. With [`Options::tls`], it starts with
+    /// `https://`.
     pub fn url(&self) -> String {
-        format!("http://{}", self.addr)
+        format!("{}://{}", self.scheme, self.addr)
     }
 
     /// The URL of `path` on this server. `path` starts with `/`.
     pub fn url_for(&self, path: &str) -> String {
-        format!("http://{}{path}", self.addr)
+        format!("{}://{}{path}", self.scheme, self.addr)
     }
 
     /// A copy of the requests that the server received, in order.
@@ -307,6 +328,7 @@ impl Drop for FixtureServer {
 /// cancels each open connection, so a slow request cannot hold up a test.
 fn serve(
     listener: std::net::TcpListener,
+    acceptor: Option<tokio_rustls::TlsAcceptor>,
     state: app::AppState,
     accepted: Arc<AtomicUsize>,
     stop: oneshot::Receiver<()>,
@@ -330,9 +352,15 @@ fn serve(
                 return;
             }
         };
-        let _ = ready.send(Ok(()));
         // Count each accepted connection, also one that sends no request.
-        let listener = app::CountingListener::new(listener, accepted);
+        let listener = match app::CountingListener::new(listener, accepted, acceptor) {
+            Ok(listener) => listener,
+            Err(error) => {
+                let _ = ready.send(Err(error));
+                return;
+            }
+        };
+        let _ = ready.send(Ok(()));
         let app = app::router(state).into_make_service_with_connect_info::<Connection>();
         let server = axum::serve(listener, app).into_future();
         tokio::select! {

@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::net::IpAddr;
 
+use regex::RegexSet;
 use spider::reqwest::redirect::Policy;
 use webdiff::url::Url;
 
@@ -65,6 +66,8 @@ struct Rules<'a> {
     /// True when a proxy name has no answer yet. Then the policy cannot tell
     /// if an IP address is an address of a proxy.
     proxy_pending: bool,
+    /// The patterns of `--blacklist-url` (b0005).
+    user: &'a RegexSet,
 }
 
 /// Decides about a redirect to `target` with `rules`.
@@ -87,12 +90,17 @@ struct Rules<'a> {
 /// - A redirect to an IP address while a proxy name has no answer, and a
 ///   redirect to an other port or scheme of a start host with no answer.
 ///   Then the policy does not have the facts for a decision.
+/// - A redirect to a URL that matches a pattern of `--blacklist-url`, also
+///   on the start service.
 fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect {
     if chain > rules.limit {
         return Redirect::Refuse("too many redirects");
     }
     if !matches!(target.scheme(), "http" | "https") {
         return Redirect::Refuse("a redirect to a scheme other than http and https");
+    }
+    if rules.user.is_match(target.as_str()) {
+        return Redirect::Refuse("a redirect to a URL that matches --blacklist-url");
     }
     if same_service(rules.start, target) {
         return Redirect::Follow;
@@ -167,6 +175,7 @@ pub(super) fn redirect_policy(
     limit: usize,
     proxy_hosts: Vec<String>,
     learned: Record,
+    user: RegexSet,
 ) -> Policy {
     let start = start.clone();
     Policy::custom(move |attempt| {
@@ -179,6 +188,7 @@ pub(super) fn redirect_policy(
                 proxy_hosts: &proxy_hosts,
                 proxy_addrs: &learned.proxy_addrs,
                 proxy_pending: !learned.proxy_pending.is_empty(),
+                user: &user,
             };
             redirect_decision(&rules, attempt.url(), attempt.previous().len())
         };
@@ -225,6 +235,7 @@ mod tests {
     ) -> Redirect {
         let proxy_hosts = ["proxy.example".to_owned(), "2606:4700::1111".to_owned()];
         let proxy_addrs = HashSet::from(["203.0.113.5".parse().unwrap()]);
+        let user = RegexSet::new(["/logout"]).unwrap();
         let rules = Rules {
             start,
             limit: 7,
@@ -232,6 +243,7 @@ mod tests {
             proxy_hosts: &proxy_hosts,
             proxy_addrs: &proxy_addrs,
             proxy_pending,
+            user: &user,
         };
         redirect_decision(&rules, &url(target), chain)
     }
@@ -454,6 +466,19 @@ mod tests {
                 "{target}"
             );
         }
+    }
+
+    #[test]
+    fn a_redirect_to_a_url_of_the_user_blacklist_is_refused() {
+        // The patterns of `decide`: `/logout`. Also on the start service.
+        assert_eq!(
+            first("https://www.old.example/", "https://www.old.example/logout"),
+            Redirect::Refuse("a redirect to a URL that matches --blacklist-url")
+        );
+        assert_eq!(
+            first("https://www.old.example/", "https://www.old.example/login"),
+            Redirect::Follow
+        );
     }
 
     #[test]

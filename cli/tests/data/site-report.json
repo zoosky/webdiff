@@ -10,20 +10,23 @@
       "start": "http://old.test/",
       "origin": "http://old.test/",
       "pages": 9,
-      "other_hosts": 0
+      "other_hosts": 0,
+      "limit_reached": false
     },
     "new": {
       "start": "http://new.test/",
       "origin": "http://new.test/",
       "pages": 9,
-      "other_hosts": 0
+      "other_hosts": 0,
+      "limit_reached": false
     }
   },
   "options": {
     "rules": [
       "/de/produkte/=/de/products/"
     ],
-    "trailing_slash": "ignore"
+    "trailing_slash": "ignore",
+    "limit": null
   },
   "summary": {
     "matched": 8,

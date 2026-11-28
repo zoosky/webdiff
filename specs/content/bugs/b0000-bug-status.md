@@ -12,7 +12,6 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 
 | ID | Title | Affects |
 |----|-------|---------|
-| [b0005](b0005-four-global-cli-flags-have-no-effect.md) | (P2) Four global CLI flags have no effect | cli |
 | [b0008](b0008-a-failed-request-in-fetch-page-html-raw-looks-like-200-ok.md) | (P2) A failed request in fetch_page_html_raw looks like 200 OK | webdiff library |
 | [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | (P2) fetch_page_html_raw reports a redirect that did not happen | webdiff library |
 | [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | (P2) fetch_page_html_raw loses the final URL of an error status | webdiff library |
@@ -38,3 +37,4 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0014](b0014-the-redirect-guard-does-not-check-the-resolved-address-of-a-host-name.md) | The redirect guard does not check the resolved address of a host name | [PR #19](https://github.com/zoosky/webdiff/pull/19) |
 | [b0015](b0015-a-regex-mapping-rule-with-an-invalid-group-reference-gives-a-wrong-expected-url.md) | A regex mapping rule with an invalid group reference gives a wrong expected URL | [PR #21](https://github.com/zoosky/webdiff/pull/21) |
 | [b0019](b0019-a-link-can-send-the-crawl-to-an-other-port-of-the-start-host-or-to-a-proxy-host.md) | A link can send the crawl to an other port of the start host or to a proxy host | [PR #22](https://github.com/zoosky/webdiff/pull/22) |
+| [b0005](b0005-four-global-cli-flags-have-no-effect.md) | Four global CLI flags have no effect | [PR #23](https://github.com/zoosky/webdiff/pull/23) |

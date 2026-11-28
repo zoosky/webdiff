@@ -19,20 +19,37 @@ pub struct Cli {
     #[clap(short, long)]
     pub verbose: bool,
     /// Polite crawling delay in milli seconds
-    #[clap(short = 'D', long)]
+    #[clap(short = 'D', long, value_name = "MS")]
     pub delay: Option<u64>,
-    /// The max pages allowed to crawl.
-    #[clap(long)]
+    /// The maximum number of pages that the crawl of each site requests.
+    /// With no value, there is no limit.
+    #[clap(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
     pub limit: Option<u32>,
-    /// Comma seperated string list of pages to not crawl or regex with feature enabled
-    #[clap(short, long)]
-    pub blacklist_url: Option<String>,
-    /// The crawl depth limits.
-    #[clap(short, long)]
+    /// A regular expression of the URLs that the crawl does not request, for
+    /// example `/private/`. It applies to the links and to the redirects.
+    /// Give the option one time for each expression.
+    #[clap(short, long, value_name = "REGEX", value_parser = parse_pattern)]
+    pub blacklist_url: Vec<String>,
+    /// The maximum number of path segments in a URL that the crawl requests.
+    /// `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`.
+    /// The crawl always requests the start URL. 0 means no limit. With no
+    /// value, the limit is 25.
+    #[clap(short, long, value_name = "N")]
     pub depth: Option<usize>,
-    /// Dangerously accept invalid certficates
+    /// Accept a TLS certificate that is not valid, for example the
+    /// self-signed certificate of a staging host. It applies to both sites.
+    /// This disables a security check, so use it only for sites that you
+    /// trust.
     #[clap(short, long)]
     pub accept_invalid_certs: bool,
+}
+
+/// Reads a pattern of `--blacklist-url`. It must be a valid regular
+/// expression of the `regex` crate.
+fn parse_pattern(text: &str) -> Result<String, String> {
+    regex::Regex::new(text)
+        .map(|_| text.to_owned())
+        .map_err(|error| format!("not a valid regular expression: {error}"))
 }
 
 #[cfg(test)]

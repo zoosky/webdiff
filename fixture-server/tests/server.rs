@@ -397,3 +397,69 @@ fn a_connection_with_no_request_counts() {
     server.clear_requests();
     assert_eq!(server.connections(), 0);
 }
+
+#[tokio::test]
+async fn a_tls_server_serves_https_with_a_certificate_that_a_client_refuses() {
+    let options = Options {
+        tls: true,
+        ..Default::default()
+    };
+    let server = FixtureServer::start_with("site-a", options).expect("start site-a with TLS");
+    assert!(
+        server.url().starts_with("https://127.0.0.1:"),
+        "{}",
+        server.url()
+    );
+
+    // A default client refuses the self-signed certificate. The connection
+    // counts, and it sends no request.
+    let refused = client().get(server.url_for("/")).send().await;
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(server.requested_paths().is_empty());
+    assert_eq!(server.connections(), 1);
+
+    // A client that accepts a certificate that is not valid gets the page.
+    // The certificate is for `localhost` too.
+    let accepting = Client::builder()
+        .danger_accept_invalid_certs(true)
+        .build()
+        .expect("build the client");
+    let url = format!("https://localhost:{}/", server.addr().port());
+    let response = accepting.get(url).send().await.expect("send the request");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(server.requested_paths(), ["/"]);
+}
+
+#[tokio::test]
+async fn a_tls_server_writes_https_into_its_pages_and_redirects() {
+    let options = Options {
+        tls: true,
+        ..Default::default()
+    };
+    let server = FixtureServer::start_with("site-b", options).expect("start site-b with TLS");
+    let client = Client::builder()
+        .danger_accept_invalid_certs(true)
+        .redirect(Policy::none())
+        .build()
+        .expect("build the client");
+
+    // A connection that sends nothing does not stop the other connections.
+    let _silent = tokio::net::TcpStream::connect(server.addr())
+        .await
+        .expect("connect");
+
+    let started = Instant::now();
+    let response = client
+        .get(server.url_for("/absolute"))
+        .send()
+        .await
+        .expect("send the request");
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(response.status(), StatusCode::MOVED_PERMANENTLY);
+    let location = header(&response, "location");
+    assert!(location.starts_with("https://"), "{location}");
+}

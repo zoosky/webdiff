@@ -26,6 +26,12 @@ tokio = { version = "1", features = ["fs", "macros", "net", "rt", "sync", "time"
 # Builds the body stream of a truncated response.
 tokio-stream = "0.1"
 toml = "1"
+# HTTPS for a site with a certificate that is not valid (`Options::tls`).
+# rcgen makes a self-signed certificate at each start, so no key is in git.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
+tokio-rustls = "0.26"
+# The stream type of a connection that is HTTP or HTTPS.
+tokio-util = "0.7"
 
 [dev-dependencies]
 reqwest = "0.13"

@@ -235,6 +235,14 @@
     border-color: currentColor !important;
   }
 
+  /* The border and the notice of an input page use the same pastel tone as
+     the badges. The browser drops the fill of the notice, so the outline
+     must show on paper. */
+  .input-notice,
+  .page-layout.is-input .page-main {
+    border-color: currentColor !important;
+  }
+
   .model-fields {
     gap: 4px;
   }

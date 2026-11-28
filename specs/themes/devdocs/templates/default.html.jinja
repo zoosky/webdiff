@@ -4,8 +4,13 @@
    Also serves as fallback for unrecognized template names (Feature f067c). #}
 {% extends "base.html.jinja" %}
 
+{# A page of the model input (raw input material) gets a left accent border
+   and a notice. The template reads the model of the page itself, so a base
+   path or an other page in the section does not change the result. #}
+{% set is_input = page.model == "input" %}
+
 {% block content %}
-<div class="page-layout{% if page.toc %} has-toc{% endif %}">
+<div class="page-layout{% if is_input %} is-input{% endif %}{% if page.toc %} has-toc{% endif %}">
 
     <article class="page-main">
         {% if page.breadcrumbs %}
@@ -21,6 +26,13 @@
         <h1>{{ page.title }}</h1>
         {% if page.modified_date %}
         <p class="page-meta">Last modified: {{ page.modified_date }}</p>
+        {% endif %}
+
+        {% if is_input %}
+        <div class="input-notice" role="note">
+            <span class="input-notice__label">Input</span>
+            <span class="input-notice__text">Raw input material. It is not a work item.</span>
+        </div>
         {% endif %}
 
         {# Feature f416: the model's computed values -- an epic's live

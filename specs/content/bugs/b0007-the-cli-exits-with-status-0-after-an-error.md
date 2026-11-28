@@ -53,13 +53,20 @@ Result: "No command provided." and `0`.
 
 ## Resolution
 
-- `Cli::command` is a required subcommand, with `arg_required_else_help`.
-  A run without a subcommand prints the help on stderr, and exits with
-  status 2.
+- The field `Cli::command` is a required subcommand, with
+  `arg_required_else_help`. A run with no arguments prints the help on
+  stderr. A run with options but no subcommand gives a usage error. Both
+  exit with status 2.
 - `webdiff page` moved to `cli/src/page.rs`. It returns an error, and
-  `main` exits with status 2, when the crawl cannot start or stdout cannot
-  be written. A closed stdout is not an error.
+  `main` exits with status 2, in these cases:
+  - The crawl cannot start.
+  - The crawl finds no page with a 2xx status, for example on a closed
+    port. The first version of the PR missed this case, and the code
+    review found it.
+  - stdout cannot be written. A closed stdout is not an error.
 - `webdiff site` has the exit statuses of f0006 since PR #14.
-- `cli/tests/page.rs` tests each error path: no subcommand, a URL that
-  cannot be parsed, and a closed stdout. With the old `.unwrap()`, the
-  closed stdout test fails with exit status 101.
+- `cli/tests/page.rs` tests each error path: no arguments, an option with
+  no subcommand, a URL that cannot be parsed, a site that cannot be
+  reached, a closed stdout, and a full stdout (`/dev/full`, on Linux only).
+  With the old `.unwrap()`, the closed stdout test fails with exit status
+  101.

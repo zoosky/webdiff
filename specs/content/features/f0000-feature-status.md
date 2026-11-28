@@ -27,9 +27,9 @@ CI, tests, and a clean library: the base for every other feature.
 |---------|-------|--------|----------|
 | [f0001](f0001-run-the-quality-gate-in-ci.md) | Run the quality gate in CI | Done | P2 |
 | [f0002](f0002-test-against-a-local-fixture-site.md) | Test against a local fixture site | Done | P2 |
-| [f0003](f0003-remove-dead-code-and-unused-dependencies.md) | Remove dead code and unused dependencies | Proposed | P2 |
+| [f0003](f0003-remove-dead-code-and-unused-dependencies.md) | Remove dead code and unused dependencies | Done | P2 |
 
-**Progress: 2/3 done**
+**Progress: 3/3 done**
 
 ---
 
@@ -95,9 +95,9 @@ A public API, releases, and user documentation.
 
 | Group | Done | In Progress | Open or Proposed |
 |-------|------|-------------|------------------|
-| Foundation | 2 | 0 | 1 |
+| Foundation | 3 | 0 | 0 |
 | Migration check | 0 | 0 | 5 |
 | Page comparison | 0 | 0 | 3 |
 | Visual and regression | 0 | 0 | 3 |
 | Library and distribution | 0 | 0 | 3 |
-| **Total** | **2** | **0** | **15** |
+| **Total** | **3** | **0** | **14** |

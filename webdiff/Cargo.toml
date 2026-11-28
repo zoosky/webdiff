@@ -17,35 +17,14 @@ rust-version = "1.88"
 [badges]
 maintenance = { status = "as-is" }
 
-[features]
-default = []
-cache_chrome_hybrid = []
-chrome = []
-headers = []
-sitemap = []
-
 [dependencies]
+# The HTTP client of the page fetch.
 reqwest = { version = "0.13", features = ["brotli", "gzip", "deflate", "stream"] }
-string_concat = "0.0.1"
 log = "0.4"
-case_insensitive_string = { version = "0.2.11", features = ["compact", "serde"] }
-url = "2"
-tokio = { version = "1", features = [
-    "rt-multi-thread",
-    "macros",
-    "time",
-    "parking_lot"
-] }
+# `StreamExt` reads the streamed body of a page.
 tokio-stream = "0.1"
-serde-xml-rs = "0.8"
-strum = { version = "0.28", features = ["derive"] }
-smallvec = "1.15"
-compact_str = "0.10"
-bytes = { version = "1", features = ["serde"] }
-minijinja = "2"
-spider = "2"
-
-[target.'cfg(all(not(windows), not(target_os = "android"), not(target_env = "musl")))'.dependencies]
+bytes = "1"
 
 [dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
 webdiff-fixture-server = { path = "../fixture-server" }

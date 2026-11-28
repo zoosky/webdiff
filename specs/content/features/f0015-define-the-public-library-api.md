@@ -23,11 +23,14 @@ uid: 01a21f0e-67c1-7776-a8de-50263ba43201
 
 The `webdiff` crate is on crates.io and docs.rs, but its API is not useful:
 
-- `Configuration` does nothing.
-- `put_hybrid_cache` is an empty function.
-- `fetch_page_html_raw` hides errors (b0008).
-- The crate re-exports `reqwest`, `tokio`, `tokio_stream`, `url`, and
-  `string_concat`, with no reason.
+- `Configuration` has only `tld` and `delay`, and nothing reads them.
+- `fetch_page_html_raw` hides errors (b0008), reports a redirect that did
+  not happen (b0009), and loses the final URL of an error status (b0010).
+- The public types are those of `reqwest` (`StatusCode`, `Response`,
+  `Error`), which the crate re-exports as `webdiff::reqwest`.
+
+f0003 removed the dead code: `put_hybrid_cache`, the unused fields, and the
+re-exports other than `reqwest`.
 
 The CLI does not use the library, so another tool cannot use the checks of
 webdiff.

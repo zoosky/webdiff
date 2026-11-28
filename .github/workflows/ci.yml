@@ -64,17 +64,56 @@ jobs:
           key: ${{ matrix.job }}
           workspaces: ". -> ${{ steps.target.outputs.dir }}"
 
-      - name: Cache accentup
+      # The tool caches below hold binaries that cargo built on this runner
+      # image. The key names the image (for example ubuntu24), so a binary
+      # never runs on an image with an older glibc. The save step comes right
+      # after the install, so a failed job keeps the build too.
+      - name: Find the runner image
+        id: image
+        run: echo "os=${ImageOS:-$RUNNER_OS}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore cargo-nextest
+        if: matrix.job == 'test'
+        id: nextest-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.local/nextest
+          key: nextest-${{ hashFiles('.config/nextest.toml') }}-${{ steps.image.outputs.os }}
+
+      # The version comes from .config/nextest.toml, which ci.sh checks too.
+      - name: Install the pinned cargo-nextest (.config/nextest.toml)
+        if: matrix.job == 'test' && steps.nextest-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-nextest --locked --version "$(.github/scripts/ci.sh --nextest-version)" --root ~/.local/nextest
+
+      - name: Save cargo-nextest
+        if: matrix.job == 'test' && steps.nextest-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.local/nextest
+          key: nextest-${{ hashFiles('.config/nextest.toml') }}-${{ steps.image.outputs.os }}
+
+      - name: Add cargo-nextest to the PATH
+        if: matrix.job == 'test'
+        run: echo "$HOME/.local/nextest/bin" >> "$GITHUB_PATH"
+
+      - name: Restore accentup
         if: matrix.job == 'specs'
         id: accentup-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ~/.local/accentup
-          key: accentup-${{ env.ACCENTUP_VERSION }}-${{ runner.os }}
+          key: accentup-${{ env.ACCENTUP_VERSION }}-${{ steps.image.outputs.os }}
 
       - name: Install accentup
         if: matrix.job == 'specs' && steps.accentup-cache.outputs.cache-hit != 'true'
         run: cargo install accent --locked --version "$ACCENTUP_VERSION" --root ~/.local/accentup
+
+      - name: Save accentup
+        if: matrix.job == 'specs' && steps.accentup-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.local/accentup
+          key: accentup-${{ env.ACCENTUP_VERSION }}-${{ steps.image.outputs.os }}
 
       # accentup verifies the signed checksums of the release before it
       # installs the binary.

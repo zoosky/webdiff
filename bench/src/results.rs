@@ -94,26 +94,66 @@ pub struct LibraryResult {
     pub stddev_ns: f64,
 }
 
+/// The reason why [`Results::read`] refused a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadError {
+    /// The file cannot be read.
+    Io(String),
+    /// The file is not a result file.
+    Format(String),
+    /// The file is a result file of an other [`SCHEMA_VERSION`].
+    Schema(String),
+}
+
+impl std::fmt::Display for ReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(message) | Self::Format(message) | Self::Schema(message) => {
+                f.write_str(message)
+            }
+        }
+    }
+}
+
+/// The schema version of a JSON file, to tell an old result file from a
+/// file that is not a result file.
+#[derive(Deserialize)]
+struct SchemaOnly {
+    schema_version: u32,
+}
+
+/// The result file of the previous release, and the result files that
+/// [`Results::previous_in`] cannot compare.
+#[derive(Debug, Default)]
+pub struct Previous {
+    /// The path and the results of the previous release, if any.
+    pub found: Option<(PathBuf, Results)>,
+    /// The result files with an other [`SCHEMA_VERSION`].
+    pub incompatible: Vec<PathBuf>,
+}
+
 impl Results {
     /// Reads a result file.
     ///
     /// # Errors
     ///
-    /// Returns a message for the user when the file cannot be read, is not
-    /// a result file, or has an other [`SCHEMA_VERSION`].
-    pub fn read(path: &Path) -> Result<Self, String> {
-        let text = fs::read_to_string(path)
-            .map_err(|error| format!("{} cannot be read: {error}", path.display()))?;
-        let results: Self = serde_json::from_str(&text)
-            .map_err(|error| format!("{} is not a result file: {error}", path.display()))?;
-        if results.schema_version != SCHEMA_VERSION {
-            return Err(format!(
-                "{} has the schema version {}. This webdiff-bench reads version {SCHEMA_VERSION}.",
-                path.display(),
-                results.schema_version
-            ));
+    /// Returns a [`ReadError`] when the file cannot be read, is not a result
+    /// file, or has an other [`SCHEMA_VERSION`].
+    pub fn read(path: &Path) -> Result<Self, ReadError> {
+        let text = fs::read_to_string(path).map_err(|error| {
+            ReadError::Io(format!("{} cannot be read: {error}", path.display()))
+        })?;
+        if let Ok(SchemaOnly { schema_version }) = serde_json::from_str(&text)
+            && schema_version != SCHEMA_VERSION
+        {
+            return Err(ReadError::Schema(format!(
+                "{} has the schema version {schema_version}. This webdiff-bench reads version {SCHEMA_VERSION}.",
+                path.display()
+            )));
         }
-        Ok(results)
+        serde_json::from_str(&text).map_err(|error| {
+            ReadError::Format(format!("{} is not a result file: {error}", path.display()))
+        })
     }
 
     /// Writes the result file, with a final newline.
@@ -139,26 +179,32 @@ impl Results {
     ///
     /// For a release, that is the highest release that is lower. For
     /// `unreleased`, it is the highest release. The function ignores files
-    /// that are not result files, and the file of these results.
+    /// that are not result files, and the file of these results. It lists
+    /// the result files of an other [`SCHEMA_VERSION`] in
+    /// [`Previous::incompatible`], so the caller can warn about them.
     ///
     /// # Errors
     ///
-    /// Returns a message for the user when `dir` cannot be read.
-    pub fn previous_in(&self, dir: &Path) -> Result<Option<(PathBuf, Results)>, String> {
-        let entries = match fs::read_dir(dir) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(format!("{} cannot be read: {error}", dir.display())),
-        };
+    /// Returns a message for the user when `dir` does not exist or cannot be
+    /// read.
+    pub fn previous_in(&self, dir: &Path) -> Result<Previous, String> {
+        let entries = fs::read_dir(dir)
+            .map_err(|error| format!("{} cannot be read: {error}", dir.display()))?;
         let current = self.release();
+        let mut previous = Previous::default();
         let mut best: Option<(semver::Version, PathBuf, Results)> = None;
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().is_none_or(|ext| ext != "json") {
                 continue;
             }
-            let Ok(results) = Results::read(&path) else {
-                continue;
+            let results = match Results::read(&path) {
+                Ok(results) => results,
+                Err(ReadError::Schema(_)) => {
+                    previous.incompatible.push(path);
+                    continue;
+                }
+                Err(_) => continue,
             };
             let Some(version) = results.release() else {
                 continue;
@@ -169,7 +215,9 @@ impl Results {
                 best = Some((version, path, results));
             }
         }
-        Ok(best.map(|(_, path, results)| (path, results)))
+        previous.found = best.map(|(_, path, results)| (path, results));
+        previous.incompatible.sort();
+        Ok(previous)
     }
 }
 
@@ -256,7 +304,7 @@ pub(crate) mod tests {
         let mut results = sample("v0.2.0");
         results.schema_version = SCHEMA_VERSION + 1;
         results.write(&path).unwrap();
-        assert!(Results::read(&path).unwrap_err().contains("schema version"));
+        assert!(matches!(Results::read(&path), Err(ReadError::Schema(_))));
     }
 
     #[test]
@@ -274,6 +322,7 @@ pub(crate) mod tests {
             sample(version)
                 .previous_in(dir.path())
                 .unwrap()
+                .found
                 .map(|(_, results)| results.version)
         };
         assert_eq!(previous("v0.10.0").as_deref(), Some("v0.3.1"));
@@ -283,10 +332,23 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_missing_results_directory_has_no_previous_release() {
+    fn a_missing_results_directory_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("none");
-        assert_eq!(sample("v0.2.0").previous_in(&missing).unwrap(), None);
+        assert!(sample("v0.2.0").previous_in(&missing).is_err());
+    }
+
+    #[test]
+    fn a_result_file_of_an_other_schema_version_is_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut old = sample("v0.1.0");
+        old.schema_version = SCHEMA_VERSION + 1;
+        old.write(&dir.path().join("v0.1.0.json")).unwrap();
+
+        let previous = sample("v0.2.0").previous_in(dir.path()).unwrap();
+
+        assert!(previous.found.is_none());
+        assert_eq!(previous.incompatible, [dir.path().join("v0.1.0.json")]);
     }
 
     #[test]

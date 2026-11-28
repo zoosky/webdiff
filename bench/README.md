@@ -42,8 +42,11 @@ cargo run -p webdiff-bench -- generate /tmp/sites --articles 1000
 cargo run -p webdiff-fixture-server -- --sites-dir /tmp/sites --site new --port 9000
 ```
 
-`run --help` shows the other options, for example `--articles`, `--runs`,
-`--skip-cli`, and `--skip-library`.
+`run --help` shows the other options, for example `--articles`, `--runs` (2
+or more), `--skip-cli`, and `--skip-library`. `compare` reads the results of
+the releases from `benchmarks/results/` in the workspace, or from
+`--results-dir`. It warns about a result file of an other schema version,
+and about a benchmark of the baseline that the current run does not have.
 
 ## Results across releases
 

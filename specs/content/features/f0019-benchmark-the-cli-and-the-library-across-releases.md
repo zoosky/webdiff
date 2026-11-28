@@ -3,7 +3,7 @@ title: 'F0019: Benchmark the CLI and the library across releases'
 uid: 01a2216a-44c9-73ae-b05e-f793a769813c
 alias: f0019
 state: done
-priority: medium
+priority: high
 complexity: medium
 dependencies: [f0002, f0004]
 acceptance: []
@@ -34,7 +34,7 @@ The user chose these two options on 2026-11-28:
   end on generated sites on loopback. criterion measures the normalization,
   the mapping, and the comparison of the library. The CLI numbers show what
   a user sees, and the library numbers find the cause of a change.
-- **Tracking: a committed result file for each release.** Each release
+- **Record: a committed result file for each release.** Each release
   commits `benchmarks/results/vX.Y.Z.json`. A CI job on a release tag
   compares the result with the previous release. A change over the
   threshold is a warning, not a failure, because shared runners differ by
@@ -73,8 +73,9 @@ Delivered in PR #13 on 2026-11-28.
   for each metric). The parser reads that format and refuses the format of
   hyperfine 1. A test reads a real export of 2.0.0. The instruction count
   is optional, because a runner can block the CPU counters.
-- criterion 0.8 writes its results into `CRITERION_HOME`, so `run` gives
-  it a new directory, and old results in `target/criterion` do not mix in.
+- criterion 0.8 writes its results into `CRITERION_HOME`. So `run` gives it
+  a new directory, and old results in `target/criterion` cannot change the
+  result.
 - `.github/workflows/benchmark.yml` runs on `v*` tags and on demand, on
   `ubuntu-24.04`. It caches the hyperfine build and uploads the result
   file as an artifact. A workflow of this repository cannot open a pull
@@ -85,6 +86,19 @@ Delivered in PR #13 on 2026-11-28.
 - The first runs found b0012 (a fast crawl lost pages) and b0013 (a new
   TCP connection for almost each request). PR #12 resolved both, before
   this feature.
-- 17 unit tests: the result files and the previous release, the hyperfine
-  and criterion formats, the comparison and its tables, the dates, and the
-  parse of the output of `webdiff site`.
+- 22 unit tests: the result files and the previous release, the hyperfine
+  and criterion formats, the quotes of the hyperfine command, the
+  comparison and its tables, the dates, and the parse of the output of
+  `webdiff site`.
+- `/code-review` of the PR found 1 important problem and 10 nits. The PR
+  corrects all of them. The important one: hyperfine writes `null` for
+  the standard deviation of one run, so `--runs 1` failed after all the
+  timed runs. `--runs` must now be 2 or more. Other corrections:
+  - The hyperfine command quotes each part.
+  - A rise from 0 is worse.
+  - `compare` reads the results directory of the workspace, and fails when
+    it does not exist.
+  - It warns about result files of an other schema version, and about
+    benchmarks that the current run does not have.
+  - The first release gets a job summary too.
+  - The workflow uploads the result file also after a failed comparison.

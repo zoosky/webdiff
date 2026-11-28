@@ -51,12 +51,24 @@ pub enum Verdict {
 
 impl Row {
     /// The relative change from the baseline, for example `0.12` for 12
-    /// percent more.
+    /// percent more. A rise from a baseline of 0 is infinite, so it is
+    /// worse for each threshold.
     pub fn change(&self) -> f64 {
-        if self.baseline == 0.0 {
-            0.0
+        match (self.baseline == 0.0, self.current == 0.0) {
+            (true, true) => 0.0,
+            (true, false) => f64::INFINITY,
+            (false, _) => (self.current - self.baseline) / self.baseline,
+        }
+    }
+
+    /// The change in percent for the tables, for example `+12.0%`, or
+    /// `from 0` for a rise from a baseline of 0.
+    pub fn change_text(&self) -> String {
+        let change = self.change();
+        if change.is_infinite() {
+            "from 0".to_owned()
         } else {
-            (self.current - self.baseline) / self.baseline
+            format!("{:+.1}%", change * 100.0)
         }
     }
 
@@ -125,6 +137,23 @@ pub fn rows(baseline: &Results, current: &Results) -> Vec<Row> {
     rows
 }
 
+/// The names of the benchmarks of `baseline` that `current` does not have,
+/// in the order of `baseline`. Their regressions stay hidden, so the caller
+/// warns about them.
+pub fn missing_benchmarks(baseline: &Results, current: &Results) -> Vec<String> {
+    let cli = baseline
+        .cli
+        .iter()
+        .map(|then| &then.name)
+        .filter(|name| current.cli.iter().all(|now| &now.name != *name));
+    let library = baseline
+        .library
+        .iter()
+        .map(|then| &then.name)
+        .filter(|name| current.library.iter().all(|now| &now.name != *name));
+    cli.chain(library).cloned().collect()
+}
+
 /// A note when the two runs come from different machines or toolchains, or
 /// `None` when they compare.
 pub fn environment_note(baseline: &Results, current: &Results) -> Option<String> {
@@ -190,11 +219,11 @@ pub fn text_table(rows: &[Row], threshold: f64) -> String {
     for row in rows {
         let _ = writeln!(
             text,
-            "{:<width$}  {:>12}  {:>12}  {:>+7.1}%  {}",
+            "{:<width$}  {:>12}  {:>12}  {:>8}  {}",
             format!("{} {}", row.benchmark, row.metric),
             format_value(row.baseline, row.unit),
             format_value(row.current, row.unit),
-            row.change() * 100.0,
+            row.change_text(),
             verdict_word(row.verdict(threshold))
         );
     }
@@ -210,12 +239,12 @@ pub fn markdown_table(rows: &[Row], threshold: f64) -> String {
     for row in rows {
         let _ = writeln!(
             text,
-            "| {} | {} | {} | {} | {:+.1}% | {} |",
+            "| {} | {} | {} | {} | {} | {} |",
             row.benchmark,
             row.metric,
             format_value(row.baseline, row.unit),
             format_value(row.current, row.unit),
-            row.change() * 100.0,
+            row.change_text(),
             verdict_word(row.verdict(threshold))
         );
     }
@@ -273,6 +302,34 @@ mod tests {
         assert_eq!(row(110.0).verdict(0.10), Verdict::Same);
         assert_eq!(row(111.0).verdict(0.10), Verdict::Worse);
         assert_eq!(row(89.0).verdict(0.10), Verdict::Better);
+    }
+
+    #[test]
+    fn a_rise_from_0_is_worse() {
+        let row = |baseline, current| Row {
+            benchmark: "b".to_owned(),
+            metric: "peak memory",
+            unit: Unit::Bytes,
+            baseline,
+            current,
+        };
+        assert_eq!(row(0.0, 50e6).verdict(0.10), Verdict::Worse);
+        assert_eq!(row(0.0, 50e6).change_text(), "from 0");
+        assert_eq!(row(0.0, 0.0).verdict(0.10), Verdict::Same);
+        assert_eq!(row(100.0, 125.0).change_text(), "+25.0%");
+    }
+
+    #[test]
+    fn the_benchmarks_that_the_current_run_does_not_have() {
+        let baseline = sample("v0.2.0");
+        let mut current = sample("v0.3.0");
+        assert!(missing_benchmarks(&baseline, &current).is_empty());
+        current.cli[0].name = "site/5000".to_owned();
+        current.library.clear();
+        assert_eq!(
+            missing_benchmarks(&baseline, &current),
+            ["site/1000", "inventory/compare/1000"]
+        );
     }
 
     #[test]

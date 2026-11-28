@@ -35,7 +35,7 @@ struct Estimate {
 /// Runs the criterion benchmarks of this package and reads the results.
 ///
 /// The results go into `home`, so the results of earlier runs in
-/// `target/criterion` do not mix in.
+/// `target/criterion` cannot change the result.
 ///
 /// # Errors
 ///

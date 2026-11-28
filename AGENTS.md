@@ -383,4 +383,5 @@ webdiff follows [SemVer 2.0.0](https://semver.org/). To prepare a release:
    gh run download "$run" --name benchmark-vX.Y.Z --dir benchmarks/results
    ```
 
-   Read the job summary of the run first. It compares the release with the previous release.
+   Read the job summary of the run first. It compares the release with the previous release. For the first
+   release with the workflow, it says that the run is the first baseline.

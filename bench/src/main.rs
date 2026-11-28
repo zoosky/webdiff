@@ -54,9 +54,9 @@ enum Commands {
         /// The article counts of the generated sites, separated by commas.
         #[arg(long, value_delimiter = ',', default_values_t = [100, 1000])]
         articles: Vec<usize>,
-        /// The number of timed runs of each CLI benchmark.
-        #[arg(long, default_value_t = 10)]
-        runs: usize,
+        /// The number of timed runs of each CLI benchmark, 2 or more.
+        #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(2..))]
+        runs: u64,
         /// Do not run the CLI benchmarks.
         #[arg(long)]
         skip_cli: bool,
@@ -72,9 +72,10 @@ enum Commands {
         /// previous release in the results directory.
         #[arg(long)]
         baseline: Option<PathBuf>,
-        /// The directory with the result files of the releases.
-        #[arg(long, default_value = "benchmarks/results")]
-        results_dir: PathBuf,
+        /// The directory with the result files of the releases. The default
+        /// is benchmarks/results in the workspace.
+        #[arg(long)]
+        results_dir: Option<PathBuf>,
         /// The change, in percent, that gives a warning.
         #[arg(long, default_value_t = 10.0)]
         threshold: f64,
@@ -107,7 +108,12 @@ fn main() -> ExitCode {
             baseline,
             results_dir,
             threshold,
-        } => compare_files(&current, baseline.as_deref(), &results_dir, threshold),
+        } => compare_files(
+            &current,
+            baseline.as_deref(),
+            &results_dir.unwrap_or_else(|| workspace_root().join("benchmarks").join("results")),
+            threshold,
+        ),
         Commands::Generate { dir, articles } => site::generate(&dir, articles)
             .map(|expected| println!("Wrote the sites to {}: {expected:?}", dir.display()))
             .map_err(|error| format!("the sites cannot be generated: {error}")),
@@ -152,7 +158,7 @@ fn run(
     version: &str,
     output: Option<PathBuf>,
     articles: &[usize],
-    runs: usize,
+    runs: u64,
     skip_cli: bool,
     skip_library: bool,
 ) -> Result<(), String> {
@@ -207,6 +213,13 @@ fn target_dir(cargo: &str, workspace: &Path) -> Result<PathBuf, String> {
         .current_dir(workspace)
         .output()
         .map_err(|error| format!("cargo metadata cannot start: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cargo metadata failed: {}\n{}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
     let metadata: serde_json::Value = serde_json::from_slice(&output.stdout)
         .map_err(|error| format!("the output of cargo metadata is not valid: {error}"))?;
     metadata["target_directory"]
@@ -254,7 +267,7 @@ fn environment(workspace: &Path) -> Environment {
 fn cli_benchmark(
     webdiff: &Path,
     articles: usize,
-    runs: usize,
+    runs: u64,
     work: &Path,
 ) -> Result<CliResult, String> {
     let sites = work.join(format!("sites-{articles}"));
@@ -270,11 +283,6 @@ fn cli_benchmark(
     };
     let (old, new) = (start(site::OLD)?, start(site::NEW)?);
     let program = webdiff.to_string_lossy();
-    if program.contains(char::is_whitespace) {
-        return Err(format!(
-            "the path {program} has a space, and hyperfine runs it with no shell"
-        ));
-    }
     let args = [
         "site".to_owned(),
         format!("{}/", old.url()),
@@ -303,8 +311,14 @@ fn cli_benchmark(
         ));
     }
 
-    let command = format!("{program} {}", args.join(" "));
-    hyperfine::run(&format!("site/{articles}"), articles, &command, runs, work)
+    hyperfine::run(
+        &format!("site/{articles}"),
+        articles,
+        &program,
+        &args,
+        runs,
+        work,
+    )
 }
 
 /// The counts of the output of `webdiff site`: the pages of the old site and
@@ -332,28 +346,74 @@ fn counts(stdout: &str) -> Option<(usize, usize, usize, usize, usize)> {
     ))
 }
 
+/// True when the process runs in GitHub Actions.
+fn in_github_actions() -> bool {
+    std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+}
+
+/// Prints a warning, also as an annotation in GitHub Actions.
+fn warn(message: &str) {
+    println!("Warning: {message}");
+    if in_github_actions() {
+        println!("::warning title=Benchmark::{message}");
+    }
+}
+
+/// Appends `text` to the job summary of GitHub Actions, when there is one.
+fn add_to_job_summary(text: &str) -> Result<(), String> {
+    let Ok(summary) = std::env::var("GITHUB_STEP_SUMMARY") else {
+        return Ok(());
+    };
+    let mut file = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&summary)
+        .map_err(|error| format!("{summary} cannot be opened: {error}"))?;
+    file.write_all(text.as_bytes())
+        .map_err(|error| format!("{summary} cannot be written: {error}"))
+}
+
 /// Compares `current` with `baseline`, or with the previous release in
 /// `results_dir`, and prints the table.
 ///
-/// In GitHub Actions, each worse metric also gives a warning annotation, and
-/// the job summary gets the table.
+/// In GitHub Actions, each worse metric and each warning also gives an
+/// annotation, and the job summary gets the table. A run with no earlier
+/// release gets a job summary that says so.
+///
+/// # Errors
+///
+/// Returns a message for the user when a result file cannot be read, when
+/// `results_dir` does not exist, or when the job summary cannot be written.
 fn compare_files(
     current: &Path,
     baseline: Option<&Path>,
     results_dir: &Path,
     threshold: f64,
 ) -> Result<(), String> {
-    let now = Results::read(current)?;
+    let now = Results::read(current).map_err(|error| error.to_string())?;
     let then = match baseline {
-        Some(path) => Some((path.to_path_buf(), Results::read(path)?)),
-        None => now.previous_in(results_dir)?,
+        Some(path) => Some((
+            path.to_path_buf(),
+            Results::read(path).map_err(|error| error.to_string())?,
+        )),
+        None => {
+            let previous = now.previous_in(results_dir)?;
+            for path in &previous.incompatible {
+                warn(&format!(
+                    "{} has an other schema version, so the comparison ignores it.",
+                    path.display()
+                ));
+            }
+            previous.found
+        }
     };
     let Some((then_path, then)) = then else {
-        println!(
+        let message = format!(
             "No earlier release has a result file in {}. This run is the first baseline.",
             results_dir.display()
         );
-        return Ok(());
+        println!("{message}");
+        return add_to_job_summary(&format!("## Benchmark: {}\n\n{message}\n", now.version));
     };
 
     let fraction = threshold / 100.0;
@@ -370,6 +430,15 @@ fn compare_files(
     if let Some(note) = &note {
         println!("Note: {note}");
     }
+    for name in compare::missing_benchmarks(&then, &now) {
+        warn(&format!(
+            "{} has the benchmark {name}, but the current run does not. Its regressions stay hidden.",
+            then.version
+        ));
+    }
+    if rows.is_empty() {
+        warn("No metric of the two runs compares.");
+    }
     print!("{}", compare::text_table(&rows, fraction));
     let worse: Vec<&compare::Row> = rows
         .iter()
@@ -380,33 +449,24 @@ fn compare_files(
         worse.len(),
         rows.len()
     );
-
-    if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
+    if in_github_actions() {
         for row in &worse {
             println!(
-                "::warning title=Benchmark regression::{} {} is {:+.1}% against {}",
+                "::warning title=Benchmark regression::{} {} is {} against {}",
                 row.benchmark,
                 row.metric,
-                row.change() * 100.0,
+                row.change_text(),
                 then.version
             );
         }
     }
-    if let Ok(summary) = std::env::var("GITHUB_STEP_SUMMARY") {
-        let mut text = format!("## Benchmark: {title}\n\n");
-        if let Some(note) = &note {
-            text.push_str(&format!("{note}\n\n"));
-        }
-        text.push_str(&compare::markdown_table(&rows, fraction));
-        let mut file = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(&summary)
-            .map_err(|error| format!("{summary} cannot be opened: {error}"))?;
-        file.write_all(text.as_bytes())
-            .map_err(|error| format!("{summary} cannot be written: {error}"))?;
+
+    let mut text = format!("## Benchmark: {title}\n\n");
+    if let Some(note) = &note {
+        text.push_str(&format!("{note}\n\n"));
     }
-    Ok(())
+    text.push_str(&compare::markdown_table(&rows, fraction));
+    add_to_job_summary(&text)
 }
 
 /// The first 7 characters of a commit hash.

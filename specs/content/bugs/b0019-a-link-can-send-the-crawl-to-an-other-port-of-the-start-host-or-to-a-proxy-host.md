@@ -4,7 +4,7 @@ uid: 01a22246-5a4b-742b-9eee-b2f23ae65c6b
 alias: b0019
 state: resolved
 affects: cli
-fixed_in: ""
+fixed_in: 'PR #22'
 file_refs:
   - cli/src/guard/links.rs
   - cli/src/guard/mod.rs
@@ -14,7 +14,7 @@ related: [b0011, b0014]
 
 # B0019: A link can send the crawl to an other port of the start host or to a proxy host
 
-**Status:** Resolved (2026-11-28)
+**Status:** Resolved (2026-11-28, PR #22)
 **Priority:** P2. A site can send the crawl to an internal service on the
 start host or on a proxy host, with a link
 **Affects:** `webdiff site` and `webdiff page`

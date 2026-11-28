@@ -19,7 +19,7 @@ uid: 01a21f0e-67bd-7074-9437-b4586edab97b
 
 # F0006: Write a JSON report and set the exit code
 
-**Status:** Done (2026-11-28)
+**Status:** Done (2026-11-28, PR #14)
 **Priority:** P1. Without it, CI cannot use webdiff
 **Dependencies:** f0004
 
@@ -60,7 +60,7 @@ fail the build when it finds a difference.
 
 ## Result
 
-Delivered on 2026-11-28, for the `site` command (f0004). f0005 and the
+Delivered in PR #14 on 2026-11-28, for the `site` command (f0004). f0005 and the
 later checks add their results to the same report.
 
 - `webdiff site` has three new options:

@@ -9,17 +9,18 @@ file_refs:
   - cli/src/crawl.rs
   - cli/tests/large_site.rs
   - fixture-server/src/lib.rs
-related: [b0005, b0012, f0008, f0019]
+related: [b0005, b0012, f0008]
 ---
 
 # B0013: A crawl opens a new TCP connection for almost each request
 
 **Status:** Resolved (2026-11-28, PR #12)
 **Priority:** P2. Each request costs a TCP handshake on the target site,
-and repeated runs can use up the local ports
+and repeated runs can exhaust the local ports
 **Affects:** `webdiff site` and `webdiff page`
 **Date:** 2026-11-28
-**Found by:** the first runs of the benchmark of f0019
+**Found by:** the first runs of a benchmark on generated sites of 1,000
+articles
 
 ## Problem
 
@@ -37,11 +38,13 @@ new connection failed with "Can't assign requested address", also for
 
 ## Resolution
 
-- The crawl concurrency of 16 (b0012) lets the connections return to the
-  pool. One run on the same sites now opens 34 connections.
-- The fixture server records the client address of each request
-  (`RecordedRequest::peer`), and `FixtureServer::connections` counts the
+- The crawl of each site sends at most 16 requests at the same time
+  (`crawl::CONCURRENCY`, with `Website::with_concurrency_limit`). So the
+  connections return to the pool. One run on the same sites now opens 34
   connections.
+- The fixture server gives each TCP connection an ID
+  (`RecordedRequest::connection`), and `FixtureServer::connections` counts
+  the connections.
 - `the_crawl_reuses_its_connections` in `cli/tests/large_site.rs` allows
   at most 32 connections for each site. Without the concurrency limit, the
   test found 470 and 506 connections for 1,021 requests.

@@ -8,7 +8,7 @@ fixed_in: 'PR #12'
 file_refs:
   - cli/src/crawl.rs
   - cli/tests/large_site.rs
-related: [b0013, f0004, f0019]
+related: [b0013, f0004]
 ---
 
 # B0012: A fast crawl loses pages, and the comparison is wrong
@@ -18,8 +18,8 @@ related: [b0013, f0004, f0019]
 on stderr tells the user
 **Affects:** `webdiff site` (f0004)
 **Date:** 2026-11-28
-**Found by:** the first runs of the benchmark of f0019, on generated sites
-of 1,000 articles on loopback
+**Found by:** the first runs of a benchmark on generated sites of 1,000
+articles on loopback
 
 ## Problem
 
@@ -37,8 +37,8 @@ runtime.
 
 ## Reproduction
 
-On `main` at 9795b74, with the generated sites of f0019 (1,000 articles
-each), 12 runs of `webdiff site` gave this result 3 times:
+On `main` at 9795b74, with generated sites of 1,000 articles each, 12 runs
+of `webdiff site` gave this result 3 times:
 
 ```text
 Warning: the crawl of http://127.0.0.1:9202/ lost 46 pages. The comparison is incomplete.
@@ -49,18 +49,27 @@ With a channel capacity of 1, each run lost hundreds of pages.
 
 ## Resolution
 
-- The crawl of each site sends at most 16 requests at the same time
-  (`crawl::CONCURRENCY`), with `Website::with_concurrency_limit`.
-- The collector takes the channel guard of `spider`
-  (`subscribe_guard`) and confirms each page with `inc`. A crawl task
-  waits after each page until the collector has it. So at most 16 pages
-  wait in the channel, and a compile-time check makes sure that the
-  capacity (512) is at least the concurrency.
-- `cli/tests/large_site.rs` crawls generated sites of 1,000 articles. One
-  test sets the channel capacity to 16 with the test variable
-  `WEBDIFF_PAGE_CHANNEL_CAPACITY`. Without the concurrency limit, this
-  test fails, because the crawl loses pages.
-- Measured on the same machine: the guard alone does not help. With the
-  default concurrency and a capacity of 1, the crawl lost 400 to 800 pages
-  of 1,021, with or without the guard. The concurrency limit is the fix,
-  and the guard keeps the bound when the collector is slow.
+The CLI no longer uses the page channel. It collects each page with
+`Website::with_on_should_crawl_callback_closure`. `spider` calls this
+callback in the crawl task of each page, before it sends the page to the
+channel and before it follows the links of the page. The callback copies the
+URL, the status, the redirect target, and the content type into the
+inventory under a short mutex lock, and returns `true`. With no subscriber,
+`spider` keeps no page for the channel. So there is no queue that can
+overflow, and a fast crawl cannot lose a page.
+
+A first fix limited the concurrency and took the channel guard of `spider`
+(`subscribe_guard`). The code review of PR #12 showed that the guard does
+not hold a crawl task after each page: `channel_send_page` only counts the
+page, and `ChannelGuard::lock` runs only between two crawl waves, for at
+most 250 ms. Under load (16 test processes at the same time), a capacity
+test of that fix failed in 23 of 48 runs. The callback replaces the channel
+and the guard.
+
+Checks:
+
+- `cli/tests/large_site.rs` crawls generated sites of 1,000 articles and
+  checks the exact counts. A lost page changes them.
+- 16 copies of the test binary at the same time, 3 rounds: 0 of 48 failed.
+- The concurrency limit of b0013 stays. It does not protect against a
+  lost page, but it lowers the load.

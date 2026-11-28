@@ -53,20 +53,18 @@ yet.
 
 ### Concurrency
 
-Since b0012 and b0013, the crawl of each site sends at most 16 requests at
-the same time (`crawl::CONCURRENCY` in `cli/src/crawl.rs`). Without a limit,
-`spider` derives the concurrency from the CPU count (20 to 144). Then the
-page channel overflowed, and the crawl opened a new TCP connection for
-almost each request. `--concurrency <N>` makes the limit a setting:
+Since b0013, the crawl of each site sends at most 16 requests at the same
+time (`crawl::CONCURRENCY` in `cli/src/crawl.rs`). Without a limit, `spider`
+derives the concurrency from the CPU count (20 to 144). Then the crawl
+opened a new TCP connection for almost each request. `--concurrency <N>`
+makes the limit a setting:
 
 - The default stays 16. N must be 1 or more. A value of 0 is a usage error
   (exit status 2).
 - The limit applies to each crawl. `webdiff site` crawls two sites at the
   same time, so it sends up to N requests to each host, and 2 × N in total.
-- The page channel holds at least N pages. Today a compile-time check
-  compares the fixed capacity (512) with the fixed limit. With a setting,
-  the capacity must grow with N at run time, so no value of N can lose
-  pages again (b0012).
+- No value of N can lose a page: the CLI collects each page in a callback
+  of `spider`, in the crawl task of the page, with no channel (b0012).
 - Each crawl task keeps its connection, so a crawl uses about N connections
   for each site (b0013).
 - A low value is polite to a small server, and a high value finishes a

@@ -20,7 +20,6 @@ maintenance = { status = "as-is" }
 [dependencies]
 # The HTTP client of the page fetch.
 reqwest = { version = "0.13", features = ["brotli", "gzip", "deflate", "stream"] }
-log = "0.4"
 # `StreamExt` reads the streamed body of a page.
 tokio-stream = "0.1"
 bytes = "1"

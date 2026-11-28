@@ -32,6 +32,9 @@
 
 ### Changed
 
+- `webdiff::utils::fetch_page_html_raw` returns `Result<PageResponse, FetchError>` (b0008). A failed
+  request, or a body that does not arrive completely, is an error. Before, the function gave `200 OK` with no
+  content. An error status, for example 404, is not an error.
 - The minimum supported Rust version is 1.100. Release 0.1.0 declared none. The development toolchain is
   Rust 1.100.1.
 - The workspace uses Cargo resolver 3. It prefers dependency versions that fit `rust-version`.
@@ -56,6 +59,9 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
   - `utils::put_hybrid_cache`, an empty function, and `utils::HttpResponse` and `utils::HttpVersion`, which
     only its signature used.
   - `PageResponse::headers`, the field of the `headers` feature.
+  - `PageResponse::error_for_status`, which no code set (b0008), and `Default` of `PageResponse`, which gave
+    the status `200 OK`.
+  - `utils::log`, which had only one caller with a broken message (b0008), and the `log` dependency.
   - The re-exports of `CaseInsensitiveString`, `tokio`, `tokio_stream`, and `string_concat`.
     `webdiff::reqwest` and `webdiff::url` stay, because the public API uses their types.
 - Unused dependencies: `minijinja`, `serde-xml-rs`, `strum`, `smallvec`, `compact_str`,
@@ -64,6 +70,10 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 
 ### Fixed
 
+- `fetch_page_html_raw` reported a redirect for a URL in an other form of the same URL, for example with no
+  `/` path or with a host in upper case (b0009). It now compares the parsed URLs.
+- `fetch_page_html_raw` lost the final URL of a redirect to an error status, for example a 301 to a page that
+  does not exist (b0010). `final_url` is now set for each status.
 - The global options `--limit`, `--depth`, `--blacklist-url`, and `--accept-invalid-certs` had no effect
   (b0005). The crawl now applies them:
   - `--limit` must be 1 or more. A crawl that stops at the limit gives a partial comparison. The text report

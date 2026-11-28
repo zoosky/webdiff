@@ -44,6 +44,7 @@ page links to `/private/`), and a `sitemap.xml` with their own pages.
 | `/old-contact.html` | 302 to `/contact.html` (a temporary redirect) |
 | `/temporary-307` | 307 to `/about.html` |
 | `/permanent-308` | 308 to `/about.html` |
+| `/moved-to-missing` | 301 to `/missing.html`, which does not exist (404) |
 | `/absolute` | 301 to `{{origin}}/about.html` (an absolute target) |
 | `/chain-1` | 301 to `/chain-2`, then `/chain-3`, then `/about.html` |
 | `/loop-a` | 301 to `/loop-b`, which redirects back to `/loop-a` |

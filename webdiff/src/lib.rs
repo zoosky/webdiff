@@ -9,7 +9,7 @@
 //! - A crawl configuration ([`configuration::Configuration`]).
 //! - The fetch of one page ([`utils::fetch_page_html_raw`]).
 
-/// Application utils.
+/// The fetch of one page ([`utils::fetch_page_html_raw`]).
 pub mod utils;
 
 /// The crawl configuration.

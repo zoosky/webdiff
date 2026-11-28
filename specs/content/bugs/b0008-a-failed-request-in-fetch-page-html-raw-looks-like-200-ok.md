@@ -1,7 +1,8 @@
 ---
 title: 'B0008: A failed request in fetch_page_html_raw looks like 200 OK'
 alias: b0008
-state: open
+state: resolved
+fixed_in: ""
 affects: webdiff library
 file_refs:
   - webdiff/src/utils/mod.rs
@@ -11,7 +12,7 @@ uid: 01a21f0e-67d5-7393-960a-c0dd0736becf
 
 # B0008: A failed request in fetch_page_html_raw looks like 200 OK
 
-**Status:** Open
+**Status:** Resolved (2026-11-28)
 **Priority:** P2. For a tool that checks whether pages exist, a page that
 cannot be reached must never look like a success
 **Affects:** the public function `webdiff::utils::fetch_page_html_raw`
@@ -64,3 +65,32 @@ Result: `status=200 OK content_is_none=true`.
 - Return a stream error as an error, not as a truncated success.
 - Add a test against a closed port and against a server that closes the
   connection in the middle of the body (f0002).
+
+## Resolution
+
+`fetch_page_html_raw` returns `Result<PageResponse, FetchError>`.
+`FetchError` is a local enum with `thiserror`, as the fix allows. f0015
+can move it into one `webdiff::Error`:
+
+- `Url`: the URL is not a valid absolute URL.
+- `Request`: the request failed before a response, for example a closed
+  port. The message has the URL and the cause.
+- `Body`: the body did not arrive completely, for example because the
+  server closed the connection.
+
+An error status, for example 404, is not an error: the result has the
+status. The fix also removes three items from the public API:
+
+- `PageResponse::error_for_status`, which no code set.
+- `Default` of `PageResponse`. Its status was `200 OK`, the cause of this
+  bug.
+- `utils::log`, with the message `{}` that it never replaced. The fetch
+  now returns its errors, so the function has no caller. The `log`
+  dependency of the library goes too.
+
+Tests (`webdiff/tests/fetch.rs`, against the fixture server):
+
+- `a_failed_request_is_an_error`: a free port gives `FetchError::Request`.
+- `a_body_that_stops_in_the_middle_is_an_error`: `/truncated.html` of
+  site-b gives `FetchError::Body`.
+- `a_url_that_is_not_valid_is_an_error`.

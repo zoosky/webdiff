@@ -12,9 +12,6 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 
 | ID | Title | Affects |
 |----|-------|---------|
-| [b0008](b0008-a-failed-request-in-fetch-page-html-raw-looks-like-200-ok.md) | (P2) A failed request in fetch_page_html_raw looks like 200 OK | webdiff library |
-| [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | (P2) fetch_page_html_raw reports a redirect that did not happen | webdiff library |
-| [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | (P2) fetch_page_html_raw loses the final URL of an error status | webdiff library |
 | [b0016](b0016-the-examples-do-not-do-what-examples-readme-md-describes.md) | (P3) The examples do not do what examples/README.md describes | examples |
 | [b0017](b0017-typos-in-the-help-texts-and-dead-metadata-in-the-manifests.md) | (P3) Typos in the help texts and dead metadata in the manifests | cli, webdiff crate, webdiff_examples |
 | [b0018](b0018-cargo-test-warns-about-unused-dependencies-of-webdiff-bench.md) | (P3) cargo test warns about unused dependencies of webdiff-bench | webdiff-bench, the quality gate output |
@@ -38,3 +35,6 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0015](b0015-a-regex-mapping-rule-with-an-invalid-group-reference-gives-a-wrong-expected-url.md) | A regex mapping rule with an invalid group reference gives a wrong expected URL | [PR #21](https://github.com/zoosky/webdiff/pull/21) |
 | [b0019](b0019-a-link-can-send-the-crawl-to-an-other-port-of-the-start-host-or-to-a-proxy-host.md) | A link can send the crawl to an other port of the start host or to a proxy host | [PR #22](https://github.com/zoosky/webdiff/pull/22) |
 | [b0005](b0005-four-global-cli-flags-have-no-effect.md) | Four global CLI flags have no effect | [PR #23](https://github.com/zoosky/webdiff/pull/23) |
+| [b0008](b0008-a-failed-request-in-fetch-page-html-raw-looks-like-200-ok.md) | A failed request in fetch_page_html_raw looks like 200 OK | PR pending |
+| [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | fetch_page_html_raw reports a redirect that did not happen | PR pending |
+| [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | fetch_page_html_raw loses the final URL of an error status | PR pending |

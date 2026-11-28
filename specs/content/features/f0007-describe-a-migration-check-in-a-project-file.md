@@ -17,7 +17,7 @@ uid: 01a21f0e-67be-730d-b328-e93bf1f3c2af
 
 # F0007: Describe a migration check in a project file
 
-**Status:** Done (2026-11-28)
+**Status:** Done (2026-11-28, PR #26)
 **Priority:** P2
 **Dependencies:** f0004
 

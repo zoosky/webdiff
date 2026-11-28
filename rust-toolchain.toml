@@ -4,6 +4,6 @@
 # This is not the minimum supported Rust version. That is `rust-version` in
 # the crate manifests, and the `msrv` job of CI checks it.
 [toolchain]
-channel = "1.100.0"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 profile = "minimal"

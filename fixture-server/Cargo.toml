@@ -5,7 +5,7 @@ authors = ["Zoo Sky <zoosky@gmail.com>"]
 description = "Local HTTP fixture server for the webdiff tests: fixture sites, a route table, and a request log."
 license = "MIT"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.100"
 publish = false
 
 [[bin]]
@@ -16,7 +16,7 @@ path = "src/main.rs"
 # The HTTP server. Only HTTP/1 and the query extractor of the session routes.
 axum = { version = "0.8", default-features = false, features = ["http1", "query", "tokio"] }
 # Encodes the expected `Authorization: Basic ...` value of the route table.
-base64 = "0.22"
+base64 = "0.23"
 # The command line of the binary, for manual runs.
 clap = { version = "4", features = ["derive", "env"] }
 # Reads the route table (`_routes.toml`) of a site.

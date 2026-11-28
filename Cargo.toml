@@ -5,6 +5,7 @@ members = [
     # internal
     "examples",
     "fixture-server",
+    "bench",
     #"experiment"
 ]
 resolver = "3"

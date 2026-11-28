@@ -106,10 +106,18 @@ The `regex` crate has no look-ahead. So `other_than` lists the texts that
 differ from a port or an IP address: shorter, longer, or with an other
 character at the first position that differs.
 
+An automated security review of the PR found that a user name in a link
+hid its host from the patterns, for example
+`http://user@staging.corp:2375/`. `spider` compares only the host, so it
+follows such a link. Each pattern now accepts a user name and a password
+before the host. The `url` crate encodes `/`, `?`, `#`, and `@` in them,
+so the first raw `@` ends them.
+
 Tests:
 
 - Unit tests of the patterns in `guard::links`, for each rule, for names
-  with `-` and `_`, and for IPv4 and IPv6 start hosts.
+  with `-` and `_`, for IPv4 and IPv6 start hosts, and for links with a
+  user name.
 - Property tests: the pattern of `other_than` matches each port and each
   IPv4 address other than the given one, and only those.
 - `spider_refuses_the_links_of_the_guard` in `crawl.rs` gives the patterns

@@ -21,6 +21,12 @@ use webdiff::url::Url;
 use super::address::host_ip;
 use super::policy::StartClass;
 
+/// The user name and the password before the host, as in
+/// `http://user:secret@staging.corp/`. The `url` crate encodes `/`, `?`, `#`,
+/// and `@` in them, so the first raw `@` before the path ends them. `spider`
+/// keeps them in the URL of a link, and it compares only the host.
+const USER: &str = "(?:[^/?#@]*@)?";
+
 /// The end of the host and the port in a URL.
 const END: &str = "(?:[/?#]|$)";
 
@@ -63,7 +69,7 @@ pub(super) fn blacklist(
     for proxy in proxy_hosts {
         if proxy != start_key && proxy.parse::<IpAddr>().is_err() {
             patterns.push(format!(
-                "(?i)^https?://{}(?::[0-9]+)?{END}",
+                "(?i)^https?://{USER}{}(?::[0-9]+)?{END}",
                 name_pattern(proxy)
             ));
         }
@@ -78,15 +84,15 @@ fn other_services(start: &Url, host: &str) -> Vec<String> {
     let host = host_pattern(host);
     let scheme = start.scheme();
     let other = if scheme == "https" { "http" } else { "https" };
-    let mut patterns = vec![format!("(?i)^{other}://{host}(?::[0-9]+)?{END}")];
+    let mut patterns = vec![format!("(?i)^{other}://{USER}{host}(?::[0-9]+)?{END}")];
     match start.port() {
         // The `url` crate removes a default port. So each port in a link of
         // the same scheme is an other port.
-        None => patterns.push(format!("(?i)^{scheme}://{host}:[0-9]+{END}")),
+        None => patterns.push(format!("(?i)^{scheme}://{USER}{host}:[0-9]+{END}")),
         Some(port) => {
-            patterns.push(format!("(?i)^{scheme}://{host}{END}"));
+            patterns.push(format!("(?i)^{scheme}://{USER}{host}{END}"));
             patterns.push(format!(
-                "(?i)^{scheme}://{host}:{}{END}",
+                "(?i)^{scheme}://{USER}{host}:{}{END}",
                 other_than(&port.to_string(), "0-9")
             ));
         }
@@ -106,8 +112,8 @@ fn other_ip_addresses(start: &Url, host: &str) -> Vec<String> {
         None => (format!("[{V4}]+"), format!("[{V6}]+")),
     };
     vec![
-        format!("(?i)^https?://{v4}(?::[0-9]+)?{END}"),
-        format!(r"(?i)^https?://\[{v6}\](?::[0-9]+)?{END}"),
+        format!("(?i)^https?://{USER}{v4}(?::[0-9]+)?{END}"),
+        format!(r"(?i)^https?://{USER}\[{v6}\](?::[0-9]+)?{END}"),
     ]
 }
 
@@ -210,6 +216,34 @@ mod tests {
             "https://staging.corp",
         ] {
             assert!(blocked(&set, link), "{link}");
+        }
+    }
+
+    #[test]
+    fn a_user_name_in_a_link_does_not_hide_its_host() {
+        // `spider` compares only the host, so `user@` does not change it.
+        let internal = patterns_of("http://staging.corp/", StartClass::Internal);
+        assert!(!blocked(&internal, "http://user@staging.corp/a"));
+        for link in [
+            "http://user@staging.corp:2375/containers/json",
+            "http://user:secret@staging.corp:2375/",
+            "http://a%40b@staging.corp:2375/",
+            "https://user@staging.corp/",
+        ] {
+            assert!(blocked(&internal, link), "{link}");
+        }
+        let port = patterns_of("http://staging.corp:8080/", StartClass::Internal);
+        assert!(!blocked(&port, "http://user@staging.corp:8080/a"));
+        assert!(blocked(&port, "http://user@staging.corp/"));
+        assert!(blocked(&port, "http://user@staging.corp:8081/"));
+
+        let public = patterns_of("http://www.old.example/", StartClass::Public);
+        for link in [
+            "http://user@proxy.corp:3128/",
+            "http://user:secret@169.254.169.254/latest/meta-data/",
+            "http://user@[::1]/",
+        ] {
+            assert!(blocked(&public, link), "{link}");
         }
     }
 

@@ -42,6 +42,11 @@ follows. `spider` decides which links to follow (`validate_link` and
   of the host, also for an IP address. So a crawl of `10.20.169.254`
   follows a link to `169.254.169.254`, the cloud metadata service. The
   resolver does not check an IP address.
+- **A name that is internal by its form**, through a proxy. With `--tld`,
+  the root domain of a host with two labels is its first label. So
+  `example.com` and `example.localhost` have the same root, `example`.
+  Through a proxy, the proxy resolves the name, and the resolver of the
+  guard does not see it. The code review of PR #22 found this gap.
 
 The user decided that an other port of the same host is an other site
 (b0011). The redirect policy refuses it, but a link does not go through
@@ -53,8 +58,10 @@ A source read on 2026-11-28 found two cases that are not gaps:
   So a link to `https://staging.corp/` from `http://staging.corp/` becomes
   `http://staging.corp/`. A CLI test confirmed it.
 - When the start URL has a port, `spider` compares the host and the port.
-  A CLI test confirmed that a link to an other port is not followed, also
-  with `--tld`.
+  A CLI test confirmed it for `localhost`, also with `--tld`. But with
+  `--tld`, a host with two labels still matches an other port: the root of
+  `staging.corp:8080` is `staging`, as for `staging.corp`. The blacklist
+  refuses these links for an internal start host.
 
 ## Reproduction
 
@@ -96,15 +103,22 @@ hooks that the fix used:
 `spider` after `Guard::learn`, because some depend on the class of the
 start host:
 
-- When the start host is internal, or has no known address: each other
-  port and each other scheme of the start host. For a public start host,
-  an other port is a public site, as in the redirect policy.
+- When the start host is internal, has no known address, or is a proxy
+  host: each other port and each other scheme of it. For a public start
+  host, an other port is a public site, as in the redirect policy.
 - Each proxy name, except the start host.
+- Each name that is internal by its form (`is_internal`), except the start
+  host: a single label, a name that ends with `.localhost`, `.internal`, or
+  `.local`, and `metadata.goog`.
 - Each IP address other than the start host.
 
 The `regex` crate has no look-ahead. So `other_than` lists the texts that
-differ from a port or an IP address: shorter, longer, or with an other
-character at the first position that differs.
+differ from a given text. Such a text is shorter or longer, or it has an
+other character at the first position that differs.
+
+`spider` uses an empty blacklist, with no error, when one pattern is not
+valid. So `refuse_links` compiles the patterns first. When they are not
+valid, the crawl does not start, and the error is its reason.
 
 An automated security review of the PR found that a user name in a link
 hid its host from the patterns, for example
@@ -116,13 +130,19 @@ so the first raw `@` ends them.
 Tests:
 
 - Unit tests of the patterns in `guard::links`, for each rule, for names
-  with `-` and `_`, for IPv4 and IPv6 start hosts, and for links with a
-  user name.
+  with `-` and `_`, for IPv4 and IPv6 start hosts, for links with a user
+  name, for internal names, and for a start host that is a proxy.
 - Property tests: the pattern of `other_than` matches each port and each
   IPv4 address other than the given one, and only those.
 - `spider_refuses_the_links_of_the_guard` in `crawl.rs` gives the patterns
-  to `spider` and asks `Website::is_allowed_default`. The test fails when
-  the crawl gives no blacklist.
+  to `spider` and asks `Website::is_allowed_default`.
+- `the_crawl_does_not_follow_a_link_of_the_blacklist` in `crawl.rs` crawls
+  `http://127.0.0.1:PORT/` with `--tld`, on a page that links to
+  `http://0.0.0.1:PORT/`. Both have the root domain `0.1:PORT` in
+  `spider`. When `crawl` gives no blacklist, the crawl requests the link,
+  and the test fails.
+- The tests in `crawl.rs` give no proxy hosts, so they do not read the
+  proxy settings of the machine.
 - `cli/tests/links.rs` crawls an internal host on its own port with the
   blacklist. The crawl follows a link on its own port, and it does not
   request an other port.
@@ -130,4 +150,5 @@ Tests:
   the default port.
 
 When b0005 applies `--blacklist-url`, it must add the patterns of the user
-to the patterns of the guard, not replace them.
+to the patterns of the guard, not replace them. Then `refuse_links` also
+checks the patterns of the user.

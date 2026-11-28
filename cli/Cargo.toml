@@ -32,6 +32,9 @@ hyper-util = { version = "0.1", features = ["client-proxy", "client-proxy-system
 http = "1"
 # The inventory comparison of the `site` command.
 webdiff = { path = "../webdiff", version = "0.1.0" }
+# A check of the link blacklist of the guard before the crawl (b0019).
+# spider uses an empty blacklist, with no error, when a pattern is not valid.
+regex = "1"
 
 [[bin]]
 name = "webdiff"
@@ -41,7 +44,6 @@ doc = false
 [dev-dependencies]
 # The property tests of the link patterns of the guard (b0019).
 proptest = "1"
-regex = "1"
 # The directory of the generated sites of the large crawl tests.
 tempfile = "3"
 webdiff-fixture-server = { path = "../fixture-server" }

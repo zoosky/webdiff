@@ -91,6 +91,12 @@ pub struct Crawler {
 /// the only reason why `Website::build` fails, and its error value is the
 /// `Website` itself, with no detail.
 pub fn prepare(url: &str, cli: &Cli) -> Result<Crawler, String> {
+    prepare_with(url, cli, guard::proxy_hosts())
+}
+
+/// [`prepare`] with given proxy hosts, so a test does not read the proxy
+/// settings of the machine.
+fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawler, String> {
     let mut website = Website::new(url);
 
     website.with_tld(cli.tld);
@@ -123,7 +129,12 @@ pub fn prepare(url: &str, cli: &Cli) -> Result<Crawler, String> {
         })?;
     website.configure_headers();
     let limit = website.configuration.redirect_limit;
-    let (builder, guard) = guard::apply(website.configure_http_client_builder(), &start, limit);
+    let (builder, guard) = guard::apply(
+        website.configure_http_client_builder(),
+        &start,
+        limit,
+        proxy_hosts,
+    );
     let client = builder
         .build()
         .map_err(|error| format!("The crawl of {} cannot start: {error}.", shown_text(url)))?;
@@ -144,7 +155,12 @@ pub fn prepare(url: &str, cli: &Cli) -> Result<Crawler, String> {
 pub async fn crawl(crawler: Crawler) -> Crawl {
     let Crawler { mut website, guard } = crawler;
     guard.learn().await;
-    refuse_links(&mut website, &guard);
+    if let Err(error) = refuse_links(&mut website, &guard) {
+        return Crawl {
+            pages: Vec::new(),
+            first_error: Some(error),
+        };
+    }
 
     let collected = Arc::new(Mutex::new(Crawl::default()));
     let sink = Arc::clone(&collected);
@@ -170,13 +186,19 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
 /// follow (b0019, see [`guard::Guard::link_blacklist`]). Call it after
 /// [`guard::Guard::learn`]. `spider` compiles the blacklist when the crawl
 /// starts.
-fn refuse_links(website: &mut Website, guard: &guard::Guard) {
-    let blacklist: Vec<CompactString> = guard
-        .link_blacklist()
-        .into_iter()
-        .map(CompactString::from)
-        .collect();
+///
+/// # Errors
+///
+/// Returns a message when a pattern is not a valid regular expression.
+/// `spider` uses an empty blacklist in that case, with no error, so the
+/// crawl must not start.
+fn refuse_links(website: &mut Website, guard: &guard::Guard) -> Result<(), String> {
+    let patterns = guard.link_blacklist();
+    regex::RegexSet::new(&patterns)
+        .map_err(|error| format!("the link blacklist of the guard is not valid: {error}"))?;
+    let blacklist: Vec<CompactString> = patterns.into_iter().map(CompactString::from).collect();
     website.with_blacklist_url(Some(blacklist));
+    Ok(())
 }
 
 /// The crawled page of a `spider` page, or `None` when its URL is not
@@ -218,14 +240,23 @@ mod tests {
         )
     }
 
+    /// The command line of a crawl, with `--tld` or not.
+    fn cli(tld: bool) -> Cli {
+        let mut args = vec!["webdiff"];
+        if tld {
+            args.push("--tld");
+        }
+        args.extend(["site", "http://a.example/", "http://b.example/"]);
+        Cli::parse_from(args)
+    }
+
     #[tokio::test]
     async fn spider_refuses_the_links_of_the_guard() {
-        let cli = Cli::parse_from(["webdiff", "site", "http://a.example/", "http://b.example/"]);
-        // The start host is internal by its URL, so `learn` needs no lookup
-        // for it.
-        let Crawler { mut website, guard } = prepare("http://10.0.0.5/", &cli).unwrap();
+        // The start host is internal by its URL, so `learn` needs no lookup.
+        let crawler = prepare_with("http://10.0.0.5/", &cli(false), Vec::new()).unwrap();
+        let Crawler { mut website, guard } = crawler;
         guard.learn().await;
-        refuse_links(&mut website, &guard);
+        refuse_links(&mut website, &guard).unwrap();
         // `spider` does this step when the crawl starts.
         website.configuration.configure_allowlist();
 
@@ -236,5 +267,43 @@ mod tests {
         ] {
             assert!(refused(&website, link), "{link}");
         }
+    }
+
+    #[tokio::test]
+    async fn the_crawl_does_not_follow_a_link_of_the_blacklist() {
+        // With `--tld`, `spider` gives `127.0.0.1:PORT` and `0.0.0.1:PORT`
+        // the same root domain, `0.1:PORT`. So it follows a link from one
+        // to the other. The guard refuses an IP address other than the start
+        // host.
+        let dir = tempfile::tempdir().unwrap();
+        let site = dir.path().join("start");
+        std::fs::create_dir_all(&site).unwrap();
+        std::fs::write(site.join("same.html"), "<html><body>same</body></html>").unwrap();
+        std::fs::write(site.join("index.html"), "<html><body></body></html>").unwrap();
+        let options = webdiff_fixture_server::Options {
+            sites_dir: dir.path().to_path_buf(),
+            ..Default::default()
+        };
+        let server = webdiff_fixture_server::FixtureServer::start_with("start", options).unwrap();
+        let port = server.addr().port();
+        // The server reads each file at each request.
+        std::fs::write(
+            site.join("index.html"),
+            format!(
+                r#"<html><body><a href="/same.html">same</a>
+                   <a href="http://0.0.0.1:{port}/other.html">other</a></body></html>"#
+            ),
+        )
+        .unwrap();
+
+        let start = format!("http://127.0.0.1:{port}/");
+        let crawl = crawl(prepare_with(&start, &cli(true), Vec::new()).unwrap()).await;
+
+        let urls: Vec<&str> = crawl.pages.iter().map(|page| page.url.as_str()).collect();
+        assert!(
+            urls.iter().any(|url| url.ends_with("/same.html")),
+            "{urls:?}"
+        );
+        assert!(urls.iter().all(|url| !url.contains("0.0.0.1")), "{urls:?}");
     }
 }

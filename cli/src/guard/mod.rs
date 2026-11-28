@@ -28,7 +28,8 @@
 //! let (builder, guard) = guard::apply(website.configure_http_client_builder(), &start, limit);
 //! website.set_http_client(builder.build()?);
 //! guard.learn().await;
-//! website.with_blacklist_url(Some(guard.link_blacklist()));
+//! // `crawl::refuse_links` checks the patterns and gives them to spider.
+//! let blacklist = guard.link_blacklist();
 //! website.crawl().await;
 //! ```
 
@@ -52,19 +53,25 @@ use resolver::GuardedResolver;
 /// redirect policy, and the DNS resolver around the DNS cache of `spider`.
 /// `limit` is the redirect limit of `spider`.
 ///
-/// Call [`Guard::learn`] on the returned guard before the crawl starts.
-pub fn apply(builder: ClientBuilder, start: &Url, limit: usize) -> (ClientBuilder, Guard) {
+/// `proxy_hosts` are the hosts of the proxies of the client, as
+/// [`proxy_hosts`] gives them. Call [`Guard::learn`] on the returned guard
+/// before the crawl starts.
+pub fn apply(
+    builder: ClientBuilder,
+    start: &Url,
+    limit: usize,
+    proxy_hosts: Vec<String>,
+) -> (ClientBuilder, Guard) {
     apply_with(
         builder,
         start,
         limit,
         spider::utils::dns_cache::shared_dns_cache(),
-        proxy_hosts(),
+        proxy_hosts,
     )
 }
 
-/// [`apply`] with a given inner resolver and given proxy hosts, for the
-/// tests.
+/// [`apply`] with a given inner resolver, for the tests.
 fn apply_with(
     builder: ClientBuilder,
     start: &Url,
@@ -155,13 +162,23 @@ impl Guard {
     /// schemes of the start host depend on its class. When the class is not
     /// known, the patterns refuse each other port and scheme.
     pub fn link_blacklist(&self) -> Vec<String> {
-        let class = policy::StartClass::of(&self.start, &lock(&self.resolver.learned));
-        links::blacklist(
-            &self.start,
-            class,
-            &self.resolver.proxy_hosts,
-            &self.resolver.start_host,
-        )
+        let learned = lock(&self.resolver.learned);
+        let is_proxy = self
+            .resolver
+            .proxy_hosts
+            .contains(&self.resolver.start_host)
+            || host_ip(&self.start).is_some_and(|ip| {
+                ip_forms(ip)
+                    .iter()
+                    .any(|form| learned.proxy_addrs.contains(form))
+            });
+        let start = links::Start {
+            url: &self.start,
+            key: &self.resolver.start_host,
+            class: policy::StartClass::of(&self.start, &learned),
+            is_proxy,
+        };
+        links::blacklist(&start, &self.resolver.proxy_hosts)
     }
 }
 
@@ -195,7 +212,7 @@ fn lock(record: &Mutex<Learned>) -> MutexGuard<'_, Learned> {
 /// a proxy, the client resolves only the proxy host, and the proxy resolves
 /// the target. So the resolver lets the proxy hosts pass, and it cannot
 /// check the targets.
-fn proxy_hosts() -> Vec<String> {
+pub fn proxy_hosts() -> Vec<String> {
     let matcher = hyper_util::client::proxy::matcher::Matcher::from_system();
     let mut hosts = Vec::new();
     for sample in ["http://webdiff.invalid/", "https://webdiff.invalid/"] {

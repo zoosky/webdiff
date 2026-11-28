@@ -64,9 +64,9 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 
 ### Fixed
 
-- A link could send the crawl to an other port of an internal start host, or with `--tld` to a proxy host or
-  to an IP address, for example the cloud metadata service (b0019). The crawl now gives spider a blacklist of
-  these links, with the rules of the redirect guard. The CLI turns on the `regex` feature of spider for it.
+- A link could send the crawl to an internal service (b0019). Examples are an other port of an internal start
+  host, and with `--tld`, a proxy host or the cloud metadata service. The crawl now gives spider a blacklist
+  with the rules of the redirect guard. The CLI turns on the `regex` feature of spider for it.
 - A regex mapping rule with a reference to a group that does not exist gave a wrong expected URL, with no
   error (b0015). The `regex` crate replaces such a reference with an empty string. Examples are `$2` with one
   group, and `$1x`, which is the group `1x`. A rule with such a reference is now a usage error. For `$1x`, the

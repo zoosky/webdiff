@@ -16,7 +16,6 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 | [b0008](b0008-a-failed-request-in-fetch-page-html-raw-looks-like-200-ok.md) | (P2) A failed request in fetch_page_html_raw looks like 200 OK | webdiff library |
 | [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | (P2) fetch_page_html_raw reports a redirect that did not happen | webdiff library |
 | [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | (P2) fetch_page_html_raw loses the final URL of an error status | webdiff library |
-| [b0015](b0015-a-regex-mapping-rule-with-an-invalid-group-reference-gives-a-wrong-expected-url.md) | (P2) A regex mapping rule with an invalid group reference gives a wrong expected URL | webdiff library, webdiff site |
 | [b0019](b0019-a-link-can-send-the-crawl-to-an-other-port-of-the-start-host-or-to-a-proxy-host.md) | (P2) A link can send the crawl to an other port of the start host or to a proxy host | cli |
 | [b0016](b0016-the-examples-do-not-do-what-examples-readme-md-describes.md) | (P3) The examples do not do what examples/README.md describes | examples |
 | [b0017](b0017-typos-in-the-help-texts-and-dead-metadata-in-the-manifests.md) | (P3) Typos in the help texts and dead metadata in the manifests | cli, webdiff crate, webdiff_examples |
@@ -38,3 +37,4 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0007](b0007-the-cli-exits-with-status-0-after-an-error.md) | The CLI exits with status 0 after an error | [PR #16](https://github.com/zoosky/webdiff/pull/16) |
 | [b0011](b0011-spider-refuses-each-redirect-on-a-loopback-or-private-host.md) | spider refuses each redirect on a loopback or private host | [PR #17](https://github.com/zoosky/webdiff/pull/17) |
 | [b0014](b0014-the-redirect-guard-does-not-check-the-resolved-address-of-a-host-name.md) | The redirect guard does not check the resolved address of a host name | [PR #19](https://github.com/zoosky/webdiff/pull/19) |
+| [b0015](b0015-a-regex-mapping-rule-with-an-invalid-group-reference-gives-a-wrong-expected-url.md) | A regex mapping rule with an invalid group reference gives a wrong expected URL | [PR #21](https://github.com/zoosky/webdiff/pull/21) |

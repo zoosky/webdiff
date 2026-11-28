@@ -64,6 +64,11 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 
 ### Fixed
 
+- A regex mapping rule with a reference to a group that does not exist gave a wrong expected URL, with no
+  error (b0015). The `regex` crate replaces such a reference with an empty string. Examples are `$2` with one
+  group, and `$1x`, which is the group `1x`. A rule with such a reference is now a usage error. For `$1x`, the
+  error says to write `${1}x`. `RuleError` of `webdiff::inventory` has two new variants for these errors:
+  `UnknownGroup` and `UnclearReference`.
 - A redirect to a host name that resolves to an internal address passed the guard of the crawl (b0014). An
   example is a name that points to the cloud metadata service. A DNS resolver now checks the addresses at
   each connection. The start host keeps the internal addresses of its first answer, so DNS rebinding does not

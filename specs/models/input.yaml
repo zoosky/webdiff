@@ -5,8 +5,6 @@ description: >-
   YYYY-MM-DD-slug.md namespace. Not a work item: it is not registered in a
   tracker.
 
-# Raw input is not a work item, so it carries no alias or uid: it has no
-# number namespace and no cross-reference identity.
 fields:
   date:
     type: date
@@ -35,3 +33,9 @@ filename:
   file:
     pattern: "{date}-{slug}.md"
     description: Input file, YYYY-MM-DD + slug.
+
+# Every input page carries a uid minted at creation, so it keeps a stable
+# identity across renames. It has no alias: input files carry no number
+# namespace.
+uid:
+  required: true

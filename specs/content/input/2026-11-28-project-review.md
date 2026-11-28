@@ -3,6 +3,7 @@ title: "Code review: webdiff"
 date: 2026-11-28
 source: agent session
 ingested: pending
+uid: 01a221dd-d45f-7745-b64a-8649c45f801e
 ---
 
 I'll start by exploring the project structure and the specs directory to understand the requirements.

@@ -51,7 +51,7 @@ fn apply_with(
 ) -> ClientBuilder {
     let proxy_hosts: Vec<String> = proxy_hosts.iter().map(|host| host_key(host)).collect();
     let start_class = Arc::new(AtomicU8::new(UNKNOWN));
-    let proxy_addrs = Arc::new(Mutex::new(HashSet::new()));
+    let proxy_addrs = Arc::new(Mutex::new(literal_proxy_addrs(&proxy_hosts)));
     let resolver = GuardedResolver {
         inner,
         start_host: host_key(start.host_str().unwrap_or_default()),
@@ -94,6 +94,17 @@ fn proxy_hosts() -> Vec<String> {
         }
     }
     hosts
+}
+
+/// The addresses of the proxy hosts that are IP addresses, in all their
+/// forms (see [`ip_forms`]). Such a proxy needs no lookup, so the resolver
+/// never records its address.
+fn literal_proxy_addrs(proxy_hosts: &[String]) -> HashSet<IpAddr> {
+    proxy_hosts
+        .iter()
+        .filter_map(|host| host.parse::<IpAddr>().ok())
+        .flat_map(ip_forms)
+        .collect()
 }
 
 /// The form of a host for a comparison: lower case, with no brackets around
@@ -158,7 +169,7 @@ impl Resolve for GuardedResolver {
                 proxy_addrs
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
-                    .extend(addrs.iter().map(|addr| addr.ip()));
+                    .extend(addrs.iter().flat_map(|addr| ip_forms(addr.ip())));
             } else if start {
                 let class = if internal { INTERNAL } else { PUBLIC };
                 let first = start_class
@@ -244,19 +255,23 @@ fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect 
         return Redirect::Follow;
     }
     let host = host_key(target.host_str().unwrap_or_default());
-    let proxy_addr = match target.host() {
-        Some(Host::Ipv4(ip)) => rules.proxy_addrs.contains(&IpAddr::V4(ip)),
-        Some(Host::Ipv6(ip)) => rules.proxy_addrs.contains(&IpAddr::V6(ip)),
-        _ => false,
+    let target_ip = match target.host() {
+        Some(Host::Ipv4(ip)) => Some(IpAddr::V4(ip)),
+        Some(Host::Ipv6(ip)) => Some(IpAddr::V6(ip)),
+        _ => None,
     };
+    let proxy_addr = target_ip.is_some_and(|ip| {
+        ip_forms(ip)
+            .iter()
+            .any(|form| rules.proxy_addrs.contains(form))
+    });
     if rules.proxy_hosts.contains(&host) || proxy_addr {
         return Redirect::Refuse("a redirect to a proxy host");
     }
     // An other port of the start host is an other site. When the start host
     // is internal, also by the addresses of its name, that site is an other
     // internal service.
-    let start_host = target.host_str() == rules.start.host_str();
-    if is_internal(target) || (start_host && rules.start_internal) {
+    if is_internal(target) || (same_host(rules.start, target) && rules.start_internal) {
         return Redirect::Refuse("a redirect to an other internal service");
     }
     Redirect::Follow
@@ -272,8 +287,18 @@ fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect 
 fn same_service(start: &Url, target: &Url) -> bool {
     start.host_str().is_some()
         && target.scheme() == start.scheme()
-        && target.host_str() == start.host_str()
+        && same_host(start, target)
         && target.port_or_known_default() == start.port_or_known_default()
+}
+
+/// True when `a` and `b` have the same host, in the form of [`host_key`].
+/// The resolver compares host names in the same form, so the two checks
+/// agree, for example on a name with a final dot.
+fn same_host(a: &Url, b: &Url) -> bool {
+    match (a.host_str(), b.host_str()) {
+        (Some(a), Some(b)) => host_key(a) == host_key(b),
+        _ => false,
+    }
 }
 
 /// The redirect policy of the crawl that starts at `start`, with the decision
@@ -357,14 +382,9 @@ fn internal_v4(ip: std::net::Ipv4Addr) -> bool {
 }
 
 /// True when `ip` is not a public unicast IPv6 address, or when it holds an
-/// IPv4 address that is internal.
+/// IPv4 address that is internal (see [`embedded_v4`]).
 fn internal_v6(ip: std::net::Ipv6Addr) -> bool {
     let segments = ip.segments();
-    let embedded_v4 = |high: u16, low: u16| {
-        let [a, b] = high.to_be_bytes();
-        let [c, d] = low.to_be_bytes();
-        std::net::Ipv4Addr::new(a, b, c, d)
-    };
     ip.is_loopback()
         || ip.is_unspecified()
         || ip.is_unique_local()
@@ -372,22 +392,48 @@ fn internal_v6(ip: std::net::Ipv6Addr) -> bool {
         || ip.is_multicast()
         // fec0::/10, the deprecated site-local addresses.
         || (segments[0] & 0xffc0) == 0xfec0
-        // ::ffff:a.b.c.d, IPv4-mapped.
-        || ip.to_ipv4_mapped().is_some_and(internal_v4)
-        // ::a.b.c.d, IPv4-compatible (deprecated).
-        || (segments[..6] == [0; 6] && internal_v4(embedded_v4(segments[6], segments[7])))
-        // 64:ff9b::/96, NAT64.
-        || (segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0]
-            && internal_v4(embedded_v4(segments[6], segments[7])))
-        // 64:ff9b:1::/48, the local-use NAT64 prefix (RFC 8215).
-        || (segments[..3] == [0x64, 0xff9b, 1]
-            && internal_v4(embedded_v4(segments[6], segments[7])))
         // 2001:db8::/32, documentation.
         || segments[..2] == [0x2001, 0xdb8]
         // 100::/64, discard only.
         || segments[..4] == [0x100, 0, 0, 0]
-        // 2002::/16, 6to4: the IPv4 address is in the bits 16 to 47.
-        || (segments[0] == 0x2002 && internal_v4(embedded_v4(segments[1], segments[2])))
+        || embedded_v4(ip).is_some_and(internal_v4)
+}
+
+/// The IPv4 address inside the IPv6 address `ip`, or `None`. The forms are
+/// IPv4-mapped (`::ffff:a.b.c.d`), IPv4-compatible (`::a.b.c.d`), NAT64
+/// (`64:ff9b::/96`, and the local-use prefix `64:ff9b:1::/48` of RFC 8215),
+/// and 6to4 (`2002::/16`, with the IPv4 address in the bits 16 to 47).
+fn embedded_v4(ip: std::net::Ipv6Addr) -> Option<std::net::Ipv4Addr> {
+    let segments = ip.segments();
+    let v4 = |high: u16, low: u16| {
+        let [a, b] = high.to_be_bytes();
+        let [c, d] = low.to_be_bytes();
+        std::net::Ipv4Addr::new(a, b, c, d)
+    };
+    if let Some(mapped) = ip.to_ipv4_mapped() {
+        Some(mapped)
+    } else if segments[..6] == [0; 6]
+        || segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0]
+        || segments[..3] == [0x64, 0xff9b, 1]
+    {
+        Some(v4(segments[6], segments[7]))
+    } else if segments[0] == 0x2002 {
+        Some(v4(segments[1], segments[2]))
+    } else {
+        None
+    }
+}
+
+/// `ip` and the IPv4 address inside it, when it has one (see
+/// [`embedded_v4`]). The proxy addresses compare in these forms, so
+/// `::ffff:203.0.113.5` is the proxy address `203.0.113.5`.
+fn ip_forms(ip: IpAddr) -> Vec<IpAddr> {
+    match ip {
+        IpAddr::V4(_) => vec![ip],
+        IpAddr::V6(v6) => std::iter::once(ip)
+            .chain(embedded_v4(v6).map(IpAddr::V4))
+            .collect(),
+    }
 }
 
 #[cfg(test)]
@@ -585,6 +631,8 @@ mod tests {
             "http://proxy.example./",
             "http://[2606:4700::1111]:8080/",
             "http://203.0.113.5:2375/",
+            "http://[::ffff:203.0.113.5]:2375/",
+            "http://[64:ff9b::cb00:7105]/",
         ] {
             assert_eq!(
                 first("https://www.new.example/", target),
@@ -696,6 +744,51 @@ mod tests {
         // The resolver records the addresses of the proxy for the policy.
         let addrs = resolver.proxy_addrs.lock().unwrap();
         assert!(addrs.contains(&"10.1.2.3".parse::<IpAddr>().unwrap()));
+    }
+
+    #[test]
+    fn a_final_dot_does_not_make_an_other_host() {
+        // The resolver sees `staging.corp.` as the start host, so the policy
+        // must too.
+        let start = url("http://staging.corp:8080/");
+        assert!(same_service(&start, &url("http://staging.corp.:8080/a")));
+        assert!(matches!(
+            decide(&start, "http://staging.corp.:2375/", 1, true),
+            Redirect::Refuse(_)
+        ));
+    }
+
+    #[test]
+    fn a_proxy_with_an_ip_address_is_in_the_record_from_the_start() {
+        let hosts = [
+            host_key("[::ffff:198.51.100.7]"),
+            "proxy.example".to_owned(),
+        ];
+        let addrs = literal_proxy_addrs(&hosts);
+        assert!(addrs.contains(&"198.51.100.7".parse::<IpAddr>().unwrap()));
+        assert_eq!(addrs.len(), 2, "the IPv6 form and the IPv4 form: {addrs:?}");
+    }
+
+    #[test]
+    fn embedded_ipv4_addresses_are_found() {
+        let v4 = |text: &str| embedded_v4(text.parse().unwrap());
+        assert_eq!(
+            v4("::ffff:203.0.113.5"),
+            Some("203.0.113.5".parse().unwrap())
+        );
+        assert_eq!(
+            v4("64:ff9b::cb00:7105"),
+            Some("203.0.113.5".parse().unwrap())
+        );
+        assert_eq!(
+            v4("64:ff9b:1::cb00:7105"),
+            Some("203.0.113.5".parse().unwrap())
+        );
+        assert_eq!(
+            v4("2002:cb00:7105::1"),
+            Some("203.0.113.5".parse().unwrap())
+        );
+        assert_eq!(v4("2606:4700::1111"), None);
     }
 
     #[test]

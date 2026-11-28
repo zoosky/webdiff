@@ -97,7 +97,15 @@ PR #19:
     no brackets around an IPv6 address, and no final dot. So
     `PROXY.corp.` is the proxy host `proxy.corp`.
   - The resolver records the addresses of each proxy name, and the policy
-    refuses a redirect to one of these IP addresses too.
+    refuses a redirect to one of these IP addresses too. A proxy with an IP
+    address in its URL goes into the record at the start.
+  - A third review found two more gaps, and the PR closes them too. The
+    policy compared the raw host with the start host, but the resolver used
+    `host_key`, so `staging.corp.` with a final dot passed the policy as an
+    other host and the resolver as the start host. Both use `host_key` now
+    (`same_host`). And the proxy addresses compare in all their forms: the
+    address and the IPv4 address inside an IPv6 address (`ip_forms`, with
+    the same `embedded_v4` as the internal check).
 - **Scheme:** an other scheme of the start host is an other site, as an
   other port is. So the policy refuses a redirect from `http` to `https` on
   an internal start host. `same_service` compares the scheme too.

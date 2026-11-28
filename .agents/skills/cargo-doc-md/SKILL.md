@@ -80,11 +80,23 @@ cargo doc-md -p spider -p reqwest
 - A dev-dependency, for example `criterion` or `proptest`, can fail to
   document. Then read its source in `~/.cargo/registry/src/`, in the folder
   of the version in `Cargo.lock`.
-- When `Cargo.lock` has two versions of a crate, `cargo-doc-md` writes one
-  folder, and the folder does not name the version. For example,
-  `Cargo.lock` has `toml` 0.9 (through `spider`) and `toml` 1 (the fixture
-  server). Check the version in `Cargo.lock`. When the API differs, read the
-  source of the version that you need.
+- When `Cargo.lock` has two versions of a crate, `-p <crate>` and
+  `-p <crate>@<version>` both fail. For example, `Cargo.lock` has `reqwest`
+  0.12 and 0.13. The run with the version still writes the rustdoc JSON.
+  Convert it, then check its version:
+
+  ```bash
+  cargo doc-md -p reqwest@0.13.5          # fails, but writes target/doc/reqwest.json
+  cargo doc-md --json target/doc/reqwest.json
+  python3 -c "import json; print(json.load(open('target/doc/reqwest.json'))['crate_version'])"
+  ```
+
+  The folder does not name the version. When the API differs between the
+  versions, read the source of the version that you need.
+- The Markdown files leave out the generic parameters of a type, for
+  example the `Output` of a boxed `Future`. For an exact signature, read
+  the source in `~/.cargo/registry/src/`, in the folder of the version in
+  `Cargo.lock`.
 - `cargo-doc-md` skips the crates with no library target: `cli` (the binary
   `webdiff`), `webdiff-bench`, and `webdiff_examples`.
 

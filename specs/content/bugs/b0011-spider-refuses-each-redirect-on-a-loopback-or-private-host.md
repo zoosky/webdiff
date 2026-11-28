@@ -81,13 +81,17 @@ client, and the setup of `spider` uses it.
   - It follows a redirect on the host of the crawl, also when the host is
     internal.
   - It refuses a redirect to an internal address of an other host, as
-    `spider` does. The check covers loopback, private, link-local, and
-    unspecified addresses, `localhost`, and the cloud metadata hosts.
+    `spider` does. The check covers more than the check of `spider`: the
+    loopback, private, link-local, unspecified, shared (100.64.0.0/10),
+    benchmark, reserved, and multicast ranges, `localhost`, the cloud
+    metadata hosts, and IPv4 addresses inside IPv6. An automated security
+    review of the PR asked for the wider ranges. It checks only the host of
+    the URL, not the address that a host name resolves to (b0014).
   - It follows a redirect to a public host.
   - It keeps the redirect limit of `spider` (7), and refuses a scheme other
     than `http` and `https`.
 - Tests:
-  - 4 unit tests of `redirect_decision`.
+  - 5 unit tests of `redirect_decision` and `is_internal`.
   - `cli/tests/redirect.rs`: a start URL that redirects on loopback, and a
     link that redirects to a page that no other page links to. With the
     policy of `spider`, both tests fail.

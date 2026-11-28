@@ -166,28 +166,16 @@ fn redirect_policy(start: &Url, limit: usize) -> spider::reqwest::redirect::Poli
     })
 }
 
-/// True when the host of `url` is an internal address: a loopback, private,
-/// link-local, or unspecified address, `localhost`, or a cloud metadata
-/// host. These are the addresses that the redirect guard of `spider` refuses.
+/// True when the host of `url` is an internal address: an address that is
+/// not a public unicast address, `localhost`, or a cloud metadata host.
+///
+/// The check is wider than the redirect guard of `spider`. It also covers
+/// the shared address space, the reserved and multicast ranges, and IPv4
+/// addresses inside IPv6 (IPv4-mapped, IPv4-compatible, NAT64, and 6to4).
+/// It looks only at the host of the URL: a host name that resolves to an
+/// internal address passes (b0014).
 fn is_internal(url: &Url) -> bool {
-    use std::net::{Ipv4Addr, Ipv6Addr};
     use webdiff::url::Host;
-
-    fn internal_v4(ip: Ipv4Addr) -> bool {
-        ip.is_loopback()
-            || ip.is_private()
-            || ip.is_link_local()
-            || ip.is_unspecified()
-            || ip.is_broadcast()
-            || ip.octets()[0] == 0
-    }
-    fn internal_v6(ip: Ipv6Addr) -> bool {
-        ip.is_loopback()
-            || ip.is_unspecified()
-            || ip.is_unique_local()
-            || ip.is_unicast_link_local()
-            || ip.to_ipv4_mapped().is_some_and(internal_v4)
-    }
 
     match url.host() {
         None => true,
@@ -201,6 +189,55 @@ fn is_internal(url: &Url) -> bool {
                 || name == "metadata.goog"
         }
     }
+}
+
+/// True when `ip` is not a public unicast IPv4 address.
+fn internal_v4(ip: std::net::Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_unspecified()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || ip.is_documentation()
+        // 0.0.0.0/8, "this network".
+        || a == 0
+        // 100.64.0.0/10, the shared address space of carrier-grade NAT.
+        || (a == 100 && (64..128).contains(&b))
+        // 192.0.0.0/24, the IETF protocol assignments.
+        || (a == 192 && b == 0 && c == 0)
+        // 198.18.0.0/15, the benchmark networks.
+        || (a == 198 && (b == 18 || b == 19))
+        // 240.0.0.0/4, reserved.
+        || a >= 240
+}
+
+/// True when `ip` is not a public unicast IPv6 address, or when it holds an
+/// IPv4 address that is internal.
+fn internal_v6(ip: std::net::Ipv6Addr) -> bool {
+    let segments = ip.segments();
+    let embedded_v4 = |high: u16, low: u16| {
+        let [a, b] = high.to_be_bytes();
+        let [c, d] = low.to_be_bytes();
+        std::net::Ipv4Addr::new(a, b, c, d)
+    };
+    ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_unique_local()
+        || ip.is_unicast_link_local()
+        || ip.is_multicast()
+        // fec0::/10, the deprecated site-local addresses.
+        || (segments[0] & 0xffc0) == 0xfec0
+        // ::ffff:a.b.c.d, IPv4-mapped.
+        || ip.to_ipv4_mapped().is_some_and(internal_v4)
+        // ::a.b.c.d, IPv4-compatible (deprecated).
+        || (segments[..6] == [0; 6] && internal_v4(embedded_v4(segments[6], segments[7])))
+        // 64:ff9b::/96, NAT64.
+        || (segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0]
+            && internal_v4(embedded_v4(segments[6], segments[7])))
+        // 2002::/16, 6to4: the IPv4 address is in the bits 16 to 47.
+        || (segments[0] == 0x2002 && internal_v4(embedded_v4(segments[1], segments[2])))
 }
 
 /// Crawls `website` and collects each page that the crawl requested.
@@ -289,6 +326,21 @@ mod tests {
             "http://[fd00::1]/",
             "http://metadata.google.internal/",
             "http://0.0.0.0/",
+            "http://100.64.0.1/",
+            "http://100.127.255.254/",
+            "http://192.0.0.8/",
+            "http://198.18.0.1/",
+            "http://198.19.255.1/",
+            "http://240.0.0.1/",
+            "http://224.0.0.251/",
+            "http://192.0.2.10/",
+            "http://[ff02::1]/",
+            "http://[fec0::1]/",
+            "http://[::ffff:127.0.0.1]/",
+            "http://[::127.0.0.1]/",
+            "http://[64:ff9b::a9fe:a9fe]/",
+            "http://[2002:a9fe:a9fe::1]/",
+            "http://[2002:c0a8:0101::1]/",
         ] {
             assert!(
                 matches!(
@@ -303,6 +355,22 @@ mod tests {
             redirect_decision(Some("127.0.0.1"), &url("http://localhost/"), 0, 7),
             Redirect::Refuse(_)
         ));
+    }
+
+    #[test]
+    fn public_addresses_are_not_internal() {
+        for target in [
+            "http://8.8.8.8/",
+            "http://100.63.255.255/",
+            "http://100.128.0.1/",
+            "http://198.20.0.1/",
+            "http://192.0.1.1/",
+            "http://[2001:4860:4860::8888]/",
+            "http://[64:ff9b::808:808]/",
+            "http://[2002:808:808::1]/",
+        ] {
+            assert!(!is_internal(&url(target)), "{target}");
+        }
     }
 
     #[test]

@@ -46,9 +46,9 @@ cargo test --workspace --no-run 2>&1 | grep "unused dependency"
 
 ## Fix
 
-- Check the options of cargo 1.100 for this lint, for example
-  `[lints.cargo] unused_dependencies = "allow"` in `bench/Cargo.toml`, or a
-  way to mark a dependency as used only by a bench target. Keep the lint on
+- Find the options of cargo 1.100 for this lint. For example, try
+  `[lints.cargo] unused_dependencies = "allow"` in `bench/Cargo.toml`. Or
+  find a way to mark a dependency for a bench target only. Keep the lint on
   for the other crates.
 - Or move the criterion benchmarks into their own package, so their
   dependencies are normal dependencies.

@@ -29,8 +29,8 @@ The `webdiff` crate is on crates.io and docs.rs, but its API is not useful:
 - The public types are those of `reqwest` (`StatusCode`, `Response`,
   `Error`), which the crate re-exports as `webdiff::reqwest`.
 - `webdiff::utils::log` is a public function for an internal need: it
-  writes an `info` log line. Its callers give a message with a literal `{}`
-  that it never fills in (b0008).
+  writes an `info` log line. Its only caller gives a message with a literal
+  `{}`, and the function never replaces it (b0008).
 - `fetch_page_html_raw` has no timeout: it uses the client of the caller,
   and `Client::new()` has none. A server that does not answer stops the
   caller with no limit. The crawl of the CLI has the request timeout of

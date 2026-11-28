@@ -24,9 +24,9 @@ related: [b0005, f0016]
 
 ## Problem
 
-- Typos in the help texts of `cli/src/options/args.rs`: "Comma seperated"
-  (line 27, `--blacklist-url`) and "certficates" (line 33,
-  `--accept-invalid-certs`).
+- Typos in the help texts of `cli/src/options/args.rs`: "milli seconds"
+  (line 21, `--delay`), "Comma seperated" (line 27, `--blacklist-url`), and
+  "certficates" (line 33, `--accept-invalid-certs`).
 - The keyword `url_ckecker` in `webdiff/Cargo.toml:10` and
   `examples/Cargo.toml:10`. crates.io shows the keywords of `webdiff`.
 - The `[badges]` table with `maintenance = { status = "as-is" }` in
@@ -42,14 +42,14 @@ exist. b0005 records that these flags have no effect.
 ## Reproduction
 
 ```bash
-webdiff --help | grep -E "seperated|certficates"
+webdiff --help | grep -E "milli seconds|seperated|certficates"
 grep -n "url_ckecker\|\[badges\]" webdiff/Cargo.toml examples/Cargo.toml
 ```
 
 ## Fix
 
-- Correct the two typos. Use the help texts of b0005 when that fix comes
-  first.
+- Correct the three typos. When the fix of b0005 writes new help texts for
+  these flags, keep them.
 - Replace `url_ckecker` with a real keyword, for example `migration` or
   `website-diff`. A crates.io keyword has at most 20 characters, of letters,
   digits, `_`, `-`, and `+`.

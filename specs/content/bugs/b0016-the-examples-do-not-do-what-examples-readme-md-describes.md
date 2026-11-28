@@ -26,8 +26,9 @@ related: [f0015, f0017]
 - `examples/README.md` calls `example` a "Simple concurrent run".
   `examples/example.rs` only prints "Hello, world!".
 - `examples/crawl.rs` crawls a site with the defaults of `spider`. It sets
-  no delay, no concurrency limit, and none of the settings of the CLI: the
-  limit of 16 requests (b0013), and the redirect policy (b0011). It writes
+  no delay and no concurrency limit. It has none of the settings of the
+  CLI: the limit of 16 requests at the same time (b0013), and the redirect
+  policy (b0011). It writes
   the links into a file in the current directory, named after the URL
   (`.gitignore` ignores `/http_*.txt` and `/https_*.txt`). The README does
   not say so.

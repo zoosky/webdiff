@@ -131,7 +131,7 @@ If you want, I can fix the open bugs (b0003, b0007, b0005) in a branch — they 
 
 ## Ingestion (2026-11-28)
 
-Each finding was checked on `main` at 90a43ec, after PR #14 to PR #17.
+I checked each finding on `main` at 90a43ec, after PR #14 to PR #17.
 "Confirmed" means that a run or a search showed the defect.
 
 ### Bugs that the review confirmed

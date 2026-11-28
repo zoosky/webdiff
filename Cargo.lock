@@ -4540,11 +4540,11 @@ name = "webdiff"
 version = "0.1.0"
 dependencies = [
  "bytes",
- "log",
  "percent-encoding",
  "proptest",
  "regex",
  "reqwest 0.13.5",
+ "tempfile",
  "thiserror",
  "tokio",
  "tokio-stream",

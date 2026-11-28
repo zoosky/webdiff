@@ -24,13 +24,13 @@ uid: 01a21f0e-67c1-7776-a8de-50263ba43201
 The `webdiff` crate is on crates.io and docs.rs, but its API is not useful:
 
 - `Configuration` has only `tld` and `delay`, and nothing reads them.
-- `fetch_page_html_raw` hides errors (b0008), reports a redirect that did
-  not happen (b0009), and loses the final URL of an error status (b0010).
+- `fetch_page_html_raw` hid errors (b0008), reported a redirect that did
+  not happen (b0009), and lost the final URL of an error status (b0010).
+  The fixes of these bugs give it the result `Result<PageResponse,
+  FetchError>`, and remove `PageResponse::error_for_status` and
+  `utils::log`. `FetchError` can move into one `webdiff::Error`.
 - The public types are those of `reqwest` (`StatusCode`, `Response`,
   `Error`), which the crate re-exports as `webdiff::reqwest`.
-- `webdiff::utils::log` is a public function for an internal need: it
-  writes an `info` log line. Its only caller gives a message with a literal
-  `{}`, and the function never replaces it (b0008).
 - `fetch_page_html_raw` has no timeout: it uses the client of the caller,
   and `Client::new()` has none. A server that does not answer stops the
   caller with no limit. The crawl of the CLI has the request timeout of

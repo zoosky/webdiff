@@ -280,11 +280,16 @@ async fn site(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Re
             }
         };
     }
-    if let Some(code) = state.routes.status(path) {
-        return html(
-            code,
-            format!("<!doctype html><title>{code}</title><h1>{code}</h1>\n"),
-        );
+    if let Some((code, body)) = state.routes.status(path) {
+        let page = match body {
+            Some(file) => tokio::fs::read_to_string(state.site_dir.join(file))
+                .await
+                .ok(),
+            None => None,
+        };
+        let page = page
+            .unwrap_or_else(|| format!("<!doctype html><title>{code}</title><h1>{code}</h1>\n"));
+        return html(code, page);
     }
 
     let delay = state.delay + state.routes.delay(path);

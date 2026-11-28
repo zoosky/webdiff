@@ -85,8 +85,9 @@ Each message has the URL with its password hidden (`***`), as the CLI
 does. An automated security review found that a search in the text missed
 the lenient forms that the URL parser accepts, for example
 `http:\\u:p@host/` and `http:u:p@host/`. So a URL that parses gets the
-password of the parser, and only a text that does not parse gets the
-search. The message does not repeat the cause: the cause is in
+password of the parser. A second review found that a search in a text
+that does not parse misses more forms, for example a tab. So that text
+now keeps only the part after its last `@`. The message does not repeat the cause: the cause is in
 `Error::source`, so a report of the chain shows it once.
 
 An error status, for example 404, is not an error: the result has the

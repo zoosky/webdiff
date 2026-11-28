@@ -168,7 +168,9 @@ fn redirected(requested: &Url, response: &Url) -> Option<String> {
 ///
 /// A URL that parses gets the password of the parser, which also reads the
 /// lenient forms that a request uses, for example `http:\\u:p@host/` or
-/// `http:u:p@host/`. A URL that does not parse gets a search in its text.
+/// `http:u:p@host/`. A text that does not parse is not a request, but it can
+/// still hold a password. A search in the text cannot know each form that the
+/// parser reads, so the text keeps only the part after its last `@`.
 fn hide_password(url: &str) -> String {
     match Url::parse(url) {
         Ok(mut parsed) => {
@@ -179,29 +181,10 @@ fn hide_password(url: &str) -> String {
             }
             parsed.to_string()
         }
-        Err(_) => hide_password_in_text(url),
-    }
-}
-
-/// [`hide_password`] for a text that does not parse as a URL. The user
-/// information starts after the scheme and its slashes (`/` or `\`), and it
-/// ends at the last `@` before the path. The password starts at its first
-/// `:`.
-fn hide_password_in_text(text: &str) -> String {
-    let Some(colon) = text.find(':') else {
-        return text.to_owned();
-    };
-    let rest = &text[colon + 1..];
-    let start = colon + 1 + (rest.len() - rest.trim_start_matches(['/', '\\']).len());
-    let end = text[start..]
-        .find(['/', '\\', '?', '#'])
-        .map_or(text.len(), |index| start + index);
-    let Some(at) = text[start..end].rfind('@').map(|index| start + index) else {
-        return text.to_owned();
-    };
-    match text[start..at].find(':').map(|index| start + index) {
-        Some(password) => format!("{}:***{}", &text[..password], &text[at..]),
-        None => text.to_owned(),
+        Err(_) => match url.rfind('@') {
+            Some(at) => format!("***{}", &url[at..]),
+            None => url.to_owned(),
+        },
     }
 }
 
@@ -263,9 +246,12 @@ mod tests {
                 "HTTP://ci:s3cret@staging.example",
                 "http://ci:***@staging.example/",
             ),
-            // Texts that do not parse.
-            ("http://u:p@[bad/", "http://u:***@[bad/"),
-            (r"http:\\u:p@[bad\x", r"http:\\u:***@[bad\x"),
+            // Texts that do not parse keep only the part after the last `@`.
+            ("http://u:p@[bad/", "***@[bad/"),
+            (r"http:\\u:p@[bad\x", r"***@[bad\x"),
+            ("http://u:p\t@[bad/", "***@[bad/"),
+            ("http://u:p@x@[bad/", "***@[bad/"),
+            ("http://[bad/", "http://[bad/"),
             ("not a url", "not a url"),
         ] {
             let hidden = hide_password(text);

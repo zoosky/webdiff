@@ -53,10 +53,10 @@ fn apply_with(
         inner,
         start_host: start.host_str().unwrap_or_default().to_owned(),
         start_class: Arc::clone(&start_class),
-        proxy_hosts,
+        proxy_hosts: proxy_hosts.clone(),
     };
     builder
-        .redirect(redirect_policy(start, limit, start_class))
+        .redirect(redirect_policy(start, limit, start_class, proxy_hosts))
         .dns_resolver(Arc::new(resolver))
 }
 
@@ -168,45 +168,56 @@ enum Redirect {
     Refuse(&'static str),
 }
 
-/// Decides about a redirect to `target` in a crawl that started at `start`.
-///
-/// `start_internal` is true when the start host is internal: by the IP
-/// address in its URL, or by the addresses of its name (see
-/// [`GuardedResolver`]).
+/// The rules of the redirect policy of one crawl.
+struct Rules<'a> {
+    /// The start URL of the crawl.
+    start: &'a Url,
+    /// The redirect limit of `spider`.
+    limit: usize,
+    /// True when the start host is internal: by the IP address in its URL,
+    /// or by the addresses of its name (see [`GuardedResolver`]).
+    start_internal: bool,
+    /// The proxy hosts (see [`proxy_hosts`]).
+    proxy_hosts: &'a [String],
+}
+
+/// Decides about a redirect to `target` with `rules`.
 ///
 /// `chain` is the number of URLs that the redirect chain requested so far,
 /// with the first URL. So it is 1 at the first redirect, as
-/// `Attempt::previous` of reqwest gives it. With `limit` 7, the chain can
+/// `Attempt::previous` of reqwest gives it. With a limit of 7, the chain can
 /// have 7 redirects.
 ///
 /// The default policy of `spider` refuses each redirect to a loopback or
 /// private address, also inside the host of the crawl (b0011). A staging
 /// site on an internal address then loses each page behind a redirect. This
-/// policy follows a redirect on the host and the port of the crawl (see
-/// [`same_service`]), also when they are internal. It keeps the guard of
-/// `spider` against a redirect to an other internal service, for example a
-/// cloud metadata service, or an other port of the same host.
-fn redirect_decision(
-    start: &Url,
-    target: &Url,
-    chain: usize,
-    limit: usize,
-    start_internal: bool,
-) -> Redirect {
-    if chain > limit {
+/// policy follows a redirect on the scheme, the host, and the port of the
+/// crawl (see [`same_service`]), also when they are internal. It refuses a
+/// redirect to an other internal service, for example a cloud metadata
+/// service, or an other port of the same host.
+///
+/// It also refuses a redirect to a proxy host. The resolver lets the proxy
+/// hosts pass with no check, so a page could otherwise send the crawl to an
+/// other service on the proxy host.
+fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect {
+    if chain > rules.limit {
         return Redirect::Refuse("too many redirects");
     }
     if !matches!(target.scheme(), "http" | "https") {
         return Redirect::Refuse("a redirect to a scheme other than http and https");
     }
-    if same_service(start, target) {
+    if same_service(rules.start, target) {
         return Redirect::Follow;
+    }
+    let host = target.host_str().unwrap_or_default().to_ascii_lowercase();
+    if rules.proxy_hosts.contains(&host) {
+        return Redirect::Refuse("a redirect to a proxy host");
     }
     // An other port of the start host is an other site. When the start host
     // is internal, also by the addresses of its name, that site is an other
     // internal service.
-    let start_host = target.host_str() == start.host_str();
-    if is_internal(target) || (start_host && start_internal) {
+    let start_host = target.host_str() == rules.start.host_str();
+    if is_internal(target) || (start_host && rules.start_internal) {
         return Redirect::Refuse("a redirect to an other internal service");
     }
     Redirect::Follow
@@ -229,18 +240,22 @@ fn same_service(start: &Url, target: &Url) -> bool {
 /// The redirect policy of the crawl that starts at `start`, with the decision
 /// of [`redirect_decision`]. `start_class` is the class of the start host,
 /// from [`GuardedResolver`].
-fn redirect_policy(start: &Url, limit: usize, start_class: Arc<AtomicU8>) -> Policy {
+fn redirect_policy(
+    start: &Url,
+    limit: usize,
+    start_class: Arc<AtomicU8>,
+    proxy_hosts: Vec<String>,
+) -> Policy {
     let start = start.clone();
     let literal_internal = is_internal(&start);
     Policy::custom(move |attempt| {
-        let start_internal = literal_internal || start_class.load(Ordering::Acquire) == INTERNAL;
-        match redirect_decision(
-            &start,
-            attempt.url(),
-            attempt.previous().len(),
+        let rules = Rules {
+            start: &start,
             limit,
-            start_internal,
-        ) {
+            start_internal: literal_internal || start_class.load(Ordering::Acquire) == INTERNAL,
+            proxy_hosts: &proxy_hosts,
+        };
+        match redirect_decision(&rules, attempt.url(), attempt.previous().len()) {
             Redirect::Follow => attempt.follow(),
             Redirect::Refuse(reason) => attempt.error(reason),
         }
@@ -344,7 +359,21 @@ mod tests {
     /// The decision for the first redirect of a chain, from a start host
     /// whose name does not resolve to an internal address.
     fn first(start: &str, target: &str) -> Redirect {
-        redirect_decision(&url(start), &url(target), 1, 7, is_internal(&url(start)))
+        let start = url(start);
+        decide(&start, target, 1, is_internal(&start))
+    }
+
+    /// The decision for a redirect to `target` after `chain` URLs, with the
+    /// proxy host `proxy.example`.
+    fn decide(start: &Url, target: &str, chain: usize, start_internal: bool) -> Redirect {
+        let proxy_hosts = ["proxy.example".to_owned()];
+        let rules = Rules {
+            start,
+            limit: 7,
+            start_internal,
+            proxy_hosts: &proxy_hosts,
+        };
+        redirect_decision(&rules, &url(target), chain)
     }
 
     #[test]
@@ -467,14 +496,14 @@ mod tests {
 
     #[test]
     fn the_limit_and_the_scheme_refuse_a_redirect() {
-        let (start, target) = (url("http://a.example/"), url("http://a.example/x"));
+        let start = url("http://a.example/");
         // The chain holds the first URL, so 8 URLs are 7 redirects.
         assert_eq!(
-            redirect_decision(&start, &target, 7, 7, false),
+            decide(&start, "http://a.example/x", 7, false),
             Redirect::Follow
         );
         assert_eq!(
-            redirect_decision(&start, &target, 8, 7, false),
+            decide(&start, "http://a.example/x", 8, false),
             Redirect::Refuse("too many redirects")
         );
         assert!(matches!(
@@ -487,22 +516,35 @@ mod tests {
     fn an_other_port_of_a_start_name_with_an_internal_address_is_refused() {
         // staging.company.example resolves to 10.0.0.5 in the company DNS.
         let start = url("http://staging.company.example:8080/");
-        let other_port = url("http://staging.company.example:2375/containers/json");
-        let same_port = url("http://staging.company.example:8080/login");
+        let other_port = "http://staging.company.example:2375/containers/json";
 
         assert!(matches!(
-            redirect_decision(&start, &other_port, 1, 7, true),
+            decide(&start, other_port, 1, true),
             Redirect::Refuse(_)
         ));
         assert_eq!(
-            redirect_decision(&start, &same_port, 1, 7, true),
+            decide(&start, "http://staging.company.example:8080/login", 1, true),
             Redirect::Follow
         );
         // With a public address, an other port is a public site.
-        assert_eq!(
-            redirect_decision(&start, &other_port, 1, 7, false),
-            Redirect::Follow
-        );
+        assert_eq!(decide(&start, other_port, 1, false), Redirect::Follow);
+    }
+
+    #[test]
+    fn a_redirect_to_a_proxy_host_is_refused() {
+        // The resolver lets the proxy host pass, so the policy refuses it
+        // as a target, on each port and with each scheme.
+        for target in [
+            "http://proxy.example/",
+            "http://proxy.example:2375/containers/json",
+            "https://PROXY.example/",
+        ] {
+            assert_eq!(
+                first("https://www.new.example/", target),
+                Redirect::Refuse("a redirect to a proxy host"),
+                "{target}"
+            );
+        }
     }
 
     /// A resolver that gives fixed addresses for each name.

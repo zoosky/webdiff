@@ -89,7 +89,9 @@ PR #19:
   matcher of `hyper-util`, which reqwest uses too, for the proxy of an
   `http` URL and of an `https` URL. Through a proxy, the proxy resolves the
   names of the targets, so only the redirect policy applies. `cli/README.md`
-  says so.
+  says so. An automated security review of the PR found that a page could
+  then send the crawl to an other service on the proxy host. So the redirect
+  policy refuses each redirect to a proxy host, on each port and scheme.
 - **Scheme:** an other scheme of the start host is an other site, as an
   other port is. So the policy refuses a redirect from `http` to `https` on
   an internal start host. `same_service` compares the scheme too.

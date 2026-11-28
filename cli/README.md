@@ -124,7 +124,7 @@ to an internal address does not pass. Only the exact start host can resolve to a
 
 With a proxy (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, or the proxy settings of the system), the proxy
 resolves the names of the targets. Then the crawl checks only the URLs of the redirects, not the addresses
-of the names.
+of the names. The crawl refuses a redirect to a proxy host.
 
 The global options `--tld` and `--delay` apply to the crawls of both sites. With `--tld`, the crawl also
 finds pages on other top-level domains, but the comparison ignores them. Put them before `site`, for

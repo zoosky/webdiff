@@ -17,7 +17,7 @@ uid: 01a21f0e-67bd-7074-9437-b457c4a57341
 
 # F0005: Verify the redirects of the old URLs
 
-**Status:** Done (2026-11-28)
+**Status:** Done (2026-11-28, PR #25)
 **Priority:** P2
 **Dependencies:** f0004 (the URL mapping)
 

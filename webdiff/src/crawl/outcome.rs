@@ -79,9 +79,7 @@ impl Crawl {
 pub enum NotStarted {
     /// [`Options::concurrency`](super::Options::concurrency) is less than
     /// `min`, [`MIN_CONCURRENCY`](super::MIN_CONCURRENCY).
-    #[error(
-        "the concurrency must be {min} or more for a crawl. With less, a crawl loses pages (b0020)"
-    )]
+    #[error("the concurrency must be {min} or more for a crawl")]
     Concurrency {
         /// The smallest concurrency of a crawl.
         min: usize,

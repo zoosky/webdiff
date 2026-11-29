@@ -202,7 +202,7 @@ fn from_sitemap_finds_a_page_that_no_link_reaches() {
 }
 
 #[test]
-fn a_concurrency_below_4_is_an_error_for_a_crawl() {
+fn a_concurrency_of_0_is_an_error_and_1_crawls_each_page() {
     let site = |value: &str| {
         webdiff(&[
             "--concurrency",
@@ -221,16 +221,27 @@ fn a_concurrency_below_4_is_an_error_for_a_crawl() {
         "{}",
         stderr(&output)
     );
-    // A crawl refuses 1 to 3 (b0020), before it sends a request.
-    for value in ["1", "3"] {
-        let output = site(value);
-        assert_eq!(output.status.code(), Some(2), "{value}");
-        assert!(
-            stderr(&output).contains("--concurrency must be 4 or more for a crawl"),
-            "{value}: {}",
-            stderr(&output)
-        );
-    }
+    // b0020: with 1, spider 2.54.2 can end a run too early, and the crawl
+    // resumes it. So the comparison of the fixture sites is complete.
+    let old = FixtureServer::start("site-a").unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+    let output = webdiff(&[
+        "--concurrency",
+        "1",
+        "site",
+        &old.url(),
+        &new.url(),
+        "--map",
+        "/de/produkte/=/de/products/",
+        "--fail-on",
+        "none",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("Matched: 7. Missing: 1. New: 1."),
+        "{stdout}"
+    );
 }
 
 #[test]
@@ -372,10 +383,17 @@ fn the_project_file_checks_the_concurrency() {
         stderr(&output)
     );
 
-    let output = run("crawl:\n  concurrency: 2\n");
+    // 1 is a valid value for a crawl too (b0020). The crawl of the closed
+    // port finds no page.
+    let output = run("crawl:\n  concurrency: 1\n");
     assert_eq!(output.status.code(), Some(2));
     assert!(
-        stderr(&output).contains("--concurrency must be 4 or more for a crawl"),
+        !stderr(&output).contains("--concurrency must be"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).contains("found no page"),
         "{}",
         stderr(&output)
     );

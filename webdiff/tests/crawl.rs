@@ -76,7 +76,7 @@ async fn a_crawl_gives_its_notices_to_the_callback() {
 #[test]
 fn a_crawl_with_a_low_concurrency_does_not_start() {
     let options = Options {
-        concurrency: 2,
+        concurrency: 0,
         ..Options::default()
     };
 
@@ -88,8 +88,118 @@ fn a_crawl_with_a_low_concurrency_does_not_start() {
         Error::NotStarted { url, reason } => {
             // The URL of the error hides the password.
             assert_eq!(url, "https://review:***@staging.example/");
-            assert!(matches!(reason, NotStarted::Concurrency { min: 4 }));
+            assert!(matches!(reason, NotStarted::Concurrency { min: 1 }));
         }
         other => panic!("{other:?}"),
     }
+}
+
+/// A site whose start page links to ten pages with no links (b0020).
+fn leaves(dir: &std::path::Path) -> FixtureServer {
+    let root = dir.join("leaves");
+    std::fs::create_dir_all(&root).unwrap();
+    let mut index = String::from("<html><body>");
+    for page in 0..10 {
+        index.push_str(&format!("<a href=\"/p{page}.html\">p{page}</a> "));
+        std::fs::write(
+            root.join(format!("p{page}.html")),
+            "<html><body>no links</body></html>",
+        )
+        .unwrap();
+    }
+    index.push_str("</body></html>");
+    std::fs::write(root.join("index.html"), index).unwrap();
+    let options = webdiff_fixture_server::Options {
+        sites_dir: dir.to_path_buf(),
+        ..Default::default()
+    };
+    FixtureServer::start_with("leaves", options).unwrap()
+}
+
+#[tokio::test]
+async fn a_crawl_with_a_concurrency_limit_of_1_requests_each_page() {
+    // spider 2.54.2 ends the run after the first page with no links, and
+    // the crawl resumes it (b0020, spider-rs/spider#460).
+    let dir = tempfile::tempdir().unwrap();
+    let server = leaves(dir.path());
+    let options = Options {
+        concurrency: 1,
+        ..Options::default()
+    };
+
+    for _ in 0..3 {
+        let crawl = Crawler::new(&server.url_for("/"), &options)
+            .unwrap()
+            .run()
+            .await;
+
+        let mut paths: Vec<&str> = crawl.pages.iter().map(|page| page.url.path()).collect();
+        paths.sort_unstable();
+        let expected: Vec<String> = std::iter::once("/".to_owned())
+            .chain((0..10).map(|page| format!("/p{page}.html")))
+            .collect();
+        assert_eq!(paths, expected);
+    }
+}
+
+#[tokio::test]
+async fn the_resume_requests_no_url_that_the_crawl_refuses() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = leaves(dir.path());
+    let options = Options {
+        concurrency: 1,
+        exclude: vec!["/p3\\.html".to_owned()],
+        ..Options::default()
+    };
+
+    let crawl = Crawler::new(&server.url_for("/"), &options)
+        .unwrap()
+        .run()
+        .await;
+
+    assert_eq!(crawl.pages.len(), 10);
+    let requested = server.requested_paths();
+    assert!(
+        !requested.iter().any(|path| path == "/p3.html"),
+        "{requested:?}"
+    );
+    // Each page one time: the resume does not request a page again.
+    let mut unique = requested.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), requested.len(), "{requested:?}");
+}
+
+#[tokio::test]
+async fn a_large_crawl_with_a_concurrency_limit_of_1_is_complete() {
+    use webdiff_fixture_server::generated::{self, OLD};
+
+    let dir = tempfile::tempdir().unwrap();
+    let expected = generated::generate(dir.path(), 1_000).unwrap();
+    let options = webdiff_fixture_server::Options {
+        sites_dir: dir.path().to_path_buf(),
+        ..Default::default()
+    };
+    let old = FixtureServer::start_with(OLD, options).unwrap();
+    // The URLs of a crawl with `concurrency`, sorted.
+    let urls = async |concurrency| {
+        let options = Options {
+            concurrency,
+            ..Options::default()
+        };
+        let crawl = Crawler::new(&old.url(), &options).unwrap().run().await;
+        let mut urls: Vec<String> = crawl
+            .pages
+            .iter()
+            .map(|page| page.url.to_string())
+            .collect();
+        urls.sort_unstable();
+        urls
+    };
+
+    let one = urls(1).await;
+    let default = urls(16).await;
+
+    assert!(one.len() >= expected.old_pages, "{}", one.len());
+    assert_eq!(one, default);
 }

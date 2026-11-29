@@ -35,10 +35,11 @@ mod from_sitemap;
 pub mod guard;
 mod options;
 mod outcome;
+mod resume;
 mod robots;
 pub mod sitemap;
+mod support;
 
-use std::borrow::Cow;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use spider::compact_str::CompactString;
@@ -49,7 +50,6 @@ use url::Url;
 use crate::Error;
 #[cfg(feature = "content")]
 use crate::content::{Selectors, Text};
-use crate::inventory::CrawledPage;
 #[cfg(feature = "seo")]
 use crate::seo::Metadata;
 use crate::utils::shown_text;
@@ -57,6 +57,9 @@ use from_sitemap::Sitemap;
 pub use options::{CONCURRENCY, Header, MIN_CONCURRENCY, Options, Resolve, USER_AGENT};
 use outcome::OFF_ORIGIN_HINT;
 pub use outcome::{Crawl, NotStarted, Notice};
+#[cfg(any(feature = "seo", feature = "content"))]
+use support::is_html;
+use support::{crawled_page, refuse_links, with_scheme};
 
 /// A callback of the notices of a crawl (see [`Crawler::on_notice`]).
 type Callback = Arc<dyn Fn(&Notice) + Send + Sync>;
@@ -103,6 +106,8 @@ pub struct Crawler {
     content: Option<Selectors>,
     /// The callback of the notices.
     notify: Notify,
+    /// True with [`Options::tld`], for the scope of the resume.
+    tld: bool,
 }
 
 impl Crawler {
@@ -182,6 +187,8 @@ impl Crawler {
         let mut website = Website::new(&plain);
 
         website.with_tld(options.tld);
+        // The resume of the crawl reads the links of each page (b0020).
+        website.with_return_page_links(true);
         website.with_concurrency_limit(Some(options.concurrency));
         // `configure_http_client_builder` below reads these settings. With no
         // user agent, spider sends a random user agent of a browser.
@@ -292,6 +299,7 @@ impl Crawler {
             #[cfg(feature = "content")]
             content: None,
             notify: Notify::default(),
+            tld: options.tld,
         })
     }
 
@@ -321,6 +329,7 @@ impl Crawler {
             #[cfg(feature = "content")]
             content,
             notify,
+            tld,
         } = self;
         guard.learn().await;
         if let Err(reason) = refuse_links(&mut website, &guard, blacklist) {
@@ -341,6 +350,8 @@ impl Crawler {
 
         let collected = Arc::new(Mutex::new(Crawl::default()));
         let sink = Arc::clone(&collected);
+        let found = resume::Found::default();
+        let links = found.clone();
         // True when the crawl reads the HTML of each page: for the metadata,
         // for the text, or for both.
         #[cfg(any(feature = "seo", feature = "content"))]
@@ -358,6 +369,7 @@ impl Crawler {
             reads
         };
         website.with_on_should_crawl_callback_closure(Some(move |page: &Page| {
+            links.add(page);
             let crawled = crawled_page(page);
             // The HTML of the page, one time for both parsers.
             // `get_html_cow` gives the text in the charset of the page, also
@@ -399,13 +411,18 @@ impl Crawler {
         }));
 
         website.crawl().await;
-        if let Some(sitemap) = &from_sitemap {
-            let crawled = collected
+        let crawled = || {
+            collected
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .pages
-                .len();
-            from_sitemap::crawl(&mut website, sitemap, limit, crawled, &notify).await;
+                .len()
+        };
+        // spider can end a run before it requests each link (b0020).
+        resume::resume(&mut website, &found, tld, limit, &crawled).await;
+        if let Some(sitemap) = &from_sitemap {
+            from_sitemap::crawl(&mut website, sitemap, limit, crawled(), &notify, &found).await;
+            resume::resume(&mut website, &found, tld, limit, &crawled).await;
         }
         robots::report_blocked(&website, &blocked, &notify);
 
@@ -427,85 +444,6 @@ impl Crawler {
         }
         crawl
     }
-}
-
-/// `url` with `https://` at the start when it has no `://`, as spider
-/// prepares a URL with no scheme. So `review:secret@staging.example/` is a
-/// URL with credentials, not a URL with the scheme `review`.
-fn with_scheme(url: &str) -> Cow<'_, str> {
-    if url.contains("://") {
-        Cow::Borrowed(url)
-    } else {
-        Cow::Owned(format!("https://{url}"))
-    }
-}
-
-/// Gives `website` the blacklist of the links that the crawl must not
-/// follow: the patterns of the guard (b0019, see
-/// [`guard::Guard::link_blacklist`]) and the patterns of
-/// [`Options::exclude`] in `user` (b0005). Call it after
-/// [`guard::Guard::learn`]. `spider` compiles the blacklist when the crawl
-/// starts.
-///
-/// # Errors
-///
-/// Returns [`NotStarted::Blacklist`] when a pattern is not a valid regular
-/// expression. `spider` uses an empty blacklist in that case, with no error,
-/// so the crawl must not start.
-fn refuse_links(
-    website: &mut Website,
-    guard: &guard::Guard,
-    user: Vec<String>,
-) -> Result<(), NotStarted> {
-    let mut patterns = guard.link_blacklist();
-    patterns.extend(user);
-    regex::RegexSet::new(&patterns).map_err(NotStarted::Blacklist)?;
-    let blacklist: Vec<CompactString> = patterns.into_iter().map(CompactString::from).collect();
-    website.with_blacklist_url(Some(blacklist));
-    Ok(())
-}
-
-/// True when the content type of `crawled` is HTML, so the crawl reads its
-/// metadata and its text.
-#[cfg(any(feature = "seo", feature = "content"))]
-fn is_html(crawled: &CrawledPage) -> bool {
-    crawled
-        .content_type
-        .as_deref()
-        .is_some_and(|kind| kind.to_ascii_lowercase().contains("html"))
-}
-
-/// The crawled page of a `spider` page, or `None` when its URL is not
-/// valid.
-fn crawled_page(page: &Page) -> Option<CrawledPage> {
-    let url = Url::parse(page.get_url()).ok()?;
-    let status = page.status_code.as_u16();
-    // A redirect response is a page only when the redirect policy stopped
-    // at it: a crawl with Basic Auth stops at a redirect to an other origin
-    // (b0021). Its `Location` is the final URL.
-    let location = (300..400)
-        .contains(&status)
-        .then(|| page.headers.as_ref()?.get("location")?.to_str().ok())
-        .flatten()
-        .and_then(|location| url.join(location).ok());
-    let redirect = page
-        .final_redirect_destination
-        .as_deref()
-        .and_then(|target| Url::parse(target).ok())
-        .or(location)
-        .filter(|target| *target != url);
-    let content_type = page
-        .headers
-        .as_ref()
-        .and_then(|headers| headers.get("content-type"))
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    Some(CrawledPage {
-        url,
-        status,
-        redirect,
-        content_type,
-    })
 }
 
 #[cfg(test)]

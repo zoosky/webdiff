@@ -36,7 +36,9 @@ lol_html = { version = "2", optional = true }
 # site comparison and of a redirect check (features `seo` and `crawl`).
 serde_json = { version = "1", optional = true }
 # The JSON reports of a site comparison (`webdiff::site`) and of a redirect
-# check (`webdiff::redirects::Check`).
+# check (`webdiff::redirects::Check`), and the data of the HTML page of a site
+# comparison (`site::Report::content_html`). Each of them needs the feature
+# `crawl`, which turns serde on (b0022).
 serde = { version = "1", optional = true, features = ["derive"] }
 # The HTML5 entities of a page, for example `&eacute;`. spider has the crate
 # in the tree already.

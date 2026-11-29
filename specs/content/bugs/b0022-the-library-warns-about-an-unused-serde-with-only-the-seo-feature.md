@@ -35,9 +35,13 @@ warning: unused dependency `serde`
 ```
 
 The feature `seo` turned on `serde`, but no code of `seo` uses it. The SEO
-metadata reads JSON-LD with `serde_json` only. `serde` serializes the JSON
-reports of `webdiff::site` and `webdiff::redirects`, and both need the
-feature `crawl`, which turns on `serde` too.
+metadata reads JSON-LD with `serde_json` only. `serde` serializes these
+data, and each of them needs the feature `crawl`, which turns on `serde`
+too:
+
+- the JSON reports of `webdiff::site` and `webdiff::redirects`,
+- the data of the HTML page of `site::Report::content_html` (the feature
+  `html`, which turns on `crawl`).
 
 The quality gate did not see the warning. Its clippy runs use
 `--all-targets`, and cargo runs the lint `unused_dependencies` only for the

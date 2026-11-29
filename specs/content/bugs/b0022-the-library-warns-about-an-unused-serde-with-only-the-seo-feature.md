@@ -5,7 +5,7 @@ alias: b0022
 state: resolved
 priority: p3
 affects: webdiff (the feature seo alone), the quality gate output
-fixed_in: ''
+fixed_in: 'PR #46'
 file_refs:
   - webdiff/Cargo.toml
   - .github/scripts/ci.sh
@@ -14,7 +14,7 @@ related: [f0009, f0010, f0015, b0018]
 
 # B0022: The library warns about an unused serde with only the seo feature
 
-**Status:** Resolved (2026-11-29)
+**Status:** Resolved (2026-11-29, PR #46)
 **Priority:** P3. The warning is noise, and a real warning can hide in it
 **Affects:** a build of the `webdiff` library with only the feature `seo`,
 for example `cargo build -p webdiff --no-default-features --features seo`

@@ -31,6 +31,15 @@ regex = "1"
 percent-encoding = "2"
 # The error types of the library.
 thiserror = "2"
+# The SEO metadata of a page (f0009, the feature `seo`): the streaming HTML
+# parser, which spider has in the tree already, and the JSON-LD blocks.
+lol_html = { version = "2", optional = true }
+serde_json = { version = "1", optional = true }
+
+[features]
+# The module `webdiff::seo`: the SEO metadata of a page, and the comparison
+# of an old page with its new page.
+seo = ["dep:lol_html", "dep:serde_json"]
 
 [dev-dependencies]
 # Property tests of the URL normalization and the mapping rules.

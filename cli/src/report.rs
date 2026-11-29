@@ -5,11 +5,14 @@
 //! not need a new version. The report hides the password of each URL, as the text output
 //! does.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use webdiff::inventory::{Comparison, Inventory};
 use webdiff::url::Url;
 
 use crate::crawl::shown;
+use crate::site::seo::Results as SeoResults;
 
 /// The version of the schema of the JSON report.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -97,6 +100,46 @@ pub struct Summary {
     pub missing: usize,
     /// The pages of the new site that no page of the old site maps to.
     pub new: usize,
+    /// The SEO results: the differences of the page pairs and the problems
+    /// of the new site (f0009).
+    pub seo: usize,
+}
+
+/// The SEO results (f0009).
+#[derive(Debug, Serialize)]
+pub struct Seo {
+    /// One list for each field of the metadata, by the name of the field,
+    /// also an empty list. A key is a field name, for example `title`.
+    #[serde(flatten)]
+    pub fields: BTreeMap<&'static str, Vec<SeoDifference>>,
+    /// The problems of the new site.
+    pub checks: Vec<SeoCheck>,
+}
+
+/// A difference of one field of a page pair.
+#[derive(Debug, Serialize)]
+pub struct SeoDifference {
+    /// The page of the old site.
+    pub old: String,
+    /// The page of the new site.
+    pub new: String,
+    /// `changed`, `missing_on_new`, or `new_on_new`.
+    pub change: &'static str,
+    /// The value of the old page, or `null`.
+    pub old_value: Option<String>,
+    /// The value of the new page, or `null`.
+    pub new_value: Option<String>,
+}
+
+/// A problem of the new site.
+#[derive(Debug, Serialize)]
+pub struct SeoCheck {
+    /// `canonical_other_host`, `noindex`, or `duplicate_title`.
+    pub check: &'static str,
+    /// The pages: one page, or each page with the same title.
+    pub pages: Vec<String>,
+    /// The canonical link, the meta robots value, or the title.
+    pub detail: String,
 }
 
 /// The entries of each result class.
@@ -108,6 +151,8 @@ pub struct Results {
     pub missing: Vec<Missing>,
     /// The new pages.
     pub new: Vec<New>,
+    /// The SEO results.
+    pub seo: Seo,
 }
 
 /// A page of the old site that exists on the new site.
@@ -163,9 +208,42 @@ pub struct Input<'a> {
     pub failed: bool,
 }
 
+/// The SEO section of the report: a list for each field, and the checks.
+fn seo_section(seo: &SeoResults) -> Seo {
+    let mut fields: BTreeMap<&'static str, Vec<SeoDifference>> = webdiff::seo::Field::ALL
+        .iter()
+        .map(|field| (field.name(), Vec::new()))
+        .collect();
+    for entry in &seo.differences {
+        let difference = &entry.difference;
+        fields
+            .entry(difference.field.name())
+            .or_default()
+            .push(SeoDifference {
+                old: shown(&entry.old),
+                new: shown(&entry.new),
+                change: difference.change.name(),
+                old_value: difference.old.clone(),
+                new_value: difference.new.clone(),
+            });
+    }
+    Seo {
+        fields,
+        checks: seo
+            .problems
+            .iter()
+            .map(|problem| SeoCheck {
+                check: problem.check.name(),
+                pages: problem.pages.iter().map(shown).collect(),
+                detail: problem.detail.clone(),
+            })
+            .collect(),
+    }
+}
+
 impl Report {
-    /// The report of `comparison`.
-    pub fn new(input: Input<'_>, comparison: &Comparison) -> Self {
+    /// The report of `comparison`, with the SEO results `seo`.
+    pub fn new(input: Input<'_>, comparison: &Comparison, seo: &SeoResults) -> Self {
         let site =
             |(start, inventory, limit_reached): (&Url, &Inventory, bool), pages, limit| Site {
                 start: shown(start),
@@ -200,6 +278,7 @@ impl Report {
                 matched: comparison.matched.len(),
                 missing: comparison.missing.len(),
                 new: comparison.new.len(),
+                seo: seo.count(),
             },
             fail_on: input.fail_on,
             failed: input.failed,
@@ -229,6 +308,7 @@ impl Report {
                         url: shown(page.location()),
                     })
                     .collect(),
+                seo: seo_section(seo),
             },
         }
     }

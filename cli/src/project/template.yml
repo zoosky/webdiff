@@ -49,7 +49,7 @@ crawl:
 
 # The options of `webdiff site`.
 site:
-  fail_on: [missing]      # missing, new, or none
+  fail_on: [missing]      # missing, new, seo, or none
   # format: json
   # output: webdiff-report.json
   # strict_trailing_slash: false

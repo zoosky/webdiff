@@ -30,19 +30,44 @@ A page is a response with a 2xx status. A broken link (for example a 404) is not
 page on an other host, for example the target of a link that redirects to another site, is not part of the
 comparison. The output says how many of these pages the comparison ignores.
 
-The text output (`--format text`, the default) has one line for each missing page and each new page, and
-the counts. It lists the first 20 entries of each class, and says how many other entries there are:
+The text output (`--format text`, the default) has one line for each missing page, each new page, and each
+SEO result, and the counts. It lists the first 20 entries of each class, and says how many other entries
+there are:
 
 ```text
 Compared 9 pages of https://www.old.example/ with 9 pages of https://www.new.example/.
 missing  https://www.old.example/team.html -> https://www.new.example/team.html (not found in the crawl)
 new      https://www.new.example/blog/
-Matched: 8. Missing: 1. New: 1.
+seo      https://www.old.example/about.html -> https://www.new.example/about.html: title changed from "About us" to "About Example Shop"
+Matched: 8. Missing: 1. New: 1. SEO: 1.
 ```
 
 `--format json` writes the full JSON report (see [JSON report](#json-report)). `--output <FILE>` writes the
 result into a file, in either format, and nothing to stdout. The logs of `--verbose` go to stderr, so stdout
 holds only the result.
+
+### SEO metadata
+
+A migration can keep each URL and still lose its search rankings. So `webdiff site` also compares the SEO
+metadata of each matched page pair (f0009). The crawl reads it from the HTML of each page, so the check sends
+no extra request. The fields:
+
+- The `<title>`, the meta description, and the meta robots value.
+- The canonical link and the `hreflang` links.
+- The first `<h1>`.
+- `og:title`, `og:description`, and `og:image`.
+- The `@type` values of the JSON-LD blocks.
+
+A field of the new page is `changed`, `missing_on_new`, or `new_on_new`. A URL field of an old page goes
+through the mapping rules first, so a canonical link of each page to itself is no difference. The check
+also reports these problems of the new site:
+
+- A canonical link to an other host, for example to the old host or to a staging host.
+- A `noindex` on a page whose old page has none.
+- The same title on more than one page.
+
+The SEO results do not change the exit status by default. `--fail-on missing,seo` gives exit status 1 for an
+SEO result too.
 
 ### Mapping rules
 
@@ -80,8 +105,8 @@ Before the comparison, webdiff gives each URL a normal form:
 | 1 | The comparison is complete, and a class of `--fail-on` has one or more entries |
 | 2 | The run failed: an invalid argument, or a site with no reachable page |
 
-`--fail-on` names the result classes that give exit status 1, separated by commas: `missing`, `new`, or
-both. The default is `missing`. `--fail-on none` gives exit status 0 for each complete comparison. With exit
+`--fail-on` names the result classes that give exit status 1, separated by commas: `missing`, `new`,
+and `seo`. The default is `missing`. `--fail-on none` gives exit status 0 for each complete comparison. With exit
 status 1, a line on stderr names the classes and their counts:
 
 ```text
@@ -107,12 +132,14 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `command` | `site` |
 | `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, `other_hosts` (the crawled URLs on other hosts, which the comparison ignores), `limit` (the page limit of its crawl, or `null`), and `limit_reached` (`true` when the crawl stopped at `--limit`) |
 | `options` | `rules` (the mapping rules in the form `FROM=TO`, in order), `trailing_slash` (`ignore` or `keep`), and `limit` (the page limit of both crawls, or `null` when there is none or when each site has its own limit) |
-| `summary` | The counts `matched`, `missing`, and `new` |
+| `summary` | The counts `matched`, `missing`, `new`, and `seo` |
 | `fail_on` | The classes of `--fail-on`. `--fail-on none` gives `[]` |
 | `failed` | `true` when the exit status is 1 |
 | `results.matched` | `old`, `new` (the URL on the new site that matched the expected URL), and `redirect` (the final URL when `new` redirects, else `null`) |
 | `results.missing` | `old`, `expected` (the expected URL on the new site), and `status` (its HTTP status, or `null` when the crawl did not find it) |
 | `results.new` | `url` |
+| `results.seo` | One list for each field of the SEO metadata (`title`, `description`, `robots`, `canonical`, `hreflang`, `h1`, `og_title`, `og_description`, `og_image`, and `json_ld`), also an empty list. Each entry has `old`, `new`, `change` (`changed`, `missing_on_new`, or `new_on_new`), `old_value`, and `new_value` |
+| `results.seo.checks` | The problems of the new site: `check` (`canonical_other_host`, `noindex`, or `duplicate_title`), `pages`, and `detail` (the canonical link, the meta robots value, or the title) |
 
 The lists are sorted by URL. Each URL hides its password (`***`), as in the text output.
 

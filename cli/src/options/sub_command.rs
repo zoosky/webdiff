@@ -52,9 +52,10 @@ pub enum Commands {
         /// Write the result into this file, not to stdout.
         #[clap(long, value_name = "FILE")]
         output: Option<PathBuf>,
-        /// The result classes that give exit status 1, separated by commas.
-        /// The default is `missing`. `none` gives exit status 0 for each
-        /// complete comparison.
+        /// The result classes that give exit status 1, separated by commas:
+        /// `missing`, `new`, and `seo` (the SEO metadata). The default is
+        /// `missing`. `none` gives exit status 0 for each complete
+        /// comparison.
         #[clap(long, value_enum, value_delimiter = ',', value_name = "CLASSES")]
         fail_on: Option<Vec<FailClass>>,
     },
@@ -150,6 +151,9 @@ pub enum FailClass {
     Missing,
     /// A page of the new site that no page of the old site maps to.
     New,
+    /// A difference of the SEO metadata of a page pair, or a problem of the
+    /// SEO metadata of the new site (f0009).
+    Seo,
     /// No class: a complete comparison always gives exit status 0.
     None,
 }
@@ -160,6 +164,7 @@ impl FailClass {
         match self {
             Self::Missing => "missing",
             Self::New => "new",
+            Self::Seo => "seo",
             Self::None => "none",
         }
     }

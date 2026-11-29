@@ -1,19 +1,24 @@
 ---
 title: 'F0009: Compare the SEO metadata of matched pages'
 alias: f0009
-state: proposed
+state: done
 priority: high
 complexity: medium
 dependencies: [f0004]
 acceptance: []
-file_refs: []
+file_refs:
+  - webdiff/src/seo.rs
+  - cli/src/site/seo.rs
+  - cli/src/report.rs
+  - cli/tests/seo.rs
+  - fixture-server/sites/README.md
 related: [f0010, f0006]
 uid: 01a21f0e-67be-730d-b328-e93d96ae6c10
 ---
 
 # F0009: Compare the SEO metadata of matched pages
 
-**Status:** Proposed
+**Status:** Done (2026-11-29)
 **Priority:** P2
 **Dependencies:** f0004
 
@@ -46,9 +51,35 @@ regressions occur frequently:
 - Choose an HTML parser, for example `scraper` or `lol_html`, and record the
   reason here.
 
+## Decisions
+
+The user decided these points on 2026-11-29:
+
+- **Where:** `webdiff site` checks the metadata by default. The crawl reads
+  the fields from the HTML of each page, so the check sends no extra
+  request. The report has a section `seo`.
+- **Exit status:** a new class `seo` of `--fail-on`, not in the default.
+  `--fail-on missing,seo` fails a CI job on an SEO difference.
+- **Scope:** the fields of each page pair, and the checks of the new site
+  (a canonical link to an other host, a `noindex` that the old page does not
+  have, and the same title on more than one page). The comparison of
+  `robots.txt` and `sitemap.xml` is f0023.
+
+The HTML parser is `lol_html`. `spider` depends on it already, so it adds no
+crate to `Cargo.lock`, and it reads a page as a stream with CSS selectors.
+`scraper` would add `html5ever` and its dependencies. The library has the
+check as the module `webdiff::seo`, behind the Cargo feature `seo`, so the
+default build of the library stays small (AGENTS.md, feature gating).
+
+A URL field (the canonical link, the `hreflang` links, and `og:image`) of
+an old page is compared after the mapping of the old URLs to the new site.
+So a canonical link to the page itself is no difference.
+
 ## Acceptance criteria
 
-- [ ] Each known difference of these fields in the fixture sites is
-      reported, and no other.
-- [ ] A canonical link to the staging host is reported as an error.
-- [ ] The report (f0006) has one section for each field.
+- [x] Each known difference of these fields in the fixture sites is
+      reported, and no other (`cli/tests/seo.rs`).
+- [x] A canonical link to the staging host is reported as an error: a
+      canonical link to an other host is the check `canonical_other_host`.
+- [x] The report (f0006) has one section for each field
+      (`results.seo.<field>`, also an empty list).

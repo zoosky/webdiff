@@ -1,11 +1,16 @@
-//! The `site` command: the page inventory comparison of two sites.
+//! The `site` command: the page inventory comparison of two sites, and the
+//! comparison of the SEO metadata of each page pair (`seo`, f0009).
 
+pub(crate) mod seo;
+
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use webdiff::inventory::{
     Comparison, CrawledPage, Inventory, MapRule, Normalizer, TrailingSlash, compare,
 };
+use webdiff::seo::Metadata;
 use webdiff::url::Url;
 
 use crate::crawl::{self, Crawl, shown};
@@ -45,6 +50,8 @@ struct Site<'a> {
     inventory: Inventory,
     /// The limit of `--limit`, when the crawl stopped at it.
     limit_reached: Option<u32>,
+    /// The SEO metadata of each page, by the URL where the page is.
+    metadata: HashMap<Url, Metadata>,
 }
 
 /// Crawls the two sites at the same time, compares their inventories, and
@@ -66,8 +73,8 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     }
     // Each site has its own options. The credentials of the command line
     // are for the new site (f0008).
-    let old_site = crawl::prepare(args.old.as_str(), args.old_options)?;
-    let new_site = crawl::prepare(args.new.as_str(), args.new_options)?;
+    let old_site = crawl::prepare(args.old.as_str(), args.old_options)?.with_metadata();
+    let new_site = crawl::prepare(args.new.as_str(), args.new_options)?.with_metadata();
     let (old_crawl, new_crawl) = tokio::join!(crawl::crawl(old_site), crawl::crawl(new_site));
     let old = site(args.old, old_crawl)?;
     let new = site(args.new, new_crawl)?;
@@ -78,10 +85,22 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
         TrailingSlash::Ignore
     });
     let comparison = compare(&old.inventory, &new.inventory, args.rules, &normalizer);
+    let seo = seo::results(
+        &comparison,
+        &seo::Sites {
+            old: &old.metadata,
+            old_origin: old.inventory.origin(),
+            new: &new.metadata,
+            new_origin: new.inventory.origin(),
+        },
+        args.rules,
+        &normalizer,
+    );
 
     let count = |class: &FailClass| match class {
         FailClass::Missing => comparison.missing.len(),
         FailClass::New => comparison.new.len(),
+        FailClass::Seo => seo.count(),
         FailClass::None => 0,
     };
     let failing: Vec<FailClass> = fail_on
@@ -90,7 +109,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
         .filter(|class| count(class) > 0)
         .collect();
     let rendered = match args.format {
-        Format::Text => text(&old, &new, &comparison),
+        Format::Text => text(&old, &new, &comparison, &seo),
         Format::Json => Report::new(
             report::Input {
                 old: (old.start, &old.inventory, old.limit_reached.is_some()),
@@ -102,6 +121,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
                 failed: !failing.is_empty(),
             },
             &comparison,
+            &seo,
         )
         .to_json(),
     };
@@ -122,6 +142,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
             .iter()
             .map(|class| match class {
                 FailClass::Missing => entries(count(class), "missing page"),
+                FailClass::Seo => entries(count(class), "SEO result"),
                 _ => entries(count(class), "new page"),
             })
             .collect();
@@ -191,21 +212,23 @@ pub(crate) fn write_result(output: Option<&PathBuf>, rendered: &str) -> Result<(
 fn site(start: &Url, crawl: Crawl) -> Result<Site<'_>, String> {
     let message = crawl.failure_message(&shown(start));
     let limit_reached = crawl.limit_reached;
+    let metadata = crawl.metadata;
     let inventory = Inventory::new(start, crawl.pages);
     if inventory.pages().iter().any(CrawledPage::is_success) {
         return Ok(Site {
             start,
             inventory,
             limit_reached,
+            metadata,
         });
     }
     Err(message)
 }
 
 /// The text summary of the comparison: a header line, the notes about the
-/// crawls, one line for each of the first [`TEXT_LIST_LIMIT`] missing pages
-/// and new pages, and the counts.
-fn text(old: &Site<'_>, new: &Site<'_>, comparison: &Comparison) -> String {
+/// crawls, one line for each of the first [`TEXT_LIST_LIMIT`] missing pages,
+/// new pages, and SEO results, and the counts.
+fn text(old: &Site<'_>, new: &Site<'_>, comparison: &Comparison, seo: &seo::Results) -> String {
     // A write to a String does not fail.
     let mut out = String::new();
     let _ = writeln!(
@@ -260,12 +283,14 @@ fn text(old: &Site<'_>, new: &Site<'_>, comparison: &Comparison) -> String {
         let _ = writeln!(out, "new      {}", shown(page.location()));
     }
     more(&mut out, comparison.new.len(), "new page");
+    seo::text(&mut out, seo);
     let _ = writeln!(
         out,
-        "Matched: {}. Missing: {}. New: {}.",
+        "Matched: {}. Missing: {}. New: {}. SEO: {}.",
         comparison.matched.len(),
         comparison.missing.len(),
-        comparison.new.len()
+        comparison.new.len(),
+        seo.count()
     );
     out
 }

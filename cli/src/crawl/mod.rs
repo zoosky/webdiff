@@ -4,12 +4,14 @@ pub mod credentials;
 mod from_sitemap;
 mod robots;
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use spider::compact_str::CompactString;
 use spider::page::Page;
 use spider::website::Website;
 use webdiff::inventory::CrawledPage;
+use webdiff::seo::Metadata;
 use webdiff::url::Url;
 
 use crate::guard;
@@ -65,6 +67,10 @@ pub struct Crawl {
     /// cause, for example a start URL with credentials that redirects to an
     /// other origin (b0021).
     pub hint: Option<&'static str>,
+    /// The SEO metadata of each HTML page with a 2xx status, by the URL where
+    /// the page is ([`CrawledPage::location`]). The crawl reads it only after
+    /// [`Crawler::with_metadata`] (f0009).
+    pub metadata: HashMap<Url, Metadata>,
 }
 
 /// The advice for a crawl with credentials whose start page redirects. The crawl follows no redirect to an other origin.
@@ -140,6 +146,18 @@ pub struct Crawler {
     /// True when the client sends credentials with each request: the Basic
     /// Auth of the start URL, a cookie, or an `Authorization` header (b0021).
     credentials: bool,
+    /// True when the crawl reads the SEO metadata of each page.
+    metadata: bool,
+}
+
+impl Crawler {
+    /// Makes the crawl read the SEO metadata of each HTML page with a 2xx
+    /// status, from the HTML that it has already, with no extra request
+    /// (f0009). `webdiff site` compares the metadata of each page pair.
+    pub fn with_metadata(mut self) -> Self {
+        self.metadata = true;
+        self
+    }
 }
 
 /// Builds the crawl of the site at `url` with the global crawl options.
@@ -304,6 +322,7 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
         from_sitemap: sitemap,
         robots,
         credentials: access.has_credentials(),
+        metadata: false,
     })
 }
 
@@ -328,6 +347,7 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
         from_sitemap,
         robots,
         credentials,
+        metadata,
     } = crawler;
     guard.learn().await;
     if let Err(error) = refuse_links(&mut website, &guard, blacklist) {
@@ -353,7 +373,20 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
         if crawl.first_error.is_none() {
             crawl.first_error = page.error_status.as_ref().map(ToString::to_string);
         }
-        crawl.pages.extend(crawled_page(page));
+        if let Some(crawled) = crawled_page(page) {
+            if metadata
+                && crawled.is_success()
+                && crawled
+                    .content_type
+                    .as_deref()
+                    .is_some_and(|kind| kind.to_ascii_lowercase().contains("html"))
+            {
+                let location = crawled.location().clone();
+                let fields = Metadata::parse(page.get_html_bytes_u8(), &location);
+                crawl.metadata.insert(location, fields);
+            }
+            crawl.pages.push(crawled);
+        }
         // True: follow the links of the page.
         true
     }));

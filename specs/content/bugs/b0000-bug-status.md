@@ -39,4 +39,4 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0016](b0016-the-examples-do-not-do-what-examples-readme-md-describes.md) | The examples do not do what examples/README.md describes | [PR #39](https://github.com/zoosky/webdiff/pull/39) |
 | [b0017](b0017-typos-in-the-help-texts-and-dead-metadata-in-the-manifests.md) | Typos in the help texts and dead metadata in the manifests | [PR #41](https://github.com/zoosky/webdiff/pull/41) |
 | [b0018](b0018-cargo-test-warns-about-unused-dependencies-of-webdiff-bench.md) | cargo test warns about unused dependencies of webdiff-bench | [PR #43](https://github.com/zoosky/webdiff/pull/43) |
-| [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | A crawl with a concurrency limit below 4 loses pages | PR_B0020 |
+| [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | A crawl with a concurrency limit below 4 loses pages | [PR #47](https://github.com/zoosky/webdiff/pull/47) |

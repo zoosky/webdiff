@@ -5,7 +5,7 @@ alias: b0020
 state: resolved
 priority: p3
 affects: cli
-fixed_in: ""
+fixed_in: 'PR #47'
 file_refs:
   - webdiff/src/crawl/resume.rs
   - webdiff/src/crawl/mod.rs
@@ -17,7 +17,7 @@ related: [b0013, f0008]
 
 # B0020: A crawl with a concurrency limit below 4 loses pages
 
-**Status:** Resolved (2026-11-29)
+**Status:** Resolved (2026-11-29, PR #47)
 **Priority:** P3. `--concurrency` refuses the values that lose pages, so no
 result is wrong. But a small server cannot get a crawl of 1 request at a
 time.

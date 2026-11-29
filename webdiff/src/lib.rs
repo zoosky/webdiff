@@ -38,7 +38,7 @@ pub use reqwest;
 /// dependency.
 pub use url;
 
-/// The regular expression crate. The [`crawl`] API takes its `RegexSet`
+/// The regular expression crate. The `crawl` API takes its `RegexSet`
 /// for the patterns of the URLs that a crawl or a check does not request.
 /// With this re-export, a user of webdiff can make one with no own `regex`
 /// dependency.

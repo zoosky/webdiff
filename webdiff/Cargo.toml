@@ -54,7 +54,7 @@ base64 = { version = "0.23", optional = true }
 [features]
 default = ["crawl"]
 # The module `webdiff::crawl`: the crawl of a site with the guard against
-# requests to internal services, and the reader of a sitemap. Turn it off
+# requests to internal services, and the reader of a sitemap. Disable it
 # with `default-features = false` for the inventory comparison only.
 crawl = ["dep:spider", "dep:hyper-util", "dep:http", "dep:base64"]
 # The module `webdiff::seo`: the SEO metadata of a page, and the comparison

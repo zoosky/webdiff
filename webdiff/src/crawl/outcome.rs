@@ -13,8 +13,10 @@ use url::Url;
 
 use super::credentials::AccessError;
 
-/// The result of one crawl.
+/// The result of one crawl. It has more fields with the feature `seo`, so
+/// code outside the crate cannot name all of them.
 #[derive(Debug, Default)]
+#[non_exhaustive]
 pub struct Crawl {
     /// One entry for each URL that the crawl requested.
     pub pages: Vec<CrawledPage>,
@@ -77,6 +79,9 @@ pub enum NotStarted {
         /// The smallest concurrency of a crawl.
         min: usize,
     },
+    /// [`Options::limit`](super::Options::limit) is `Some(0)`.
+    #[error("the limit must be 1 or more. Give no limit for a crawl of each page")]
+    ZeroLimit,
     /// The headers or the cookies are not valid.
     #[error(transparent)]
     Access(#[from] AccessError),

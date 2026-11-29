@@ -135,7 +135,11 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
         .build()
         .map_err(|error| format!("The redirect check cannot start: {error}."))?;
     guard.learn().await;
-    let allow = |next: &Url, chain: usize| guard.check_redirect(next, chain);
+    let allow = |next: &Url, chain: usize| {
+        guard
+            .check_redirect(next, chain)
+            .map_err(|refusal| refusal.to_string())
+    };
 
     let (client, options, allow) = (&client, &options, &allow);
     let checked: Vec<Checked> = futures_util::stream::iter(old_urls)

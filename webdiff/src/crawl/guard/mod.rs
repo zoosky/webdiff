@@ -184,6 +184,20 @@ fn apply_with(
     (builder, guard)
 }
 
+/// Why the guard refuses a redirect (see [`Guard::check_redirect`]). Its
+/// message is the reason, for example "a redirect to an other internal
+/// service".
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct Refusal(&'static str);
+
+impl Refusal {
+    /// The reason, as the message gives it.
+    pub fn reason(&self) -> &'static str {
+        self.0
+    }
+}
+
 /// The guard of one crawl, after [`apply`] added it to the client.
 pub struct Guard {
     /// The start URL of the crawl.
@@ -247,9 +261,9 @@ impl Guard {
     ///
     /// # Errors
     ///
-    /// Returns the reason when the policy refuses the redirect, for example
-    /// "a redirect to an other internal service".
-    pub fn check_redirect(&self, target: &Url, chain: usize) -> Result<(), String> {
+    /// Returns the [`Refusal`] when the policy refuses the redirect, for
+    /// example "a redirect to an other internal service".
+    pub fn check_redirect(&self, target: &Url, chain: usize) -> Result<(), Refusal> {
         let context = policy::Context {
             start: &self.start,
             service: self.target.as_ref(),
@@ -258,7 +272,7 @@ impl Guard {
             learned: &self.resolver.learned,
             user: &self.user,
         };
-        policy::decide(&context, target, chain).map_err(str::to_owned)
+        policy::decide(&context, target, chain).map_err(Refusal)
     }
 
     /// The regular expressions of the links that the crawl must not follow,

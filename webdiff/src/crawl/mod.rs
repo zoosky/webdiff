@@ -38,6 +38,7 @@ mod outcome;
 mod robots;
 pub mod sitemap;
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use spider::compact_str::CompactString;
@@ -101,7 +102,9 @@ pub struct Crawler {
 impl Crawler {
     /// Builds the crawl of the site at `url` with `options`. A user name and
     /// a password in `url` go with each request of the crawl, as Basic Auth,
-    /// and the crawl then stays on the origin of `url` (b0021).
+    /// and the crawl then stays on the origin of `url` (b0021). A `url` with
+    /// no `://` gets `https://` at the start, for example
+    /// `staging.example/`.
     ///
     /// # Errors
     ///
@@ -110,9 +113,12 @@ impl Crawler {
     /// [`Options::concurrency`] below [`MIN_CONCURRENCY`]. The URL of the
     /// error hides its password.
     pub fn new(url: &str, options: &Options) -> Result<Self, Error> {
-        Self::with_proxies(url, options, guard::proxy_hosts()).map_err(|reason| Error::NotStarted {
-            url: shown_text(url),
-            reason,
+        let url = with_scheme(url);
+        Self::with_proxies(&url, options, guard::proxy_hosts()).map_err(|reason| {
+            Error::NotStarted {
+                url: shown_text(&url),
+                reason,
+            }
         })
     }
 
@@ -144,9 +150,16 @@ impl Crawler {
                 min: MIN_CONCURRENCY,
             });
         }
+        // spider takes a limit of 0 as no limit, but the result would say
+        // that the crawl stopped at it.
+        if options.limit == Some(0) {
+            return Err(NotStarted::ZeroLimit);
+        }
         // The credentials of the start URL go to the client as a header, not
-        // to spider (b0021, see `credentials`).
-        let (plain, auth) = credentials::split(url);
+        // to spider (b0021, see `credentials`). Without a scheme, the user
+        // name would be the scheme, and the URL would keep the credentials.
+        let url = with_scheme(url);
+        let (plain, auth) = credentials::split(&url);
         let access = credentials::Access::new(&options.headers, &options.cookies, auth)?;
         if access.has_credentials() && options.tld {
             return Err(NotStarted::CredentialsWithTld);
@@ -215,7 +228,7 @@ impl Crawler {
             // the credentials.
             let mut start =
                 Url::parse(website.get_base_link().inner()).map_err(|_| NotStarted::Url)?;
-            if let Ok(given) = Url::parse(url)
+            if let Ok(given) = Url::parse(&url)
                 && given.origin() == start.origin()
             {
                 credentials::with_credentials_of(&mut start, &given);
@@ -374,6 +387,17 @@ impl Crawler {
     }
 }
 
+/// `url` with `https://` at the start when it has no `://`, as spider
+/// prepares a URL with no scheme. So `review:secret@staging.example/` is a
+/// URL with credentials, not a URL with the scheme `review`.
+fn with_scheme(url: &str) -> Cow<'_, str> {
+    if url.contains("://") {
+        Cow::Borrowed(url)
+    } else {
+        Cow::Owned(format!("https://{url}"))
+    }
+}
+
 /// Gives `website` the blacklist of the links that the crawl must not
 /// follow: the patterns of the guard (b0019, see
 /// [`guard::Guard::link_blacklist`]) and the patterns of
@@ -500,6 +524,38 @@ mod tests {
             // spider has the start URL with no credentials (b0021).
             assert_eq!(website.get_base_link().inner(), "http://93.184.215.14/");
         }
+    }
+
+    #[tokio::test]
+    async fn a_start_url_with_no_scheme_keeps_its_credentials_out_of_the_crawler() {
+        let Crawler { website, guard, .. } =
+            Crawler::with_proxies("review:secret@93.184.215.14/", &options(false), Vec::new())
+                .unwrap();
+        guard.learn().await;
+
+        assert_eq!(website.get_base_link().inner(), "https://93.184.215.14/");
+        // The guard knows of the credentials, so the crawl stays on its
+        // origin.
+        assert!(
+            guard
+                .check_redirect(&Url::parse("https://93.184.215.15/").unwrap(), 1)
+                .is_err()
+        );
+        let tld =
+            Crawler::with_proxies("review:secret@staging.example/", &options(true), Vec::new());
+        assert!(matches!(tld, Err(NotStarted::CredentialsWithTld)));
+    }
+
+    #[test]
+    fn a_limit_of_0_does_not_start() {
+        let options = Options {
+            limit: Some(0),
+            ..Options::default()
+        };
+        assert!(matches!(
+            Crawler::with_proxies("https://staging.example/", &options, Vec::new()),
+            Err(NotStarted::ZeroLimit)
+        ));
     }
 
     #[tokio::test]

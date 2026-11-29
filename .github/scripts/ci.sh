@@ -162,7 +162,7 @@ job_clippy() {
     # The CLI turns on the feature `seo` of the library, and the workspace
     # build unifies the features. So the library alone shows that it builds
     # with its default features, and with none: a user of the inventory
-    # comparison only turns off the feature `crawl`.
+    # comparison only disables the feature `crawl`.
     cargo clippy -p webdiff --all-targets -- -D warnings || return 1
     cargo clippy -p webdiff --all-targets --no-default-features -- -D warnings
 }
@@ -198,7 +198,10 @@ job_test() {
 
 job_doc() {
     require_toolchain || return 1
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps || return 1
+    # A doc link to an item of a feature breaks the docs with no features.
+    RUSTDOCFLAGS="-D warnings" cargo doc -p webdiff --no-deps --no-default-features \
+        --target-dir target-doc-no-default
 }
 
 job_msrv() {

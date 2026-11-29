@@ -1,6 +1,7 @@
 //! The options of a crawl ([`Options`]), with the HTTP headers ([`Header`])
 //! and the address overrides ([`Resolve`]) of a staging site (f0008).
 
+use std::fmt;
 use std::net::IpAddr;
 
 use reqwest::header::{AUTHORIZATION, COOKIE, HeaderName, HeaderValue, PROXY_AUTHORIZATION};
@@ -17,14 +18,15 @@ pub const USER_AGENT: &str = concat!("webdiff/", env!("CARGO_PKG_VERSION"));
 /// limit also gives the same load on each machine, which is polite to the
 /// site.
 ///
-/// `cli/tests/large_site.rs` has a copy of this value. Change both.
+/// `cli/tests/large_site.rs` uses this value.
 pub const CONCURRENCY: usize = 16;
 
 /// The smallest [`Options::concurrency`] of a crawl. With less, a crawl of
 /// `spider` 2.54.2 loses pages (b0020).
 pub const MIN_CONCURRENCY: usize = 4;
 
-/// The options of the crawl of one site.
+/// The options of the crawl of one site. Its `Debug` form shows no value of
+/// a header or a cookie.
 ///
 /// `Options::default()` crawls each page of the site that a link reaches,
 /// with [`CONCURRENCY`] requests at the same time, and with respect for
@@ -42,12 +44,15 @@ pub const MIN_CONCURRENCY: usize = 4;
 /// };
 /// assert!(options.respect_robots);
 /// ```
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Options {
-    /// The largest number of pages, or `None` for no limit.
+    /// The largest number of pages, or `None` for no limit. It must be 1 or
+    /// more.
     pub limit: Option<u32>,
-    /// The largest number of links from the start page, or `None` for no
-    /// limit.
+    /// The largest number of path segments of a URL that the crawl
+    /// requests, except the start URL. `Some(2)` crawls `/blog/post.html`,
+    /// but not `/blog/2024/post.html`. `Some(0)` means no limit, and `None`
+    /// uses the default of the crawler, 25.
     pub depth: Option<usize>,
     /// The wait between two requests, in milliseconds. A `Crawl-delay` of
     /// `robots.txt` can make it longer.
@@ -67,7 +72,7 @@ pub struct Options {
     /// Regular expressions of the URLs that the crawl does not request. A
     /// redirect to such a URL is refused too.
     pub exclude: Vec<String>,
-    /// True to obey `robots.txt` (the default). Turn it off only for a site
+    /// True to obey `robots.txt` (the default). Disable it only for a site
     /// that you operate.
     pub respect_robots: bool,
     /// True to request also the URLs of `/sitemap.xml` that no link reaches.
@@ -77,6 +82,9 @@ pub struct Options {
     pub accept_invalid_certs: bool,
     /// The headers of each request. A [`Header::is_credential`] header goes
     /// only to the origin of the start URL. A header name must come one time.
+    /// The headers that the options or HTTP set are not permitted: `Host`,
+    /// `User-Agent`, `Content-Length`, `Transfer-Encoding`, and
+    /// `Connection`.
     pub headers: Vec<Header>,
     /// The cookies of each request, each in the form `name=value`. They go
     /// as one `Cookie` header, only to the origin of the start URL.
@@ -107,14 +115,46 @@ impl Default for Options {
     }
 }
 
-/// An HTTP header for each request of a crawl. Make its value sensitive
-/// ([`HeaderValue::set_sensitive`]), so no log shows it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+impl fmt::Debug for Options {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The cookies are secrets: only their number shows.
+        f.debug_struct("Options")
+            .field("limit", &self.limit)
+            .field("depth", &self.depth)
+            .field("delay", &self.delay)
+            .field("concurrency", &self.concurrency)
+            .field("user_agent", &self.user_agent)
+            .field("tld", &self.tld)
+            .field("include", &self.include)
+            .field("exclude", &self.exclude)
+            .field("respect_robots", &self.respect_robots)
+            .field("from_sitemap", &self.from_sitemap)
+            .field("accept_invalid_certs", &self.accept_invalid_certs)
+            .field("headers", &self.headers)
+            .field("cookies", &format_args!("[{} hidden]", self.cookies.len()))
+            .field("resolve", &self.resolve)
+            .finish()
+    }
+}
+
+/// An HTTP header for each request of a crawl. The crawl makes its value
+/// sensitive ([`HeaderValue::set_sensitive`]), so no log shows it. Its
+/// `Debug` form shows no value.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Header {
     /// The name, in lower case.
     pub name: HeaderName,
     /// The value.
     pub value: HeaderValue,
+}
+
+impl fmt::Debug for Header {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Header")
+            .field("name", &self.name)
+            .field("value", &"***")
+            .finish()
+    }
 }
 
 impl Header {
@@ -126,6 +166,31 @@ impl Header {
     /// of the crawl.
     pub fn is_credential(&self) -> bool {
         self.name == AUTHORIZATION || self.name == COOKIE || self.name == PROXY_AUTHORIZATION
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_debug_form_shows_no_secret() {
+        let options = Options {
+            headers: vec![Header {
+                name: AUTHORIZATION,
+                value: HeaderValue::from_static("Bearer token-1"),
+            }],
+            cookies: vec!["session=cookie-1".to_owned()],
+            ..Options::default()
+        };
+
+        let text = format!("{options:?}");
+
+        assert!(text.contains("authorization"), "{text}");
+        assert!(
+            !text.contains("token-1") && !text.contains("cookie-1"),
+            "{text}"
+        );
     }
 }
 

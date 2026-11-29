@@ -214,7 +214,7 @@ commands. Run the whole gate before each push:
 | `clippy` | clippy with the default features and all targets, with `-D warnings`. Then clippy of the `webdiff` library alone, with its default features and with none, because the CLI turns on its feature `seo` in the workspace build |
 | `clippy-all-features` | clippy with `--all-features`. Code in `#[cfg(feature = "...")]` compiles only when its feature is on |
 | `test` | `cargo nextest run --workspace` (unit and integration tests), then `cargo test --workspace --doc` (doctests, which nextest does not run) |
-| `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings` |
+| `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings`. Then the docs of the `webdiff` library with no default features, because a doc link to an item of a feature breaks them |
 | `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names (1.100.1). While `rust-version` and the development toolchain are the same version, it checks the same toolchain as `clippy` |
 | `specs` | `accent validate` and `accent build` of the specs site |
 

@@ -89,7 +89,7 @@
   - The Benchmark workflow runs both for each release tag. The results of the releases go into
     `benchmarks/results/`.
 - The library crawls a site (f0015): the module `webdiff::crawl`, with the Cargo feature `crawl`, on by
-  default. Turn it off with `default-features = false` for the inventory comparison only.
+  default. Disable it with `default-features = false` for the inventory comparison only.
   - `Crawler::new(url, &Options)` builds a crawl, and `Crawler::run` gives a `Crawl` with the crawled
     pages. `Options` has the crawl settings of the CLI, for example `limit`, `exclude`, `headers`, and
     `resolve`.
@@ -114,7 +114,8 @@
 - The CLI crawls through the library, so it has no `spider` dependency (f0015). A redirect that the guard
   refuses for `--exclude` gives the reason "a redirect to a URL that matches a pattern of `exclude`". A
   sitemap index that lists a URL that the guard refuses gives "The sitemap ... cannot be read: the index
-  lists ...".
+  lists ...". A line of a `--from` file that is not a URL shows only its part after the last `@`, because
+  the part before it can be a password.
 - `webdiff::utils::fetch_page_html_raw` returns `webdiff::Result<PageResponse>` (b0008, f0015). A failed
   request, a URL that is not an `http` or `https` URL, or a body that cannot be read is an error. Before, the
   function gave `200 OK` with no content. An error status, for example 404, is not an error. The message of

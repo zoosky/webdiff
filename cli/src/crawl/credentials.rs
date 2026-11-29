@@ -82,6 +82,23 @@ impl Access {
     }
 }
 
+/// The headers of `cli` with no credentials, and `basic`, the Basic Auth of
+/// a start URL. The source of `webdiff redirects` on an other origin than
+/// `--host` gets them: the credential headers and the cookies are for
+/// `--host`. The user gave `basic` with the URL of the source, so it stays.
+pub fn access_public(cli: &Cli, basic: Option<HeaderValue>) -> Access {
+    let mut access = Access::default();
+    for header in cli.headers.iter().filter(|header| !header.is_credential()) {
+        access
+            .public
+            .append(header.name.clone(), header.value.clone());
+    }
+    if let Some(basic) = basic {
+        access.private.insert(AUTHORIZATION, basic);
+    }
+    access
+}
+
 /// The headers of `cli`, with `basic`, the Basic Auth of a start URL (see
 /// [`split`]). The cookies of `--cookie` are one `Cookie` header. Each value
 /// is sensitive, so no log shows it.

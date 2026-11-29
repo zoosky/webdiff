@@ -324,3 +324,49 @@ fn a_header_of_the_project_file_that_is_not_valid_names_its_line() {
         stderr(&output)
     );
 }
+
+#[test]
+fn the_source_of_the_redirect_check_gets_no_credential_header() {
+    // The old site is the crawl source, and the new site is --host. The
+    // cookie is for --host.
+    let old = FixtureServer::start("site-a").unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+    let from = format!("{}/", old.url());
+
+    let output = webdiff(&[
+        "--cookie",
+        "session=abc",
+        "-H",
+        "X-Debug: 1",
+        "--ignore-robots",
+        "redirects",
+        "--from",
+        &from,
+        "--host",
+        &new.url(),
+        "--fail-on",
+        "none",
+    ]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let to_old = old.requests();
+    let to_new = new.requests();
+    assert!(!to_old.is_empty() && !to_new.is_empty());
+    for request in &to_old {
+        assert_eq!(header(request, "cookie"), None, "old {}", request.path);
+        assert_eq!(
+            header(request, "x-debug"),
+            Some("1"),
+            "old {}",
+            request.path
+        );
+    }
+    for request in &to_new {
+        assert_eq!(
+            header(request, "cookie"),
+            Some("session=abc"),
+            "new {}",
+            request.path
+        );
+    }
+}

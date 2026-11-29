@@ -81,7 +81,7 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     let user = RegexSet::new(&cli.exclude)
         .map_err(|error| format!("The patterns of --exclude are not valid: {error}."))?;
     let source = Source::of(args.from);
-    let old_urls = source::old_urls(&source, cli, &normalizer, &user).await?;
+    let old_urls = source::old_urls(&source, cli, args.host, &normalizer, &user).await?;
 
     let target = args.target.unwrap_or(args.host);
     let requests = UrlMapper::new(args.host);

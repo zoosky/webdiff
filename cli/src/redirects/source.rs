@@ -44,7 +44,9 @@ impl Source {
 
 /// The old URLs of `source`, in their order, each one time. `normalizer`
 /// decides which URLs are the same, so `--strict-trailing-slash` keeps
-/// `/blog` and `/blog/`. `user` has the patterns of `--exclude`, for
+/// `/blog` and `/blog/`. `host` is the host of the check: only a source on
+/// its origin gets the credential headers and the cookies. `user` has the
+/// patterns of `--exclude`, for
 /// the fetch of a sitemap.
 ///
 /// # Errors
@@ -55,21 +57,23 @@ impl Source {
 pub async fn old_urls(
     source: &Source,
     cli: &Cli,
+    host: &Url,
     normalizer: &Normalizer,
     user: &RegexSet,
 ) -> Result<Vec<Url>, String> {
     let urls = match source {
         Source::File(path) => from_file(path)?,
         Source::Sitemap(url) => {
-            crate::sitemap::urls(
-                url,
-                url,
-                &crate::sitemap::Fetch::of(cli, crate::crawl::credentials::access(cli, None)?),
-                user,
-            )
-            .await?
+            // The credential headers and the cookies are for --host. A
+            // sitemap on an other origin gets only the other headers.
+            let access = if url.origin() == host.origin() {
+                crate::crawl::credentials::access(cli, None)?
+            } else {
+                crate::crawl::credentials::access_public(cli, None)
+            };
+            crate::sitemap::urls(url, url, &crate::sitemap::Fetch::of(cli, access), user).await?
         }
-        Source::Crawl(url) => from_crawl(url, cli).await?,
+        Source::Crawl(url) => from_crawl(url, cli, host).await?,
     };
     let mut seen = HashSet::new();
     let unique: Vec<Url> = urls
@@ -121,8 +125,8 @@ fn from_file(path: &PathBuf) -> Result<Vec<Url>, String> {
 
 /// The pages of a crawl of `start`: the pages on its origin with a success
 /// status.
-async fn from_crawl(start: &Url, cli: &Cli) -> Result<Vec<Url>, String> {
-    let crawler = crawl::prepare(start.as_str(), cli)?;
+async fn from_crawl(start: &Url, cli: &Cli, host: &Url) -> Result<Vec<Url>, String> {
+    let crawler = crawl::prepare_source(start.as_str(), cli, host)?;
     let crawl = crawl::crawl(crawler).await;
     let message = crawl.failure_message(&shown(start));
     let inventory = Inventory::new(start, crawl.pages);

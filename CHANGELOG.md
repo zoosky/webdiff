@@ -27,7 +27,8 @@
     goes to each host of the crawl. No log shows the values.
   - `--resolve <HOST:PORT:ADDRESS>` gives the address of a host with no DNS entry, as in curl. The guard
     checks the address as a DNS answer.
-  - The redirect check sends a header with credentials only to the origin of `--host`.
+  - The redirect check sends a header with credentials only to the origin of `--host`. The source of the
+    old URLs gets no header with credentials and no cookie, unless it is on that origin.
 - `webdiff::redirects::Options` has `origin_headers`: the headers for each request on the origin of the
   request URL.
 - The `webdiff redirects` command checks the redirects of the old URLs (f0005). It sends the path of each

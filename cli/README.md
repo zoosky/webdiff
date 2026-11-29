@@ -274,7 +274,8 @@ same origin.
 
 `--accept-invalid-certs`, `--user-agent`, `--concurrency`, `--header`, `--cookie`, and `--resolve` apply to
 the requests. A header with credentials goes only to the requests on the origin of `--host`. Each other
-header goes to each step. The check sends no request for an old URL that matches `--exclude`, and the report
+header goes to each step. The source of the old URLs, for example a crawl of the old site, gets no header
+with credentials and no cookie, unless it is on the origin of `--host`. The check sends no request for an old URL that matches `--exclude`, and the report
 counts it as `skipped`. The other global options apply to a crawl source.
 
 The exit status is the same as for `site`. `--fail-on` names the results that give exit status 1, separated

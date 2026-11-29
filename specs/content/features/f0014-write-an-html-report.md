@@ -2,7 +2,7 @@
 title: 'F0014: Write an HTML report'
 alias: f0014
 state: proposed
-priority: medium
+priority: p3
 complexity: medium
 dependencies: [f0006]
 acceptance: []

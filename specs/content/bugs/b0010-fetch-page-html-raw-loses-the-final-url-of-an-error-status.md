@@ -3,6 +3,7 @@ title: 'B0010: fetch_page_html_raw loses the final URL of an error status'
 uid: 01a21f6f-3ee0-71e8-acb5-0cba3ec65f0c
 alias: b0010
 state: resolved
+priority: p2
 fixed_in: 'PR #24'
 affects: webdiff library
 file_refs:

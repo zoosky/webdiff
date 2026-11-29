@@ -3,6 +3,7 @@ title: 'B0012: A fast crawl loses pages, and the comparison is wrong'
 uid: 01a22177-7eb7-76f1-91a4-9224e167324b
 alias: b0012
 state: resolved
+priority: p1
 affects: cli
 fixed_in: 'PR #12'
 file_refs:

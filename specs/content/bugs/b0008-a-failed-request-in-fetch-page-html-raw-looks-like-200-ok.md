@@ -2,6 +2,7 @@
 title: 'B0008: A failed request in fetch_page_html_raw looks like 200 OK'
 alias: b0008
 state: resolved
+priority: p2
 fixed_in: 'PR #24'
 affects: webdiff library
 file_refs:

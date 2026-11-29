@@ -2,6 +2,7 @@
 title: 'B0007: The CLI exits with status 0 after an error'
 alias: b0007
 state: resolved
+priority: p2
 fixed_in: 'PR #16'
 affects: cli
 file_refs:

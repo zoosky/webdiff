@@ -3,6 +3,7 @@ title: 'B0018: cargo test warns about unused dependencies of webdiff-bench'
 uid: 01a221e8-9a7f-7300-ac57-b614d4297d5f
 alias: b0018
 state: open
+priority: p3
 affects: webdiff-bench, the quality gate output
 file_refs:
   - bench/Cargo.toml

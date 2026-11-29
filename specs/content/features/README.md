@@ -38,3 +38,7 @@ Each spec starts with these lines under its title:
 Keep the `**Status:**` line and the `state` field in the frontmatter the same.
 When a PR completes a feature, set both to Done, check off the acceptance
 criteria, and update f0000 in the same PR.
+
+Also keep the `**Priority:**` line and the `priority` field the same:
+`**Priority:** P2` is `priority: p2`. The [home page](/) gives the P0 to P4
+scale. The section navigation shows the level as a pill on each row.

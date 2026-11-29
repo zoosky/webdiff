@@ -2,7 +2,7 @@
 title: 'F0008: Control the crawl and reach a staging site'
 alias: f0008
 state: done
-priority: high
+priority: p2
 complexity: medium
 dependencies: [b0005, f0002]
 acceptance: []

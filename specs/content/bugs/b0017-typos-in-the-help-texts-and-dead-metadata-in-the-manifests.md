@@ -3,6 +3,7 @@ title: 'B0017: Typos in the help texts and dead metadata in the manifests'
 uid: 01a221e8-9a75-70a7-85ce-6239b2e1719f
 alias: b0017
 state: open
+priority: p3
 affects: cli, webdiff crate, webdiff_examples
 file_refs:
   - cli/src/options/args.rs

@@ -2,6 +2,7 @@
 title: 'B0003: webdiff page panics because two options use the short flag -u'
 alias: b0003
 state: resolved
+priority: p2
 fixed_in: 'PR #16'
 affects: cli, debug builds
 file_refs:

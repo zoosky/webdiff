@@ -3,7 +3,7 @@ title: 'F0021: Write a driller plan from the URLs of a check'
 uid: 01a223fd-6095-705f-9eed-cf2bdd582d36
 alias: f0021
 state: proposed
-priority: low
+priority: p3
 complexity: low
 dependencies: [f0007]
 acceptance: []

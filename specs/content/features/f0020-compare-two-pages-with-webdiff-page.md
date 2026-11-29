@@ -3,7 +3,7 @@ title: 'F0020: Compare two pages with webdiff page'
 uid: 01a221ce-0edf-7042-b9ae-36e6ec9fdb05
 alias: f0020
 state: proposed
-priority: low
+priority: p4
 complexity: medium
 dependencies: [f0006]
 acceptance: []

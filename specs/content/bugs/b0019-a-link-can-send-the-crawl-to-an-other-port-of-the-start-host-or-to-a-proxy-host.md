@@ -3,6 +3,7 @@ title: 'B0019: A link can send the crawl to an other port of the start host or t
 uid: 01a22246-5a4b-742b-9eee-b2f23ae65c6b
 alias: b0019
 state: resolved
+priority: p2
 affects: cli
 fixed_in: 'PR #22'
 file_refs:

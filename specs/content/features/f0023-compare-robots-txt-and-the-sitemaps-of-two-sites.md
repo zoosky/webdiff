@@ -3,7 +3,7 @@ title: 'F0023: Compare robots.txt and the sitemaps of two sites'
 uid: 01a22763-d5e6-7580-8d8f-770101620785
 alias: f0023
 state: done
-priority: high
+priority: p2
 complexity: low
 dependencies: [f0009]
 acceptance: []

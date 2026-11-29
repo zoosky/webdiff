@@ -2,7 +2,7 @@
 title: 'F0004: Compare the page inventory of two sites'
 alias: f0004
 state: done
-priority: critical
+priority: p1
 complexity: high
 dependencies: [f0002, f0003]
 acceptance: []

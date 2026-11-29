@@ -1,0 +1,346 @@
+/* ===========================================================================
+   Tracker summaries (Feature f467)
+
+   Styles for the pages that show counted summaries: the trackers (f0000,
+   b000, e000, r0000, and the f0000a/f0000b mappings) and the epics.
+
+   - The "Live counts" panel (partials/computed-summary.html.jinja): one
+     card for each counted subject, with a total, a done share, a stacked
+     state bar, and a legend.
+   - The enhancements of js/tracker-tables.js: badges in Status columns,
+     right-aligned count columns, and meters for the hand-written
+     "Progress: a/b done" lines.
+
+   One palette serves all three. An element names its state in a
+   `data-state` attribute, and the rules below map the state to a color.
+   The attribute keeps clear of the `.is-done` classes that the model-field
+   rail and the acceptance list already use.
+
+   The state colors are mid-tones that read on the light and the dark
+   background, so the dark-mode blocks in devdocs.css need no copy of
+   them. No purple hues.
+   =========================================================================== */
+
+:root {
+    --state-done: #2da44e;
+    --state-resolved: #6fc483;
+    --state-in-progress: #218bff;
+    --state-open: #d4a72c;
+    --state-proposed: #e8833a;
+    --state-draft: #e9cd6a;
+    --state-research: #1f9fb4;
+    --state-reference: #8c959f;
+    --state-historical: #a8b1ba;
+    --state-superseded: #6e7781;
+    --state-absent: var(--color-border);
+}
+
+[data-state="done"] { --state: var(--state-done); }
+[data-state="resolved"] { --state: var(--state-resolved); }
+[data-state="in_progress"] { --state: var(--state-in-progress); }
+[data-state="open"] { --state: var(--state-open); }
+[data-state="proposed"] { --state: var(--state-proposed); }
+[data-state="draft"] { --state: var(--state-draft); }
+[data-state="research"] { --state: var(--state-research); }
+[data-state="reference"] { --state: var(--state-reference); }
+[data-state="historical"] { --state: var(--state-historical); }
+[data-state="superseded"] { --state: var(--state-superseded); }
+[data-state="absent"] { --state: var(--state-absent); }
+
+/* ---------------------------------------------------------------------------
+   Live counts panel
+   --------------------------------------------------------------------------- */
+
+.cv-summary {
+    margin: 1rem 0 1.5rem;
+}
+
+.cv-summary__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.cv-summary__title {
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.cv-summary__note {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--color-text-faint);
+}
+
+.cv-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 0.75rem;
+}
+
+.cv-card {
+    --cv-card-bg: var(--color-bg-subtle);
+    min-width: 0;
+    padding: 0.75rem 0.9rem 0.8rem;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--cv-card-bg);
+}
+
+.cv-card.is-primary {
+    --cv-card-bg: var(--color-bg);
+    grid-column: 1 / -1;
+    padding: 0.9rem 1.1rem 1rem;
+}
+
+.cv-card__label {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+}
+
+/* On a tracker page and on the site root, the label links to the tracker
+   of the subject. The link stretches over the card, so a click anywhere
+   on the card opens the details. */
+.cv-card:has(.cv-card__link) {
+    position: relative;
+    transition: border-color 0.15s ease;
+}
+
+.cv-card__link {
+    color: var(--color-link);
+    text-decoration: none;
+}
+
+.cv-card__link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+
+.cv-card:has(.cv-card__link:hover),
+.cv-card:has(.cv-card__link:focus-visible) {
+    border-color: var(--color-link);
+}
+
+.cv-card__link:hover {
+    text-decoration: underline;
+}
+
+.cv-card__link:focus-visible {
+    outline: none;
+}
+
+.cv-card:has(.cv-card__link:focus-visible) {
+    box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+.cv-card__total {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.15rem 0.6rem;
+    margin: 0.1rem 0 0.55rem;
+}
+
+.cv-card__num {
+    font-size: 1.6rem;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+}
+
+.cv-card.is-primary .cv-card__num {
+    font-size: 2.25rem;
+}
+
+.cv-card__done {
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.cv-card__empty {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+}
+
+/* An empty subject (an epic that no feature names yet) shrinks to one row:
+   label, a faint zero, and the note. */
+.cv-card.is-empty {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.75rem;
+    padding: 0.55rem 0.9rem;
+    background: var(--color-bg-subtle);
+}
+
+.cv-card.is-empty .cv-card__total {
+    margin: 0;
+}
+
+.cv-card.is-empty .cv-card__num,
+.cv-card.is-primary.is-empty .cv-card__num {
+    font-size: 1.1rem;
+    color: var(--color-text-faint);
+}
+
+/* The stacked state bar. The SVG scales its viewBox (0..total) to the
+   width; a non-scaling stroke in the card color draws a crisp gap
+   between two segments. */
+.cv-bar {
+    display: block;
+    width: 100%;
+    height: 8px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--color-bg-muted);
+}
+
+.cv-card.is-primary .cv-bar {
+    height: 12px;
+    border-radius: 6px;
+}
+
+.cv-seg {
+    fill: var(--state, var(--color-text-faint));
+    stroke: var(--cv-card-bg, var(--color-bg));
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+}
+
+.cv-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.9rem;
+    margin: 0.55rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+}
+
+.cv-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+}
+
+.cv-legend__n {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+}
+
+.cv-dot {
+    flex: 0 0 auto;
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 3px;
+    background: var(--state, var(--color-text-faint));
+}
+
+/* "Not set" is missing data, not a state: an outlined dot. */
+[data-state="absent"] > .cv-dot {
+    background: transparent;
+    border: 1px dashed var(--color-text-faint);
+}
+
+/* ---------------------------------------------------------------------------
+   Table enhancements (js/tracker-tables.js)
+   --------------------------------------------------------------------------- */
+
+.status-badge {
+    display: inline-block;
+    padding: 0 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    background: var(--color-bg-muted);
+    color: var(--color-text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.6;
+    white-space: nowrap;
+}
+
+/* A tint of the state color for the fill and the border. The text mixes the
+   state color with the text color, which is dark on the light theme and
+   light on the dark theme, so the label keeps its contrast on both. */
+.status-badge[data-state] {
+    border-color: color-mix(in srgb, var(--state) 45%, transparent);
+    background: color-mix(in srgb, var(--state) 14%, transparent);
+    color: color-mix(in srgb, var(--state) 55%, var(--color-text));
+}
+
+article .content th.is-num,
+article .content td.is-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+article .content td.is-zero {
+    color: var(--color-text-faint);
+}
+
+/* "Progress: a/b done" and "Total: ..." lines under a tracker table. The
+   script wraps the original text in .tracker-line__text and, for a
+   progress line, puts a meter in front of it. */
+article .content p.tracker-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.9rem;
+    margin: -0.25rem 0 1.25rem;
+    padding: 0.5rem 0.8rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-bg-subtle);
+    font-size: 0.9rem;
+}
+
+.tracker-line__text {
+    flex: 1 1 18rem;
+    min-width: 0;
+}
+
+.tracker-meter {
+    --cv-card-bg: var(--color-bg-subtle);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 0 0 auto;
+}
+
+.tracker-meter .cv-bar {
+    width: 160px;
+}
+
+.tracker-meter__pct {
+    min-width: 2.6rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: var(--color-text);
+}
+
+@media (max-width: 640px) {
+    .cv-card.is-primary .cv-card__num {
+        font-size: 1.9rem;
+    }
+
+    .tracker-meter .cv-bar {
+        width: 110px;
+    }
+}

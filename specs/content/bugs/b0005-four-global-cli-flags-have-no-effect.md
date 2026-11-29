@@ -2,6 +2,7 @@
 title: 'B0005: Four global CLI flags have no effect'
 alias: b0005
 state: resolved
+priority: p2
 fixed_in: 'PR #23'
 affects: cli
 file_refs:

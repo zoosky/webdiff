@@ -347,4 +347,31 @@
   details::details-content {
     content-visibility: visible;
   }
+
+  /* -------------------------------------------------------------- *
+   * 13. Counted summaries (Feature f467)
+   *
+   * The Live counts cards, the status badges, and the progress lines
+   * lose their fills, like the model chips in section 8. A badge keeps
+   * its state colour on the text and the outline. The SVG bar segments
+   * keep their fills: they carry the counts, and a printer draws SVG
+   * fills without the "background graphics" option. A card does not
+   * break across two sheets.
+   * -------------------------------------------------------------- */
+
+  .cv-card,
+  .status-badge,
+  article .content p.tracker-line {
+    background: none !important;
+  }
+
+  .status-badge {
+    border-color: currentColor !important;
+    border-radius: 0;
+  }
+
+  .cv-card,
+  article .content p.tracker-line {
+    break-inside: avoid;
+  }
 }

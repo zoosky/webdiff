@@ -3,7 +3,7 @@ title: 'F0019: Benchmark the CLI and the library across releases'
 uid: 01a2216a-44c9-73ae-b05e-f793a769813c
 alias: f0019
 state: done
-priority: high
+priority: p2
 complexity: medium
 dependencies: [f0002, f0004]
 acceptance: []

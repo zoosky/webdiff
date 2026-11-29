@@ -2,7 +2,7 @@
 title: 'F0010: Compare the content of matched pages'
 alias: f0010
 state: proposed
-priority: medium
+priority: p3
 complexity: high
 dependencies: [f0004]
 acceptance: []

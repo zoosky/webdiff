@@ -3,6 +3,8 @@ description: Documentation theme for developer-facing content (feature specs, re
 assets:
   css:
     - css/devdocs.css
+    # Feature f467: the Live counts panel and the tracker-table enhancements.
+    - css/tracker-summary.css
   js:
     - js/search-keys.js
 

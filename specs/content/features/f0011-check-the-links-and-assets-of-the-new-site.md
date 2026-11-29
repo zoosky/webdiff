@@ -2,7 +2,7 @@
 title: 'F0011: Check the links and assets of the new site'
 alias: f0011
 state: proposed
-priority: medium
+priority: p3
 complexity: medium
 dependencies: [f0004]
 acceptance: []

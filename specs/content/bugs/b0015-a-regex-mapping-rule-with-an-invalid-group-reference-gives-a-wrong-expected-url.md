@@ -3,6 +3,7 @@ title: 'B0015: A regex mapping rule with an invalid group reference gives a wron
 uid: 01a221e8-9a63-7590-bcea-3a279ec0e756
 alias: b0015
 state: resolved
+priority: p2
 fixed_in: 'PR #21'
 affects: webdiff library, webdiff site
 file_refs:

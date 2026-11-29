@@ -2,7 +2,7 @@
 title: 'F0003: Remove dead code and unused dependencies'
 alias: f0003
 state: done
-priority: high
+priority: p2
 complexity: low
 dependencies: []
 acceptance: []

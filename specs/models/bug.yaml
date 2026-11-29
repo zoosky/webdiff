@@ -23,6 +23,20 @@ fields:
       sections of b0000-bug-status.md are an organisational grouping: `open` and
       `in_progress` bugs live under Open; `done`, `resolved`, `superseded`, and
       `historical` bugs live under Closed.
+  # The priority of the fix. It is the same level as the prose **Priority:**
+  # line. The devdocs section navigation shows it as a pill at the start of
+  # each row.
+  priority:
+    type: enum
+    values: [p0, p1, p2, p3, p4]
+    required: false
+    label: Priority
+    description: >-
+      The priority of the work, P0 (most urgent) to P4. P0: security, data
+      loss, or release-blocking. P1: a major function broken with no
+      workaround, or all of CI blocked. P2: important, but a workaround
+      exists. P3: minor, an edge case, or developer-only. P4: a
+      nice-to-have.
   affects:
     type: string
     required: false

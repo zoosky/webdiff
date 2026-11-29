@@ -2,7 +2,7 @@
 title: 'F0013: Save a crawl as a baseline'
 alias: f0013
 state: proposed
-priority: medium
+priority: p3
 complexity: medium
 dependencies: [f0004, f0006]
 acceptance: []

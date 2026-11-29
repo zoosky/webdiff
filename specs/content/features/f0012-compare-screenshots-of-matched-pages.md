@@ -2,7 +2,7 @@
 title: 'F0012: Compare screenshots of matched pages'
 alias: f0012
 state: proposed
-priority: medium
+priority: p3
 complexity: high
 dependencies: [f0004]
 acceptance: []

@@ -28,7 +28,20 @@
         {{ page.content | safe }}
     </div>
 
-    {% if page.children %}
+    {# Feature f467: the site root binds the tracker model, so the home
+       page shows the corpus-wide Live counts, each card a link to its
+       tracker. Collapses to nothing on pages without computed values. #}
+    {% include "partials/computed-summary.html.jinja" %}
+
+    {# Feature f468: on a section index whose pages carry a state, the
+       section navigation above already lists every child in its Open and
+       Done tabs, so the listing would only repeat it (624 features, 518
+       bugs). A section without states keeps the listing and its leads. #}
+    {% set listing = namespace(stateful=false) %}
+    {% if (page.url | split("/") | list | length) <= 2 %}
+    {% for child in page.children if child.custom and child.custom.state %}{% set listing.stateful = true %}{% endfor %}
+    {% endif %}
+    {% if page.children and not listing.stateful %}
     <ul class="docs-listing">
     {% for child in page.children %}
         <li>

@@ -2,7 +2,7 @@
 title: 'F0016: Release binaries and publish to crates.io'
 alias: f0016
 state: proposed
-priority: medium
+priority: p3
 complexity: medium
 dependencies: [f0001, f0015]
 acceptance: []

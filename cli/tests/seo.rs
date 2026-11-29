@@ -99,7 +99,7 @@ fn each_known_difference_of_the_metadata_is_reported_and_no_other() {
                 "{} {} {}",
                 check["check"].as_str().unwrap(),
                 pages.join(" "),
-                check["detail"].as_str().unwrap()
+                short(check["detail"].as_str().unwrap(), &old, &new)
             )
         })
         .collect();
@@ -111,9 +111,12 @@ fn each_known_difference_of_the_metadata_is_reported_and_no_other() {
             "canonical_other_host new:/legal.html http://old.example/legal.html",
             "duplicate_title new:/ new:/blog/ Example Shop",
             "noindex new:/faq.html noindex",
+            // f0023: the sitemaps.
+            "sitemap_broken new:/news/2023.html HTTP 404",
+            "sitemap_missing old:/team.html new:/team.html",
         ]
     );
-    assert_eq!(report["summary"]["seo"], 9);
+    assert_eq!(report["summary"]["seo"], 11);
 }
 
 #[test]
@@ -121,7 +124,7 @@ fn fail_on_seo_gives_exit_status_1() {
     let (output, ..) = site(&["--fail-on", "seo"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("9 SEO results"),
+        String::from_utf8_lossy(&output.stderr).contains("11 SEO results"),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
@@ -146,7 +149,13 @@ fn the_text_output_lists_the_seo_results() {
         "{stdout}"
     );
     assert!(
-        stdout.contains("Matched: 7. Missing: 1. New: 1. SEO: 9."),
+        stdout.contains("Matched: 7. Missing: 1. New: 1. SEO: 11."),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "seo      old:/team.html: the new sitemap does not list its page new:/team.html"
+        ),
         "{stdout}"
     );
 }
@@ -280,4 +289,81 @@ fn a_page_in_an_other_charset_gives_the_same_text() {
         serde_json::json!([]),
         "{report}"
     );
+}
+
+#[test]
+fn a_disallow_of_each_path_on_the_new_site_only_is_reported() {
+    // f0023: the new site keeps the robots.txt of a staging site.
+    let dir = tempfile::tempdir().unwrap();
+    let old = temp_site(
+        dir.path(),
+        "old",
+        &[
+            ("index.html", br#"<a href="/a.html">a</a>"#),
+            ("a.html", b"<title>A</title>"),
+            ("robots.txt", b"User-agent: *\nDisallow: /private/\n"),
+        ],
+    );
+    let new = temp_site(
+        dir.path(),
+        "new",
+        &[
+            ("index.html", br#"<a href="/a.html">a</a>"#),
+            ("a.html", b"<title>A</title>"),
+            ("robots.txt", b"User-agent: *\nDisallow: /\n"),
+        ],
+    );
+
+    let report = report(&old, &new, &[]);
+
+    let checks = report["results"]["seo"]["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 1, "{report}");
+    assert_eq!(checks[0]["check"], "robots_disallow");
+    assert_eq!(checks[0]["detail"], "Disallow: /");
+    let pages: Vec<String> = checks[0]["pages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|page| short(page.as_str().unwrap(), &old, &new))
+        .collect();
+    assert_eq!(pages, ["new:/", "new:/a.html"]);
+}
+
+#[test]
+fn a_disallow_of_some_pages_names_only_the_pages_that_the_old_site_allows() {
+    let dir = tempfile::tempdir().unwrap();
+    let links = br#"<a href="/a.html">a</a> <a href="/b.html">b</a> <a href="/c.html">c</a>"#;
+    let old = temp_site(
+        dir.path(),
+        "old",
+        &[
+            ("index.html", links),
+            ("a.html", b"<title>A</title>"),
+            ("b.html", b"<title>B</title>"),
+            ("c.html", b"<title>C</title>"),
+            ("robots.txt", b"User-agent: *\nDisallow: /b.html\n"),
+        ],
+    );
+    let new = temp_site(
+        dir.path(),
+        "new",
+        &[
+            ("index.html", links),
+            ("a.html", b"<title>A</title>"),
+            ("b.html", b"<title>B</title>"),
+            ("c.html", b"<title>C</title>"),
+            (
+                "robots.txt",
+                b"User-agent: *\nDisallow: /a.html\nDisallow: /b.html\n",
+            ),
+        ],
+    );
+
+    let report = report(&old, &new, &[]);
+
+    let checks = report["results"]["seo"]["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 1, "{report}");
+    assert_eq!(checks[0]["detail"], "Disallow: /a.html");
+    assert_eq!(checks[0]["pages"].as_array().unwrap().len(), 1);
+    assert!(checks[0]["pages"][0].as_str().unwrap().ends_with("/a.html"));
 }

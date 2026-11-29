@@ -32,6 +32,8 @@ agree.
 | Canonical link to the old host | `/legal.html`: to itself | `/legal.html`: to `http://old.example/legal.html` |
 | Missing JSON-LD | `/`: an `Organization` block | `/`: none |
 | Same title on two pages | none | `/` and `/blog/`: "Example Shop" |
+| Missing URL of the sitemap | `sitemap.xml` lists `/team.html` | `sitemap.xml` does not list it |
+| Broken URL of the sitemap | none | `sitemap.xml` lists `/news/2023.html`, which gives 404 |
 
 The SEO metadata of the other fields is the same on both sites, after the
 mapping of the old URLs (f0009): the canonical links to the page itself, the

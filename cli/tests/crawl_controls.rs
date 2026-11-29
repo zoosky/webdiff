@@ -18,12 +18,13 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-/// `webdiff <global> site OLD NEW --fail-on none`, with OLD and NEW on the
-/// same server.
+/// `webdiff <global> page` of the start page of `server`: one crawl, with
+/// no other request. `webdiff site` also reads `robots.txt` and the sitemap
+/// of each site for the SEO results (f0023).
 fn crawl(server: &FixtureServer, global: &[&str]) -> Output {
     let url = format!("{}/", server.url());
     let mut args = global.to_vec();
-    args.extend(["site", &url, &url, "--fail-on", "none"]);
+    args.extend(["page", "--url1", &url, "--url2", &url]);
     webdiff(&args)
 }
 
@@ -238,9 +239,16 @@ fn the_project_file_sets_the_crawl_controls() {
         "{}",
         stderr(&output)
     );
+    // `site` also reads robots.txt and the sitemap for the SEO results.
     assert_eq!(
         paths(&server),
-        ["/", "/about.html", "/private/", "/sitemap.xml"]
+        [
+            "/",
+            "/about.html",
+            "/private/",
+            "/robots.txt",
+            "/sitemap.xml"
+        ]
     );
     assert!(server.requests().iter().all(|request| {
         request.headers.iter().any(|(name, value)| {
@@ -280,12 +288,11 @@ fn from_sitemap_stays_in_the_limit() {
         .into_iter()
         .filter(|path| path.ends_with(".html") || path == "/")
         .collect();
-    // Each of the two crawls of `webdiff site` requests the start URL and
-    // two pages of the sitemap.
-    assert_eq!(pages.len(), 6, "{pages:?}");
+    // The crawl requests the start URL and two pages of the sitemap.
+    assert_eq!(pages.len(), 3, "{pages:?}");
     assert_eq!(
         pages.iter().filter(|path| *path == "/").count(),
-        2,
+        1,
         "{pages:?}"
     );
 }
@@ -311,11 +318,11 @@ fn include_keeps_a_start_url_with_no_path() {
         "--ignore-robots",
         "--include",
         "/blog/",
-        "site",
+        "page",
+        "--url1",
         &url,
+        "--url2",
         &url,
-        "--fail-on",
-        "none",
     ]);
 
     assert!(output.status.success(), "{}", stderr(&output));

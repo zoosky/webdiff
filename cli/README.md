@@ -66,6 +66,19 @@ also reports these problems of the new site:
 - A `noindex` on a page whose old page has none.
 - The same title on more than one page.
 
+`webdiff site` also reads `robots.txt` and `/sitemap.xml` of each site, with the options of that site (f0023).
+It reports these problems, also as SEO results:
+
+- The pages of the old site that the old `robots.txt` allows, and whose URL on the new site the new
+  `robots.txt` disallows, grouped by the rule of the new file, for example `Disallow: /`.
+- Each URL of the old sitemap whose URL on the new site the new sitemap does not list.
+- Each URL of the new sitemap that the crawl of the new site found with a status other than 2xx.
+
+The `robots.txt` comparison follows RFC 9309, for the user agent of the crawl. A file that cannot be read
+gives a message on stderr, and its comparison has no effect. With the respect for `robots.txt` (the
+default), a new site with `Disallow: /` gives an error before the crawl. `--ignore-robots` crawls the site,
+and the comparison names the rule.
+
 The SEO results do not change the exit status by default. `--fail-on missing,seo` gives exit status 1 for an
 SEO result too.
 
@@ -139,7 +152,7 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `results.missing` | `old`, `expected` (the expected URL on the new site), and `status` (its HTTP status, or `null` when the crawl did not find it) |
 | `results.new` | `url` |
 | `results.seo` | One list for each field of the SEO metadata (`title`, `description`, `robots`, `canonical`, `hreflang`, `h1`, `og_title`, `og_description`, `og_image`, and `json_ld`), also an empty list. Each entry has `old`, `new`, `change` (`changed`, `missing_on_new`, or `new_on_new`), `old_value`, and `new_value` |
-| `results.seo.checks` | The problems of the new site: `check` (`canonical_other_host`, `noindex`, or `duplicate_title`), `pages`, and `detail` (the canonical link, the meta robots value, or the title) |
+| `results.seo.checks` | The problems of the new site: `check` (`canonical_other_host`, `noindex`, `duplicate_title`, `robots_disallow`, `sitemap_missing`, or `sitemap_broken`), `pages`, and `detail` (the canonical link, the meta robots value, the title, the rule of `robots.txt`, the expected URL, or the HTTP status) |
 
 The lists are sorted by URL. Each URL hides its password (`***`), as in the text output.
 

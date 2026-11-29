@@ -49,6 +49,13 @@ impl Results {
     pub fn count(&self) -> usize {
         self.differences.len() + self.problems.len()
     }
+
+    /// Sorts the problems by their first page, as the lists of the report.
+    pub fn sort(&mut self) {
+        self.problems.sort_by(|a, b| {
+            (a.pages.first(), a.check.name()).cmp(&(b.pages.first(), b.check.name()))
+        });
+    }
 }
 
 /// The sites of the SEO part: the metadata of each page, and the origin of
@@ -138,9 +145,7 @@ pub fn results(
         });
     }
     // The lists of the report are sorted by URL.
-    results
-        .problems
-        .sort_by(|a, b| (a.pages.first(), a.check.name()).cmp(&(b.pages.first(), b.check.name())));
+    results.sort();
     results
 }
 
@@ -213,6 +218,27 @@ pub fn text(out: &mut String, results: &Results) {
                 quoted(&problem.detail),
                 pages.len(),
                 pages.join(", ")
+            ),
+            seo::Check::RobotsDisallow => {
+                let mut list = pages.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+                if pages.len() > 3 {
+                    list.push_str(", ...");
+                }
+                format!(
+                    "seo      the robots.txt of the new site disallows {} that the old robots.txt allows ({}): {list}",
+                    super::pages(pages.len()),
+                    quoted(&problem.detail)
+                )
+            }
+            seo::Check::SitemapMissing => format!(
+                "seo      {}: the new sitemap does not list its page {}",
+                pages.join(", "),
+                problem.detail
+            ),
+            seo::Check::SitemapBroken => format!(
+                "seo      {}: the new sitemap lists it, and the crawl gives {}",
+                pages.join(", "),
+                problem.detail
             ),
         };
         lines.push(line);

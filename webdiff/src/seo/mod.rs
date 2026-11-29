@@ -29,6 +29,7 @@
 
 mod checks;
 mod compare;
+pub mod robots;
 
 use std::cell::{Cell, RefCell};
 

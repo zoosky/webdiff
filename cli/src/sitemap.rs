@@ -62,39 +62,8 @@ pub async fn urls(
     fetch: &Fetch,
     user: &RegexSet,
 ) -> Result<Vec<Url>, String> {
-    let builder = ClientBuilder::new()
-        .danger_accept_invalid_certs(fetch.accept_invalid_certs)
-        .user_agent(&fetch.user_agent)
-        .default_headers(fetch.access.all())
-        .timeout(TIMEOUT);
-    let (builder, guard) = guard::apply(
-        builder,
-        start,
-        None,
-        10,
-        guard::proxy_hosts(),
-        user.clone(),
-        &fetch.resolve,
-    );
-    // A credential header goes only to the origin of the start URL. So the
-    // guard refuses a sitemap and a redirect on an other origin.
-    if fetch.access.has_credentials() {
-        guard.with_credentials();
-    }
-    let client = builder
-        .build()
-        .map_err(|error| format!("The sitemap {} cannot be read: {error}.", shown(url)))?;
-    guard.learn().await;
-    if url.origin() != start.origin() {
-        guard.check_redirect(url, 1).map_err(|reason| {
-            format!(
-                "The sitemap {} is not on the origin {} of the start URL, and the guard refuses it: {reason}.",
-                shown(url),
-                start.origin().ascii_serialization()
-            )
-        })?;
-    }
-
+    let fail = |reason: String| format!("The sitemap {} cannot be read: {reason}.", shown(url));
+    let (client, guard) = client(url, start, fetch, user).await.map_err(&fail)?;
     let document = fetch_sitemap(&client, url).await?;
     if !document.contains("<sitemapindex") {
         return Ok(locations(&document));
@@ -117,6 +86,79 @@ pub async fn urls(
         urls.extend(locations(&document));
     }
     Ok(urls)
+}
+
+/// The text of the `robots.txt` at `url` (f0023), with the client and the
+/// guard of [`urls`]. A 4xx status means no file, so `None`: RFC 9309 then
+/// allows each path.
+///
+/// # Errors
+///
+/// Returns a message for the user when the guard refuses `url`, when the
+/// request fails, or for a 5xx status, which tells nothing about the rules.
+pub async fn robots(
+    url: &Url,
+    start: &Url,
+    fetch: &Fetch,
+    user: &RegexSet,
+) -> Result<Option<String>, String> {
+    let fail = |reason: String| format!("The file {} cannot be read: {reason}.", shown(url));
+    let (client, _guard) = client(url, start, fetch, user).await.map_err(&fail)?;
+    let page = fetch_page_html_raw(url.as_str(), &client)
+        .await
+        .map_err(|error| fail(error.to_string()))?;
+    match (page.status_code.as_u16(), page.content) {
+        (200..=299, Some(content)) => Ok(Some(String::from_utf8_lossy(&content).into_owned())),
+        (400..=499, _) => Ok(None),
+        (status, _) => Err(fail(format!("HTTP {status}"))),
+    }
+}
+
+/// The client of the reader of a file of the site at `start`, with its
+/// guard. `start` is the URL that the user gave, which the guard trusts.
+/// `url`, the file, on an other origin passes the check of the guard as a
+/// redirect.
+///
+/// # Errors
+///
+/// Returns the reason when the client cannot be built, or when the guard
+/// refuses `url`.
+async fn client(
+    url: &Url,
+    start: &Url,
+    fetch: &Fetch,
+    user: &RegexSet,
+) -> Result<(webdiff::Client, guard::Guard), String> {
+    let builder = ClientBuilder::new()
+        .danger_accept_invalid_certs(fetch.accept_invalid_certs)
+        .user_agent(&fetch.user_agent)
+        .default_headers(fetch.access.all())
+        .timeout(TIMEOUT);
+    let (builder, guard) = guard::apply(
+        builder,
+        start,
+        None,
+        10,
+        guard::proxy_hosts(),
+        user.clone(),
+        &fetch.resolve,
+    );
+    // A credential header goes only to the origin of the start URL. So the
+    // guard refuses a file and a redirect on an other origin.
+    if fetch.access.has_credentials() {
+        guard.with_credentials();
+    }
+    let client = builder.build().map_err(|error| error.to_string())?;
+    guard.learn().await;
+    if url.origin() != start.origin() {
+        guard.check_redirect(url, 1).map_err(|reason| {
+            format!(
+                "it is not on the origin {} of the start URL, and the guard refuses it: {reason}",
+                start.origin().ascii_serialization()
+            )
+        })?;
+    }
+    Ok((client, guard))
 }
 
 /// The text of the sitemap at `url`.

@@ -13,7 +13,7 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 | ID | Title | Affects |
 |----|-------|---------|
 | [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | (P3) A crawl with a concurrency limit below 4 loses pages | cli |
-| [b0023](b0023-the-sitemap-run-of-from-sitemap-reads-the-start-url-before-its-redirect.md) | (P3) The sitemap run of from_sitemap reads the start URL before its redirect | the crawl with --from-sitemap |
+| [b0023](b0023-the-sitemap-run-of-from-sitemap-reads-the-start-url-before-its-redirect.md) | (P2) The sitemap run of from_sitemap reads the start URL before its redirect | the crawl with --from-sitemap |
 
 ## Closed
 

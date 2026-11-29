@@ -218,7 +218,7 @@ commands. Run the whole gate before each push:
 | Job | What it checks |
 |-----|----------------|
 | `fmt` | `cargo fmt --all --check`. Run `cargo fmt --all` to correct the format |
-| `clippy` | clippy with the default features and all targets, with `-D warnings`. Then clippy of the `webdiff` library alone, with its default features, with none, and with each feature alone, because the workspace build unifies the features |
+| `clippy` | clippy with the default features and all targets, with `-D warnings`. Then clippy of the `webdiff` library alone, with its default features, with none, and with each feature alone, because the workspace build unifies the features. Then `cargo check` of the library with none and with each feature alone, with no target flag, because the cargo lint `unused_dependencies` runs only for the default targets (b0022) |
 | `clippy-all-features` | clippy with `--all-features`. Code in `#[cfg(feature = "...")]` compiles only when its feature is on |
 | `test` | `cargo nextest run --workspace` (unit and integration tests), then `cargo test --workspace --doc` (doctests, which nextest does not run) |
 | `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings`. Then the docs of the `webdiff` library with no default features, because a doc link to an item of a feature breaks them |

@@ -173,6 +173,13 @@ job_clippy() {
         cargo clippy -p webdiff --all-targets --no-default-features --features "$feature" \
             -- -D warnings || return 1
     done
+    # The cargo lint `unused_dependencies` runs only for the default targets,
+    # not with `--all-targets`. The library denies it (b0022), so this check
+    # fails when a feature turns on an optional dependency that its code does
+    # not use.
+    for feature in "" crawl seo content html; do
+        cargo check -p webdiff --no-default-features ${feature:+--features "$feature"} || return 1
+    done
 }
 
 job_clippy_all_features() {

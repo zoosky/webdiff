@@ -43,13 +43,14 @@ pub struct Cli {
     #[clap(long, value_name = "REGEX", value_parser = parse_pattern)]
     pub include: Vec<String>,
     /// The maximum number of requests that the crawl of each site sends at
-    /// the same time, from 4. The default is 16. A low value is polite to a
-    /// small server, and a high value finishes a large site sooner.
-    #[clap(long, value_name = "N", value_parser = parse_concurrency)]
+    /// the same time. The default is 16. A crawl needs 4 or more, and the
+    /// redirect check 1 or more. A low value is polite to a small server,
+    /// and a high value finishes a large site sooner.
+    #[clap(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
     pub concurrency: Option<u16>,
     /// The `User-Agent` header of each request. The default is
     /// `webdiff/<version>`.
-    #[clap(long, value_name = "TEXT")]
+    #[clap(long, value_name = "TEXT", value_parser = parse_user_agent)]
     pub user_agent: Option<String>,
     /// Do not respect `robots.txt`. By default, the crawl requests no URL
     /// that `robots.txt` disallows for its user agent. Use it only for a
@@ -79,21 +80,18 @@ pub struct Cli {
     pub config: Option<std::path::PathBuf>,
 }
 
-/// The smallest value of `--concurrency`. With less, a crawl of `spider`
-/// 2.54.2 loses pages (b0020).
-pub const MIN_CONCURRENCY: u16 = 4;
-
-/// Reads the value of `--concurrency`: a number from [`MIN_CONCURRENCY`].
-fn parse_concurrency(text: &str) -> Result<u16, String> {
-    let value: u16 = text
-        .parse()
-        .map_err(|_| format!("not a number from {MIN_CONCURRENCY} to {}", u16::MAX))?;
-    if value < MIN_CONCURRENCY {
-        return Err(format!(
-            "must be {MIN_CONCURRENCY} or more: with less, a crawl loses pages (b0020)"
-        ));
-    }
-    Ok(value)
+/// Reads the value of `--user-agent`: a text that is a valid value of an
+/// HTTP header, with no control character.
+///
+/// # Errors
+///
+/// Returns a message for clap when the text is not a valid header value.
+pub fn parse_user_agent(text: &str) -> Result<String, String> {
+    webdiff::reqwest::header::HeaderValue::from_str(text)
+        .map(|_| text.to_owned())
+        .map_err(|_| {
+            "not a valid value of an HTTP header: it must have no control character".to_owned()
+        })
 }
 
 /// Reads a pattern of `--exclude` or `--include`. It must be a valid regular

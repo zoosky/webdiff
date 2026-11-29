@@ -42,7 +42,7 @@ f0003 removed the dead code: `put_hybrid_cache`, the unused fields, and the
 re-exports other than `reqwest`.
 
 The CLI uses the library only for the inventory comparison of f0004
-(`webdiff::inventory`). It crawls with `spider` directly (`cli/src/crawl.rs`),
+(`webdiff::inventory`). It crawls with `spider` directly (`cli/src/crawl/`),
 so another tool cannot use the crawl of webdiff.
 
 ## Proposal

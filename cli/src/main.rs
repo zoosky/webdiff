@@ -45,7 +45,7 @@ async fn main() -> ExitCode {
                 }
                 if project.crawl.ignore_robots == Some(true) && !cli.ignore_robots {
                     eprintln!(
-                        "webdiff: the project file {} turns off the respect for robots.txt (crawl.ignore_robots).",
+                        "webdiff: the project file {} disables the respect for robots.txt (crawl.ignore_robots).",
                         path.display()
                     );
                 }

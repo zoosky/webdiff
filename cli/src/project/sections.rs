@@ -143,15 +143,17 @@ pub(super) fn read_crawl(reader: &Reader<'_>, node: &Node<'_>) -> Result<Crawl, 
             "include" => crawl.include = Some(patterns(reader, &value)?),
             "concurrency" => {
                 crawl.concurrency = Some(
-                    u16::try_from(reader.number(
-                        &value,
-                        i64::from(crate::options::args::MIN_CONCURRENCY),
-                        i64::from(u16::MAX),
-                    )?)
-                    .unwrap_or(u16::MAX),
+                    u16::try_from(reader.number(&value, 1, i64::from(u16::MAX))?)
+                        .unwrap_or(u16::MAX),
                 )
             }
-            "user_agent" => crawl.user_agent = Some(reader.string(&value)?.to_owned()),
+            "user_agent" => {
+                let text = reader.string(&value)?;
+                crate::options::args::parse_user_agent(text).map_err(|reason| {
+                    reader.error(&value.path, &format!("`crawl.user_agent` is {reason}"))
+                })?;
+                crawl.user_agent = Some(text.to_owned());
+            }
             "ignore_robots" => crawl.ignore_robots = Some(reader.boolean(&value)?),
             "from_sitemap" => crawl.from_sitemap = Some(reader.boolean(&value)?),
             _ => crawl.accept_invalid_certs = Some(reader.boolean(&value)?),
@@ -206,8 +208,8 @@ pub(super) fn read_site_section(
 /// part that starts with `.`. The file can come from an other person, so it
 /// cannot write the report over an other file of the user, for example
 /// `~/.ssh/authorized_keys`, or over a git hook in `.git/hooks/`, which git
-/// runs. [`load`] puts the path in the directory of the project file, and
-/// [`Project::check_output`] checks its real directory before the write.
+/// runs. [`super::load`] puts the path in the directory of the project file, and
+/// [`super::Project::check_output`] checks its real directory before the write.
 pub(super) fn read_output(reader: &Reader<'_>, node: &Node<'_>) -> Result<PathBuf, String> {
     let path = PathBuf::from(reader.string(node)?);
     // `~` and `:` also stop a Windows short name, for example `GIT~1` for
@@ -235,7 +237,7 @@ pub(super) fn read_output(reader: &Reader<'_>, node: &Node<'_>) -> Result<PathBu
 /// The `redirects.from` of the file: an `http` or `https` URL, or a path
 /// with the limits of an `output` (see [`read_output`]). A source file is
 /// printed in an error message, so the file cannot name a file of the user
-/// outside its directory, for example `/proc/self/environ`. [`load`] puts
+/// outside its directory, for example `/proc/self/environ`. [`super::load`] puts
 /// the path in the directory of the project file.
 pub(super) fn read_from(reader: &Reader<'_>, node: &Node<'_>) -> Result<String, String> {
     let text = reader.string(node)?;

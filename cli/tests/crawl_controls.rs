@@ -183,18 +183,31 @@ fn from_sitemap_finds_a_page_that_no_link_reaches() {
 }
 
 #[test]
-fn a_concurrency_below_4_is_a_usage_error() {
-    for value in ["0", "1", "3"] {
-        let output = webdiff(&[
+fn a_concurrency_below_4_is_an_error_for_a_crawl() {
+    let site = |value: &str| {
+        webdiff(&[
             "--concurrency",
             value,
             "site",
             "http://127.0.0.1:9/",
             "http://127.0.0.1:9/",
-        ]);
+        ])
+    };
+
+    // clap refuses 0.
+    let output = site("0");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("--concurrency"),
+        "{}",
+        stderr(&output)
+    );
+    // A crawl refuses 1 to 3 (b0020), before it sends a request.
+    for value in ["1", "3"] {
+        let output = site(value);
         assert_eq!(output.status.code(), Some(2), "{value}");
         assert!(
-            stderr(&output).contains("must be 4 or more"),
+            stderr(&output).contains("--concurrency must be 4 or more for a crawl"),
             "{value}: {}",
             stderr(&output)
         );
@@ -310,19 +323,254 @@ fn include_keeps_a_start_url_with_no_path() {
 }
 
 #[test]
-fn the_project_file_refuses_a_concurrency_below_4() {
+fn the_project_file_checks_the_concurrency() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("webdiff.yml");
-    std::fs::write(&file, "crawl:\n  concurrency: 2\n").unwrap();
+    let run = |text: &str| {
+        std::fs::write(&file, text).unwrap();
+        webdiff(&[
+            "site",
+            "http://127.0.0.1:9/",
+            "http://127.0.0.1:9/",
+            "--config",
+            file.to_str().unwrap(),
+        ])
+    };
 
-    let output = webdiff(&["site", "--config", file.to_str().unwrap()]);
-
+    let output = run("crawl:\n  concurrency: 0\n");
     assert_eq!(output.status.code(), Some(2));
     assert!(
         stderr(&output).contains(
-            "webdiff.yml:2:16: `crawl.concurrency` must be a whole number from 4 to 65535"
+            "webdiff.yml:2:16: `crawl.concurrency` must be a whole number from 1 to 65535"
         ),
         "{}",
         stderr(&output)
     );
+
+    let output = run("crawl:\n  concurrency: 2\n");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("--concurrency must be 4 or more for a crawl"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_user_agent_with_a_control_character_is_an_error() {
+    let output = webdiff(&[
+        "--user-agent",
+        "a\nb",
+        "site",
+        "http://127.0.0.1:9/",
+        "http://127.0.0.1:9/",
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("--user-agent"),
+        "{}",
+        stderr(&output)
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("webdiff.yml");
+    std::fs::write(&file, "crawl:\n  user_agent: \"a\\tb\\u0001\"\n").unwrap();
+    let output = webdiff(&["site", "--config", file.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains(
+            "webdiff.yml:2:15: `crawl.user_agent` is not a valid value of an HTTP header"
+        ),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_start_url_that_robots_txt_disallows_names_robots_txt() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = site(
+        dir.path(),
+        "closed",
+        &[
+            ("index.html", "<html></html>"),
+            ("robots.txt", "User-agent: *\nDisallow: /\n"),
+        ],
+    );
+
+    let output = crawl(&server, &[]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("robots.txt of the site disallows the start URL"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).contains("--ignore-robots"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(paths(&server), ["/robots.txt"]);
+}
+
+#[test]
+fn a_robots_txt_that_needs_a_password_names_robots_txt() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = site(
+        dir.path(),
+        "locked",
+        &[
+            ("index.html", "<html></html>"),
+            (
+                "_routes.toml",
+                "[basic_auth]\nuser = \"review\"\npassword = \"fixture\"\n",
+            ),
+        ],
+    );
+    let url = server.url().replace("http://", "http://review:wrong@");
+
+    let output = webdiff(&["site", &url, &url, "--fail-on", "none"]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("HTTP 401 or 403"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn robots_txt_gives_the_number_of_the_disallowed_urls() {
+    let server = FixtureServer::start("site-a").unwrap();
+
+    let output = crawl(&server, &[]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains(&format!(
+            "robots.txt of {} disallows 1 URLs that the crawl found",
+            server.url()
+        )),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn the_larger_delay_of_robots_txt_and_delay_applies() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = site(
+        dir.path(),
+        "slow",
+        &[
+            (
+                "index.html",
+                r#"<a href="/a.html">a</a> <a href="/b.html">b</a>"#,
+            ),
+            ("a.html", "<html></html>"),
+            ("b.html", "<html></html>"),
+            ("robots.txt", "User-agent: *\nCrawl-delay: 0\n"),
+        ],
+    );
+
+    // `--delay 300` stays, although robots.txt asks for no wait.
+    let start = std::time::Instant::now();
+    let output = webdiff(&[
+        "--delay",
+        "300",
+        "page",
+        "--url1",
+        &format!("{}/", server.url()),
+        "--url2",
+        &format!("{}/", server.url()),
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        start.elapsed() >= std::time::Duration::from_millis(600),
+        "{:?}",
+        start.elapsed()
+    );
+
+    // A Crawl-delay of 1 s is longer than `--delay 0`, so it applies, with a message.
+    std::fs::write(
+        dir.path().join("slow/robots.txt"),
+        "User-agent: *\nCrawl-delay: 1\n",
+    )
+    .unwrap();
+    let start = std::time::Instant::now();
+    let output = webdiff(&[
+        "page",
+        "--url1",
+        &format!("{}/", server.url()),
+        "--url2",
+        &format!("{}/", server.url()),
+    ]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        start.elapsed() >= std::time::Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
+    assert!(
+        stderr(&output).contains("Crawl-delay of 1000 ms"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn from_sitemap_keeps_the_credentials_of_the_start_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = site(
+        dir.path(),
+        "staging",
+        &[
+            (
+                "_routes.toml",
+                "[basic_auth]\nuser = \"review\"\npassword = \"fixture\"\n",
+            ),
+            ("index.html", r#"<a href="/linked.html">linked</a>"#),
+            ("linked.html", "<html></html>"),
+            ("orphan.html", "<html></html>"),
+            (
+                "sitemap.xml",
+                "<urlset><url><loc>{{origin}}/linked.html</loc></url>\
+                 <url><loc>{{origin}}/orphan.html</loc></url></urlset>",
+            ),
+        ],
+    );
+    let url = format!(
+        "{}/",
+        server.url().replace("http://", "http://review:fixture@")
+    );
+
+    let output = webdiff(&["--from-sitemap", "page", "--url1", &url, "--url2", &url]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let requests = server.requests();
+    let pages: Vec<&str> = requests
+        .iter()
+        .filter(|request| request.path.ends_with(".html"))
+        .map(|request| request.path.as_str())
+        .collect();
+    // Each page one time: the visited /linked.html is not requested again.
+    let mut sorted = pages.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, ["/linked.html", "/orphan.html"], "{pages:?}");
+    // The requests of the sitemap and of its page have Basic Auth. The
+    // request of /linked.html of the first run has none (b0021).
+    for path in ["/sitemap.xml", "/orphan.html"] {
+        let request = requests
+            .iter()
+            .find(|request| request.path == path)
+            .unwrap();
+        assert!(
+            request
+                .headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("authorization")),
+            "{path} had no Basic Auth"
+        );
+    }
 }

@@ -12,10 +12,11 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 
 | ID | Title | Affects |
 |----|-------|---------|
+| [b0021](b0021-a-crawl-sends-no-basic-auth-after-the-start-url.md) | (P2) A crawl sends no Basic Auth after the start URL | cli |
 | [b0016](b0016-the-examples-do-not-do-what-examples-readme-md-describes.md) | (P3) The examples do not do what examples/README.md describes | examples |
-| [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | (P3) A crawl with a concurrency limit below 4 loses pages | cli |
 | [b0017](b0017-typos-in-the-help-texts-and-dead-metadata-in-the-manifests.md) | (P3) Typos in the help texts and dead metadata in the manifests | cli, webdiff crate, webdiff_examples |
 | [b0018](b0018-cargo-test-warns-about-unused-dependencies-of-webdiff-bench.md) | (P3) cargo test warns about unused dependencies of webdiff-bench | webdiff-bench, the quality gate output |
+| [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | (P3) A crawl with a concurrency limit below 4 loses pages | cli |
 
 ## Closed
 

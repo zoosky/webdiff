@@ -155,8 +155,8 @@ The global options apply to the crawls of both sites. Put them before `site`, fo
 | `--depth <N>` | The crawl requests no URL with more than N path segments, except the start URL. `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`. 0 means no limit, and the default is 25 |
 | `-b`, `--exclude <REGEX>` | The crawl does not request a URL that matches the regular expression, for example `/private/`. This applies to the links and to the redirects. Give the option one time for each expression. A pattern that matches a start URL is an error. `--blacklist-url` is the old name, and it stays as an alias |
 | `--include <REGEX>` | The crawl requests only the URLs that match one of the regular expressions, and the start URL. Give the option one time for each expression. `--exclude` applies first |
-| `--concurrency <N>` | The crawl of each site sends at most N requests at the same time. The default is 16, and N must be 4 or more. See the note below |
-| `--user-agent <TEXT>` | The `User-Agent` header of each request. The default is `webdiff/<version>` |
+| `--concurrency <N>` | The crawl of each site sends at most N requests at the same time. The default is 16. A crawl needs 4 or more. See the note below |
+| `--user-agent <TEXT>` | The `User-Agent` header of each request. The default is `webdiff/<version>`. A control character, for example a line break, is an error |
 | `--ignore-robots` | The crawl does not read `robots.txt`. Use it only for a site that you operate. See the note below |
 | `--from-sitemap` | The crawl also requests the URLs of `/sitemap.xml` of the start origin, and the links of their pages. So it finds the pages that no link reaches |
 | `-a`, `--accept-invalid-certs` | The crawl accepts a TLS certificate that is not valid, for example the self-signed certificate of a staging host |
@@ -168,19 +168,31 @@ report has `limit_reached`. The exit status follows `--fail-on`, as for a comple
 `--accept-invalid-certs` disables a security check, and it applies to both sites, also to the production site.
 Use it only for sites that you trust.
 
-By default, the crawl reads `robots.txt` of each site first. It requests no URL that `robots.txt` disallows
-for its user agent, and it waits the `Crawl-delay` of the file (at most 60 seconds) between two requests. A
-disallowed page is not in the crawl, so it does not show as missing or new. `--ignore-robots` turns this
-off.
+By default, the crawl reads `robots.txt` of each site first:
+
+- The crawl requests no URL that `robots.txt` disallows for its user agent. A message on stderr gives the
+  number of these URLs for each site.
+- A start URL that `robots.txt` disallows is an error. The request of `robots.txt` must not give HTTP 401
+  or 403, so the user name and the password of a staging site must be correct.
+- The crawl waits the `Crawl-delay` of the file (at most 60 seconds) between two requests, when it is
+  longer than `--delay`. A message on stderr gives the wait.
+
+The two sites of a migration often have different `robots.txt` files, for example when the staging site
+disallows a part of the site. Then a page that only one site disallows is in only one crawl, so it shows as
+missing or new. For a site that you operate, `--ignore-robots` disables the respect for `robots.txt`.
 
 `webdiff site` crawls the two sites at the same time, so it sends up to 2 × N requests in total. A low
 `--concurrency` is polite to a small server, and a high value finishes a large site sooner. With fewer than
-4, a crawl of `spider` 2.54.2 stops before it reaches each page (b0020), so webdiff refuses such a value.
+4, a crawl of `spider` 2.54.2 stops before it reaches each page (b0020), so a crawl refuses such a value.
+The redirect check of `webdiff redirects` accepts 1 or more.
 
 `--from-sitemap` runs a second crawl after the first one. It starts from the URLs of the sitemap that the
-first crawl did not reach. A sitemap index gives the URLs of at most 50 sitemaps. The two crawls together
+first crawl did not reach. The sitemap is `/sitemap.xml` of the origin where the start page landed, for
+example `https://www.new.example/` for a start URL `http://new.example/` that redirects. The second crawl
+uses only the URLs on that origin. A sitemap index gives the URLs of at most 50 sitemaps. The two crawls together
 stay in `--limit`, and `robots.txt`, `--include`, `--exclude`, and `--depth` apply to both. A sitemap that
-cannot be read gives a message on stderr, and the comparison uses the pages of the first crawl.
+cannot be read, or that lists no URL on the origin, gives a message on stderr. Then the comparison uses the
+pages of the first crawl.
 
 ## Check the redirects of the old URLs
 

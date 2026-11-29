@@ -26,7 +26,7 @@ uid: 01a21f0e-67be-730d-b328-e93cc97b81d2
 
 **Status:** Done (2026-11-29). Step 1, the crawl controls: PR #27. Step 2a,
 the headers, the cookies, and `--resolve`: PR #29. Step 2b, the settings of
-one site: this pull request.
+one site: PR #31.
 **Priority:** P2
 **Dependencies:** b0005, f0002
 

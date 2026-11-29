@@ -1,6 +1,6 @@
 //! The crawl of one site with `spider`, as a list of crawled pages.
 
-mod credentials;
+pub mod credentials;
 mod from_sitemap;
 mod robots;
 
@@ -61,7 +61,15 @@ pub struct Crawl {
     /// that the crawl did not reach is not in `pages`, so a comparison with
     /// an other site is partial.
     pub limit_reached: Option<u32>,
+    /// Advice for a crawl that found no page, when webdiff knows a likely
+    /// cause, for example a start URL with credentials that redirects to an
+    /// other origin (b0021).
+    pub hint: Option<&'static str>,
 }
+
+/// The advice for a crawl with the Basic Auth of the start URL whose start
+/// page redirects. The crawl follows no redirect to an other origin.
+const OFF_ORIGIN_HINT: &str = "The start URL has a user name or a password, so the crawl follows no redirect to an other origin. Give the start URL on its final origin, for example with https";
 
 impl Crawl {
     /// True when the crawl found a page with a 2xx status.
@@ -87,8 +95,10 @@ impl Crawl {
         match &self.not_started {
             Some(reason) => format!("The crawl of {start} cannot start: {reason}."),
             None => format!(
-                "The crawl of {start} found no page: {}. Make sure that the URL is correct and that the site is available.",
-                self.failure_reason()
+                "The crawl of {start} found no page: {}. {}.",
+                self.failure_reason(),
+                self.hint
+                    .unwrap_or("Make sure that the URL is correct and that the site is available")
             ),
         }
     }
@@ -128,6 +138,8 @@ pub struct Crawler {
     /// The client of `website`, for the request of `robots.txt`, or `None`
     /// with `--ignore-robots`.
     robots: Option<spider::Client>,
+    /// True when the client sends the Basic Auth of the start URL (b0021).
+    credentials: bool,
 }
 
 /// Builds the crawl of the site at `url` with the global crawl options.
@@ -156,7 +168,7 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
     let (plain, auth) = credentials::split(url);
     if auth.is_some() && cli.tld {
         return Err(format!(
-            "The crawl of {} cannot start: a start URL with a user name or a password does not permit --tld. The crawl would send the credentials to the other top-level domains.",
+            "The crawl of {} cannot start: a start URL with a user name or a password does not permit --tld or `crawl.tld` of the project file. The crawl would send the credentials to the other top-level domains.",
             shown_text(url)
         ));
     }
@@ -280,6 +292,7 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
         limit: cli.limit,
         from_sitemap: sitemap,
         robots,
+        credentials: auth.is_some(),
     })
 }
 
@@ -303,6 +316,7 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
         limit,
         from_sitemap,
         robots,
+        credentials,
     } = crawler;
     guard.learn().await;
     if let Err(error) = refuse_links(&mut website, &guard, blacklist) {
@@ -348,6 +362,17 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
     drop(website);
     let mut crawl = std::mem::take(&mut *collected.lock().unwrap_or_else(PoisonError::into_inner));
     crawl.limit_reached = limit.filter(|limit| crawl.pages.len() >= *limit as usize);
+    let start_redirects = crawl
+        .pages
+        .first()
+        .is_some_and(|page| (300..400).contains(&page.status))
+        || crawl
+            .first_error
+            .as_deref()
+            .is_some_and(|error| error.contains("redirect"));
+    if credentials && !crawl.found_a_page() && start_redirects {
+        crawl.hint = Some(OFF_ORIGIN_HINT);
+    }
     crawl
 }
 
@@ -380,10 +405,20 @@ fn refuse_links(
 /// valid.
 fn crawled_page(page: &Page) -> Option<CrawledPage> {
     let url = Url::parse(page.get_url()).ok()?;
+    let status = page.status_code.as_u16();
+    // A redirect response is a page only when the redirect policy stopped
+    // at it: a crawl with Basic Auth stops at a redirect to an other origin
+    // (b0021). Its `Location` is the final URL.
+    let location = (300..400)
+        .contains(&status)
+        .then(|| page.headers.as_ref()?.get("location")?.to_str().ok())
+        .flatten()
+        .and_then(|location| url.join(location).ok());
     let redirect = page
         .final_redirect_destination
         .as_deref()
         .and_then(|target| Url::parse(target).ok())
+        .or(location)
         .filter(|target| *target != url);
     let content_type = page
         .headers
@@ -393,7 +428,7 @@ fn crawled_page(page: &Page) -> Option<CrawledPage> {
         .map(str::to_owned);
     Some(CrawledPage {
         url,
-        status: page.status_code.as_u16(),
+        status,
         redirect,
         content_type,
     })

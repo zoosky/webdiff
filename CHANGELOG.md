@@ -107,6 +107,13 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
   Basic Auth of the start URL with each request. The crawl then stays on the origin of the start URL. It
   follows no link and no redirect to an other host, scheme, or port, and `--tld` is an error. The log of
   `--verbose` no longer shows the password of the start URL.
+- In a crawl with Basic Auth, a page that redirects to an other origin is a page on an other host, as
+  without credentials. The crawl sends no request to that origin. A start URL that redirects to an other
+  origin gives an error with advice.
+- A `%` in the `user` or the `password` of `basic_auth` in the project file was decoded, so `ab%41c` became
+  `abAc`. The password stays as it is in the file now.
+- A sitemap index of a site behind Basic Auth gave HTTP 401 for each of its sitemaps. Each sitemap on the
+  origin of the index gets its credentials now.
 - `fetch_page_html_raw` reported a redirect for a URL in an other form of the same URL, for example with no
   `/` path, with a host in upper case, or with a user name and a password (b0009). It now compares the
   parsed URLs, with no user name and no password.

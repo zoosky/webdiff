@@ -50,9 +50,15 @@ pub(super) fn read_site(reader: &Reader<'_>, node: &Node<'_>) -> Result<Url, Str
             return Err(reader.error(&auth_node.path, "`basic_auth` needs a `user`"));
         };
         // A URL of http or https can have credentials, so these calls do
-        // not fail.
-        let _ = url.set_username(&user);
-        let _ = url.set_password(password.as_deref());
+        // not fail. The `url` crate does not encode `%`, and a reader of the
+        // URL decodes it. So `%` is encoded first, and `ab%41c` stays
+        // `ab%41c`.
+        let _ = url.set_username(&user.replace('%', "%25"));
+        let _ = url.set_password(
+            password
+                .map(|password| password.replace('%', "%25"))
+                .as_deref(),
+        );
     }
     Ok(url)
 }

@@ -221,6 +221,13 @@ pub(super) struct Context<'a> {
     pub(super) user: &'a RegexSet,
 }
 
+/// The reason of the refusal of a redirect to an other origin, in a crawl
+/// with the Basic Auth of the start URL (b0021, see
+/// `Guard::with_credentials`). The redirect policy stops at the redirect
+/// response, with no request to the other origin.
+pub(super) const OFF_ORIGIN: &str =
+    "the start URL has a user name or a password, and the crawl does not leave its origin";
+
 /// The decision of the redirect policy for a redirect to `target`, after
 /// `chain` URLs of the redirect chain (see [`redirect_decision`]).
 ///
@@ -247,9 +254,7 @@ pub(super) fn decide(
         user: context.user,
     };
     if learned.credentials && target.origin() != context.start.origin() {
-        return Err(
-            "the start URL has a user name or a password, and the crawl does not leave its origin",
-        );
+        return Err(OFF_ORIGIN);
     }
     match redirect_decision(&rules, target, chain) {
         Redirect::Follow => Ok(()),
@@ -280,6 +285,10 @@ pub(super) fn redirect_policy(
         let decision = decide(&context, attempt.url(), attempt.previous().len());
         match decision {
             Ok(()) => attempt.follow(),
+            // The redirect response is the page: its `Location` is on an
+            // other host, so the comparison counts it as a page on an other
+            // host, as without credentials.
+            Err(OFF_ORIGIN) => attempt.stop(),
             Err(reason) => attempt.error(reason),
         }
     })

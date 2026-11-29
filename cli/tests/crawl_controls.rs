@@ -571,3 +571,49 @@ fn from_sitemap_keeps_the_credentials_of_the_start_url() {
         );
     }
 }
+
+#[test]
+fn from_sitemap_reads_a_sitemap_index_behind_basic_auth() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = site(
+        dir.path(),
+        "staging",
+        &[
+            (
+                "_routes.toml",
+                "[basic_auth]\nuser = \"review\"\npassword = \"fixture\"\n",
+            ),
+            ("index.html", "<html><body>no link</body></html>"),
+            ("orphan.html", "<html></html>"),
+            (
+                "sitemap.xml",
+                "<sitemapindex><sitemap><loc>{{origin}}/pages.xml</loc></sitemap></sitemapindex>",
+            ),
+            (
+                "pages.xml",
+                "<urlset><url><loc>{{origin}}/orphan.html</loc></url></urlset>",
+            ),
+        ],
+    );
+    let url = format!(
+        "{}/",
+        server.url().replace("http://", "http://review:fixture@")
+    );
+
+    let output = webdiff(&["--from-sitemap", "page", "--url1", &url, "--url2", &url]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let paths = paths(&server);
+    assert!(paths.contains(&"/pages.xml".to_owned()), "{paths:?}");
+    assert!(paths.contains(&"/orphan.html".to_owned()), "{paths:?}");
+    for request in server.requests() {
+        assert!(
+            request
+                .headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("authorization")),
+            "{} had no Basic Auth",
+            request.path
+        );
+    }
+}

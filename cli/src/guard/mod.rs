@@ -182,8 +182,9 @@ impl Guard {
     /// - The link blacklist refuses each other scheme and port of the start
     ///   host (see [`Guard::link_blacklist`]).
     ///
-    /// The command `webdiff redirects` does not call it: its check follows
-    /// redirects to `--target` on purpose, with no default header.
+    /// The redirect check of `webdiff redirects` does not call it: it follows
+    /// redirects to `--target` on purpose, with no default header. The crawl
+    /// source of `webdiff redirects` calls it, as each crawl does.
     pub fn with_credentials(&self) {
         lock(&self.resolver.learned).credentials = true;
     }

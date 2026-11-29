@@ -3,9 +3,9 @@
 //!
 //! `spider` removes the credentials from each link that it finds, and
 //! reqwest sends Basic Auth only for a URL with credentials. So only the
-//! start URL had Basic Auth. Credentials in the URLs of `spider` are no fix:
-//! `spider` resolves a relative link against the URL of its request, so a
-//! page would have two forms, and its log would show the password.
+//! start URL had Basic Auth. Credentials in the URLs of `spider` are no fix.
+//! `spider` resolves a relative link against the URL of its request. So a
+//! page would have two forms, and the log would show the password.
 //!
 //! So `spider` gets the start URL with no credentials, and its client sends
 //! the Basic Auth of [`split`] with each request, as a default header.
@@ -22,9 +22,10 @@ use webdiff::url::Url;
 /// `Authorization` header of its credentials. A URL with no credentials,
 /// or a text that is not a URL, stays as it is, with no header.
 ///
-/// The value is `Basic` and the Base64 form of `user:password`, as reqwest
-/// makes it for a URL with credentials. The `url` crate keeps the user name
-/// and the password percent-encoded, so they are decoded first.
+/// The value is `Basic` and the Base64 form of `user:password`. The `url`
+/// crate keeps the user name and the password percent-encoded, so they are
+/// decoded first, to their bytes. reqwest sends no Basic Auth for bytes that
+/// are not UTF-8, but a server can expect them, for example in ISO-8859-1.
 pub fn split(url: &str) -> (String, Option<HeaderValue>) {
     let Ok(mut parsed) = Url::parse(url) else {
         return (url.to_owned(), None);
@@ -32,12 +33,12 @@ pub fn split(url: &str) -> (String, Option<HeaderValue>) {
     if parsed.username().is_empty() && parsed.password().is_none() {
         return (url.to_owned(), None);
     }
-    let user = percent_decode_str(parsed.username()).decode_utf8_lossy();
-    let password = parsed
-        .password()
-        .map(|password| percent_decode_str(password).decode_utf8_lossy())
-        .unwrap_or_default();
-    let token = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"));
+    let mut credentials: Vec<u8> = percent_decode_str(parsed.username()).collect();
+    credentials.push(b':');
+    if let Some(password) = parsed.password() {
+        credentials.extend(percent_decode_str(password));
+    }
+    let token = base64::engine::general_purpose::STANDARD.encode(credentials);
     // Base64 has only visible ASCII characters, so the value is valid.
     let Ok(mut value) = HeaderValue::from_str(&format!("Basic {token}")) else {
         return (url.to_owned(), None);
@@ -83,6 +84,15 @@ mod tests {
 
         // base64("us er:p@ss:w")
         assert_eq!(value.unwrap().to_str().unwrap(), "Basic dXMgZXI6cEBzczp3");
+    }
+
+    #[test]
+    fn a_password_that_is_not_utf_8_keeps_its_bytes() {
+        // `caf%E9` is `café` in ISO-8859-1.
+        let (_, value) = split("https://review:caf%E9@staging.example/");
+
+        // base64(b"review:caf\xE9")
+        assert_eq!(value.unwrap().to_str().unwrap(), "Basic cmV2aWV3OmNhZuk=");
     }
 
     #[test]

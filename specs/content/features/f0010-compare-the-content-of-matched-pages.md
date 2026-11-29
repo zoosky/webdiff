@@ -15,7 +15,7 @@ uid: 01a21f0e-67be-730d-b328-e93e670a5277
 
 # F0010: Compare the content of matched pages
 
-**Status:** In Progress. Step 1 (the module `webdiff::content`) is done.
+**Status:** In Progress. Step 1 (the module `webdiff::content`) is done (PR #42).
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -176,7 +176,7 @@ does not have mojibake.
    text output, and the fixtures.
 3. The CLI: the options, the project file, the diff page, and the docs.
 
-## Step 1: the module webdiff::content
+## Step 1: the module webdiff::content (PR #42)
 
 The module `webdiff::content` has the extraction, the comparison, and the
 mojibake check, behind the feature `content`, on by default. `webdiff site`

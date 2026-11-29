@@ -25,7 +25,7 @@ uid: 01a21f0e-67c1-7776-a8de-50263ba43201
 
 **Status:** In progress. Step 1, the hygiene, is done (PR #34). Step 2, the
 crawl of the library, is done (PR #35). Step 3a, the site check, is done
-(PR #36). Step 3b, the redirect check, is done. Step 4 is open.
+(PR #36). Step 3b, the redirect check, is done (PR #38). Step 4 is open.
 **Priority:** P2
 **Dependencies:** f0003
 

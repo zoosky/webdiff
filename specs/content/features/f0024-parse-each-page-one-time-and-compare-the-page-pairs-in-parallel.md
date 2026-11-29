@@ -18,7 +18,7 @@ related: [f0009, f0010]
 
 # F0024: Parse each page one time and compare the page pairs in parallel
 
-**Status:** Done (2026-11-29)
+**Status:** Done (2026-11-29, PR #48)
 **Priority:** P3. A site comparison gets faster, and nothing else changes
 **Dependencies:** f0010
 

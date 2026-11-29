@@ -4,9 +4,9 @@
 use std::collections::HashSet;
 use std::net::IpAddr;
 
+use crate::url::Url;
 use regex::RegexSet;
 use spider::reqwest::redirect::Policy;
-use webdiff::url::Url;
 
 use super::address::{host_ip, host_key, ip_forms, is_internal};
 use super::{Learned, Record, lock};
@@ -117,7 +117,7 @@ fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect 
         return Redirect::Refuse("a redirect to a scheme other than http and https");
     }
     if rules.user.is_match(target.as_str()) {
-        return Redirect::Refuse("a redirect to a URL that matches --exclude");
+        return Redirect::Refuse("a redirect to a URL that matches a pattern of `exclude`");
     }
     if same_service(rules.start, target)
         || rules
@@ -569,7 +569,7 @@ mod tests {
         // The patterns of `decide`: `/logout`. Also on the start service.
         assert_eq!(
             first("https://www.old.example/", "https://www.old.example/logout"),
-            Redirect::Refuse("a redirect to a URL that matches --exclude")
+            Redirect::Refuse("a redirect to a URL that matches a pattern of `exclude`")
         );
         assert_eq!(
             first("https://www.old.example/", "https://www.old.example/login"),

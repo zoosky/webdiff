@@ -104,7 +104,7 @@ pub async fn fetch_page_html_raw_with(
     client: &Client,
     limits: Limits,
 ) -> Result<PageResponse, Error> {
-    let shown = hide_password(target_url);
+    let shown = shown_text(target_url);
     let requested = Url::parse(target_url).map_err(|source| Error::Url {
         url: shown.clone(),
         source,
@@ -180,14 +180,34 @@ fn redirected(requested: &Url, response: &Url) -> Option<String> {
     (&requested != response).then(|| response.to_string())
 }
 
-/// `url` with `***` in place of its password, for a message.
+/// `url` with `***` in place of its password, for a message or for the
+/// output. A CI log must not show the credentials of a staging site.
+///
+/// ```
+/// use webdiff::url::Url;
+/// use webdiff::utils::shown;
+///
+/// let url = Url::parse("https://review:secret@staging.example/").unwrap();
+/// assert_eq!(shown(&url), "https://review:***@staging.example/");
+/// ```
+pub fn shown(url: &Url) -> String {
+    let mut url = url.clone();
+    if url.password().is_some() {
+        // This call fails only for a URL that cannot have credentials.
+        let _ = url.set_password(Some("***"));
+    }
+    url.into()
+}
+
+/// The text `url` with `***` in place of its password, for a message (see
+/// [`shown`]).
 ///
 /// A URL that parses gets the password of the parser, which also reads the
 /// lenient forms that a request uses, for example `http:\\u:p@host/` or
 /// `http:u:p@host/`. A text that does not parse is not a request, but it can
 /// still hold a password. A search in the text cannot know each form that the
 /// parser reads, so the text keeps only the part after its last `@`.
-fn hide_password(url: &str) -> String {
+pub fn shown_text(url: &str) -> String {
     match Url::parse(url) {
         Ok(mut parsed) => {
             if parsed.password().is_some() {
@@ -270,7 +290,7 @@ mod tests {
             ("http://[bad/", "http://[bad/"),
             ("not a url", "not a url"),
         ] {
-            let hidden = hide_password(text);
+            let hidden = shown_text(text);
             assert_eq!(hidden, shown, "{text}");
             assert!(
                 !hidden.contains("s3cret") && !hidden.contains(":p@"),

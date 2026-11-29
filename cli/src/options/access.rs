@@ -8,9 +8,8 @@ use std::net::IpAddr;
 
 use clap::error::ErrorKind;
 
-use webdiff::reqwest::header::{
-    AUTHORIZATION, COOKIE, HeaderName, HeaderValue, PROXY_AUTHORIZATION,
-};
+pub use webdiff::crawl::{Header, Resolve};
+use webdiff::reqwest::header::{HeaderName, HeaderValue};
 
 /// A value parser of clap for a value that can be a secret, for example a
 /// token in `--header` or a session in `--cookie`. The error of clap shows
@@ -40,28 +39,6 @@ impl<T: Clone + Send + Sync + 'static> clap::builder::TypedValueParser for Secre
                 format!("the value of {name} is not valid: {reason}"),
             )
         })
-    }
-}
-
-/// An HTTP header of `--header`, for each request. Its value is sensitive,
-/// so no log shows it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Header {
-    /// The name, in lower case.
-    pub name: HeaderName,
-    /// The value.
-    pub value: HeaderValue,
-}
-
-impl Header {
-    /// True for a header that carries credentials: `Authorization`,
-    /// `Cookie`, or `Proxy-Authorization`. reqwest removes these on a
-    /// redirect to an other origin. A crawl with one of them stays on the
-    /// origin of its start URL, as a crawl with Basic Auth does (b0021).
-    /// The user decided on 2026-11-29 that an other header goes to each host
-    /// of the crawl.
-    pub fn is_credential(&self) -> bool {
-        self.name == AUTHORIZATION || self.name == COOKIE || self.name == PROXY_AUTHORIZATION
     }
 }
 
@@ -127,20 +104,6 @@ pub fn parse_cookie(text: &str) -> Result<String, String> {
     HeaderValue::from_str(text)
         .map(|_| text.to_owned())
         .map_err(|_| "the cookie is not a valid header value".to_owned())
-}
-
-/// An address of `--resolve`: the host name and the addresses that replace
-/// its DNS answer.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Resolve {
-    /// The host name, in lower case.
-    pub host: String,
-    /// The port of the entry. The `reqwest` override of a DNS answer has no
-    /// port, so the addresses apply to each port of the host. The user
-    /// decided this on 2026-11-29.
-    pub port: u16,
-    /// The addresses, in their order.
-    pub addresses: Vec<IpAddr>,
 }
 
 /// Reads an entry in the form of curl: `HOST:PORT:ADDRESS`, with more than

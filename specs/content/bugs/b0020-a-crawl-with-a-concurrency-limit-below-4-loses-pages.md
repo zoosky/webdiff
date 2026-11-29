@@ -6,7 +6,7 @@ state: open
 affects: cli
 fixed_in: ""
 file_refs:
-  - cli/src/crawl/mod.rs
+  - webdiff/src/crawl/mod.rs
   - cli/src/options/args.rs
 related: [b0013, f0008]
 ---

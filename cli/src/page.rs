@@ -26,7 +26,7 @@ pub async fn run(cli: &Cli, url1: &Url, url2: &Url) -> Result<(), String> {
     let crawler = crawl::prepare(url1.as_str(), cli)?;
     let crawl = crawl::crawl(crawler).await;
     if !crawl.found_a_page() {
-        return Err(crawl.failure_message(&shown(url1)));
+        return Err(crawl::failure_message(&crawl, &shown(url1)));
     }
 
     let urls: Vec<String> = crawl.pages.iter().map(|page| shown(&page.url)).collect();

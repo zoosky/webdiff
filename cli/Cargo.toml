@@ -20,27 +20,15 @@ env_logger = "0.11"
 # The JSON report of the `site` command.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# `headers` keeps the response headers of each page, for the content type.
-# `dns_cache` gives the DNS cache that the guard of the crawl wraps (b0014).
-# `regex` makes the blacklist of spider a set of regular expressions, for the
-# links that the crawl must not follow (b0019).
-spider = { version = "2", features = ["headers", "dns_cache", "regex"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # `buffered` runs the redirect checks at the same time, in their order.
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
-# The proxy matcher of reqwest, so the guard of the crawl knows the proxy
-# hosts (b0014), and its URI type.
-hyper-util = { version = "0.1", features = ["client-proxy", "client-proxy-system"] }
-http = "1"
-# The inventory comparison of the `site` command.
+# The crawl, the inventory comparison, and the SEO checks. The crawl is the
+# feature `crawl`, on by default.
 webdiff = { path = "../webdiff", version = "0.1.0", features = ["seo"] }
-# A check of the link blacklist of the guard before the crawl (b0019).
-# spider uses an empty blacklist, with no error, when a pattern is not valid.
+# The patterns of --exclude for the redirect check and the sitemap reader.
 regex = "1"
-# The Basic Auth header of a start URL with credentials (b0021): the Base64
-# form, and the decoded user name and password of the URL. Both crates are
-# in Cargo.lock already, for the fixture server and the library.
-base64 = "0.23"
+# The decoded user name and password of a URL of the project file.
 percent-encoding = "2"
 # Reads the project file webdiff.yml (f0007): the YAML tree, the line of
 # each node for an error, and the syntax diagnostics. No features: the
@@ -53,8 +41,6 @@ path = "src/main.rs"
 doc = false
 
 [dev-dependencies]
-# The property tests of the link patterns of the guard (b0019).
-proptest = "1"
 # The directory of the generated sites of the large crawl tests.
 tempfile = "3"
 webdiff-fixture-server = { path = "../fixture-server" }

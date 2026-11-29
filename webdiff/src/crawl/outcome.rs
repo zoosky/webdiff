@@ -1,0 +1,182 @@
+//! The result of a crawl ([`Crawl`]), why a crawl did not start
+//! ([`NotStarted`]), and the notices of a crawl ([`Notice`]).
+
+#[cfg(feature = "seo")]
+use std::collections::HashMap;
+use std::time::Duration;
+
+use crate::inventory::CrawledPage;
+#[cfg(feature = "seo")]
+use crate::seo::Metadata;
+#[cfg(feature = "seo")]
+use url::Url;
+
+use super::credentials::AccessError;
+
+/// The result of one crawl. It has more fields with the feature `seo`, so
+/// code outside the crate cannot name all of them.
+#[derive(Debug, Default)]
+#[non_exhaustive]
+pub struct Crawl {
+    /// One entry for each URL that the crawl requested.
+    pub pages: Vec<CrawledPage>,
+    /// The first request error of the crawl, for example "connection
+    /// refused".
+    pub first_error: Option<String>,
+    /// Why the crawl did not start, for example a `robots.txt` that
+    /// disallows the start URL. Then `pages` is empty.
+    pub not_started: Option<NotStarted>,
+    /// The limit of [`Options::limit`](super::Options::limit), when the
+    /// crawl stopped at it. Then a page that the crawl did not reach is not
+    /// in `pages`, so a comparison with an other site is partial.
+    pub limit_reached: Option<u32>,
+    /// Advice for a crawl that found no page, when webdiff knows a likely
+    /// cause, for example a start URL with credentials that redirects to an
+    /// other origin (b0021).
+    pub hint: Option<&'static str>,
+    /// The SEO metadata of each HTML page with a 2xx status, by the URL where
+    /// the page is ([`CrawledPage::location`]). The crawl reads it only after
+    /// [`Crawler::with_metadata`](super::Crawler::with_metadata) (f0009).
+    #[cfg(feature = "seo")]
+    pub metadata: HashMap<Url, Metadata>,
+}
+
+/// The advice for a crawl with credentials whose start page redirects. The
+/// crawl follows no redirect to an other origin.
+pub(super) const OFF_ORIGIN_HINT: &str = "The crawl has credentials: a user name or a password in the URL, a cookie, or an Authorization header. So it follows no redirect to an other origin. Give the start URL on its final origin, for example with https";
+
+impl Crawl {
+    /// True when the crawl found a page with a 2xx status.
+    pub fn found_a_page(&self) -> bool {
+        self.pages.iter().any(CrawledPage::is_success)
+    }
+
+    /// The reason why the crawl found no page: the first request error, or
+    /// the status of the start URL.
+    pub fn failure_reason(&self) -> String {
+        match (&self.first_error, self.pages.first()) {
+            (Some(error), _) => error.clone(),
+            (None, Some(page)) => format!("the start URL gave HTTP {}", page.status),
+            (None, None) => "the crawl sent no request".to_owned(),
+        }
+    }
+}
+
+/// Why a crawl cannot start: in [`Error::NotStarted`](crate::Error), or in
+/// [`Crawl::not_started`].
+///
+/// Each message names the field of [`Options`](super::Options) that it is
+/// about, so a program can give the name of its own setting instead.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum NotStarted {
+    /// [`Options::concurrency`](super::Options::concurrency) is less than
+    /// `min`, [`MIN_CONCURRENCY`](super::MIN_CONCURRENCY).
+    #[error(
+        "the concurrency must be {min} or more for a crawl. With less, a crawl loses pages (b0020)"
+    )]
+    Concurrency {
+        /// The smallest concurrency of a crawl.
+        min: usize,
+    },
+    /// [`Options::limit`](super::Options::limit) is `Some(0)`.
+    #[error("the limit must be 1 or more. Give no limit for a crawl of each page")]
+    ZeroLimit,
+    /// The headers or the cookies are not valid.
+    #[error(transparent)]
+    Access(#[from] AccessError),
+    /// The crawl has credentials and
+    /// [`Options::tld`](super::Options::tld). It would send the credentials
+    /// to the other top-level domains.
+    #[error(
+        "credentials do not permit a crawl of the other top-level domains (`tld`). The crawl would send them to those domains. Credentials are a user name or a password in the URL, a cookie, or an Authorization header"
+    )]
+    CredentialsWithTld,
+    /// The crawler cannot parse the start URL.
+    #[error("the crawler cannot parse the URL")]
+    Url,
+    /// A pattern of [`Options::exclude`](super::Options::exclude) is not a
+    /// valid regular expression.
+    #[error("the patterns of `exclude` are not valid: {0}")]
+    Exclude(regex::Error),
+    /// The start URL matches `pattern` of
+    /// [`Options::exclude`](super::Options::exclude).
+    #[error("its start URL matches the pattern `{pattern}` of `exclude`")]
+    StartExcluded {
+        /// The pattern.
+        pattern: String,
+    },
+    /// A pattern of [`Options::include`](super::Options::include) is not a
+    /// valid regular expression.
+    #[error("the patterns of `include` are not valid: {0}")]
+    Include(regex::Error),
+    /// The HTTP client cannot be built, for example because the TLS backend
+    /// cannot start.
+    #[error("{0}")]
+    Client(reqwest::Error),
+    /// The patterns of the links that the crawl must not follow are not
+    /// valid.
+    #[error("the link blacklist is not valid: {0}")]
+    Blacklist(regex::Error),
+    /// `robots.txt` disallows the start URL for `user_agent`.
+    #[error(
+        "robots.txt of the site disallows the start URL for the user agent `{user_agent}`, or the request of robots.txt gave HTTP 401 or 403"
+    )]
+    RobotsDisallow {
+        /// The user agent of the group of `robots.txt`.
+        user_agent: String,
+    },
+}
+
+/// A notice of a crawl: a fact that changes the result, for the user. A
+/// crawl gives each notice to the callback of
+/// [`Crawler::on_notice`](super::Crawler::on_notice), at the time that it
+/// occurs.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Notice {
+    /// `robots.txt` asks for a `Crawl-delay` longer than
+    /// [`Options::delay`](super::Options::delay). The crawl waits `delay`
+    /// between two requests. It gives the notice before the first page, so a
+    /// slow crawl does not look like a crawl that does not move.
+    #[error(
+        "robots.txt of {origin} asks for a Crawl-delay of {} ms, so the crawl waits {} ms between two requests",
+        delay.as_millis(),
+        delay.as_millis()
+    )]
+    CrawlDelay {
+        /// The origin of the start URL.
+        origin: String,
+        /// The wait between two requests.
+        delay: Duration,
+    },
+    /// `robots.txt` disallows `count` URLs that the crawl found. A page that
+    /// only one of two sites disallows shows as missing or new in a
+    /// comparison.
+    #[error(
+        "robots.txt of {origin} disallows {count} URLs that the crawl found, so the crawl did not request them"
+    )]
+    RobotsBlocked {
+        /// The origin of the start URL.
+        origin: String,
+        /// The number of URLs.
+        count: usize,
+    },
+    /// The sitemap of [`Options::from_sitemap`](super::Options::from_sitemap)
+    /// cannot be read. The crawl keeps the pages that the links reach.
+    #[error("{0}. The crawl uses no URL of the sitemap")]
+    SitemapUnreadable(crate::Error),
+    /// The sitemap of [`Options::from_sitemap`](super::Options::from_sitemap)
+    /// lists `listed` URLs, but none on the origin of the crawl.
+    #[error(
+        "the sitemap {sitemap} lists no URL on {origin}, so the crawl uses none of its {listed} URLs"
+    )]
+    SitemapOffOrigin {
+        /// The URL of the sitemap, with its password hidden.
+        sitemap: String,
+        /// The origin of the crawl.
+        origin: String,
+        /// The number of URLs of the sitemap.
+        listed: usize,
+    },
+}

@@ -14,7 +14,9 @@ use webdiff::inventory::{
 use webdiff::seo::Metadata;
 use webdiff::url::Url;
 
-use crate::crawl::{self, Crawl, shown};
+use webdiff::crawl::Crawl;
+
+use crate::crawl::{self, shown};
 use crate::options::{Cli, FailClass, Format};
 use crate::output;
 use crate::report::{self, Report};
@@ -231,7 +233,7 @@ pub(crate) fn write_result(output: Option<&PathBuf>, rendered: &str) -> Result<(
 /// the site. Then the site cannot be reached, and a comparison would report
 /// each page of the other site as missing or new.
 fn site(start: &Url, crawl: Crawl) -> Result<Site<'_>, String> {
-    let message = crawl.failure_message(&shown(start));
+    let message = crawl::failure_message(&crawl, &shown(start));
     let limit_reached = crawl.limit_reached;
     let metadata = crawl.metadata;
     let inventory = Inventory::new(start, crawl.pages);

@@ -20,12 +20,12 @@ use webdiff::reqwest::ClientBuilder;
 use webdiff::reqwest::redirect::Policy;
 use webdiff::url::Url;
 
-use crate::guard;
 use crate::options::Cli;
 use crate::options::sub_command::{Format, RedirectClass};
 use crate::site::{check_output_dir, write_result};
 use report::Checked;
 use source::Source;
+use webdiff::crawl::guard;
 
 /// The number of redirects that a check follows (see
 /// [`Options::max_steps`]).
@@ -96,8 +96,8 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     // --host. An other header goes to each step (f0008).
     // The Basic Auth of --host comes into the check, so an Authorization
     // header with it is an error, as in a crawl.
-    let (_, basic) = crate::crawl::credentials::split(args.host.as_str());
-    let access = crate::crawl::credentials::access(cli, basic)
+    let (_, basic) = webdiff::crawl::credentials::split(args.host.as_str());
+    let access = crate::crawl::access(cli, basic)
         .map_err(|reason| format!("The redirect check cannot start: {reason}."))?;
     let options = Options {
         limit: args.max_redirects,
@@ -135,7 +135,11 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
         .build()
         .map_err(|error| format!("The redirect check cannot start: {error}."))?;
     guard.learn().await;
-    let allow = |next: &Url, chain: usize| guard.check_redirect(next, chain);
+    let allow = |next: &Url, chain: usize| {
+        guard
+            .check_redirect(next, chain)
+            .map_err(|refusal| refusal.to_string())
+    };
 
     let (client, options, allow) = (&client, &options, &allow);
     let checked: Vec<Checked> = futures_util::stream::iter(old_urls)

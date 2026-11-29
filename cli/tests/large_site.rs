@@ -9,9 +9,8 @@ use std::process::{Command, Output};
 use webdiff_fixture_server::generated::{self, Expected, MAP_RULE, NEW, OLD};
 use webdiff_fixture_server::{FixtureServer, Options};
 
-/// The crawl concurrency of the CLI. This is a copy of `crawl::CONCURRENCY`
-/// in `cli/src/crawl/mod.rs`. Change both.
-const CONCURRENCY: usize = 16;
+// The crawl concurrency of the CLI.
+use webdiff::crawl::CONCURRENCY;
 
 /// Generates the two sites and starts a server for each.
 fn servers(dir: &std::path::Path) -> (Expected, FixtureServer, FixtureServer) {

@@ -17,20 +17,40 @@
 //!   (`links`, b0019). `spider` decides which links to follow, and it does
 //!   not compare their ports.
 //!
-//! The resolver and the policy share one record ([`Learned`]).
+//! The resolver and the policy share one record (`Learned`).
 //!
 //! Through a proxy, the proxy resolves the names of the targets, so only
 //! the redirect policy applies (see [`proxy_hosts`]).
 //!
+//! The crawl of [`Crawler`](super::Crawler) has the guard. A program can
+//! add it to its own client too, for example for a check that follows the
+//! redirects itself.
+//!
 //! # Example
 //!
-//! ```ignore
-//! let (builder, guard) = guard::apply(website.configure_http_client_builder(), &start, limit);
-//! website.set_http_client(builder.build()?);
+//! ```no_run
+//! use webdiff::crawl::guard;
+//! use webdiff::regex::RegexSet;
+//! use webdiff::reqwest::ClientBuilder;
+//! use webdiff::url::Url;
+//!
+//! # async fn run() -> Result<(), Box<dyn std::error::Error>> {
+//! let start = Url::parse("https://www.example.com/")?;
+//! let (builder, guard) = guard::apply(
+//!     ClientBuilder::new(),
+//!     &start,
+//!     None,
+//!     10,
+//!     guard::proxy_hosts(),
+//!     RegexSet::empty(),
+//!     &[],
+//! );
+//! let client = builder.build()?;
 //! guard.learn().await;
-//! // `crawl::refuse_links` checks the patterns and gives them to spider.
-//! let blacklist = guard.link_blacklist();
-//! website.crawl().await;
+//! // A redirect of this request to an internal service is an error.
+//! let response = client.get(start).send().await?;
+//! # Ok(())
+//! # }
 //! ```
 
 mod address;
@@ -42,15 +62,15 @@ use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::url::Url;
 use regex::RegexSet;
 use spider::reqwest::ClientBuilder;
 use spider::reqwest::dns::{Name, Resolve};
-use webdiff::url::Url;
 
 use address::{host_ip, host_key, ip_forms};
 use resolver::GuardedResolver;
 
-use crate::options::access::Resolve as ResolveEntry;
+use crate::crawl::Resolve as ResolveEntry;
 
 /// Adds the guard to the client of the crawl that starts at `start`: the
 /// redirect policy, and the DNS resolver around the DNS cache of `spider`.
@@ -164,6 +184,20 @@ fn apply_with(
     (builder, guard)
 }
 
+/// Why the guard refuses a redirect (see [`Guard::check_redirect`]). Its
+/// message is the reason, for example "a redirect to an other internal
+/// service".
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct Refusal(&'static str);
+
+impl Refusal {
+    /// The reason, as the message gives it.
+    pub fn reason(&self) -> &'static str {
+        self.0
+    }
+}
+
 /// The guard of one crawl, after [`apply`] added it to the client.
 pub struct Guard {
     /// The start URL of the crawl.
@@ -227,9 +261,9 @@ impl Guard {
     ///
     /// # Errors
     ///
-    /// Returns the reason when the policy refuses the redirect, for example
-    /// "a redirect to an other internal service".
-    pub fn check_redirect(&self, target: &Url, chain: usize) -> Result<(), String> {
+    /// Returns the [`Refusal`] when the policy refuses the redirect, for
+    /// example "a redirect to an other internal service".
+    pub fn check_redirect(&self, target: &Url, chain: usize) -> Result<(), Refusal> {
         let context = policy::Context {
             start: &self.start,
             service: self.target.as_ref(),
@@ -238,7 +272,7 @@ impl Guard {
             learned: &self.resolver.learned,
             user: &self.user,
         };
-        policy::decide(&context, target, chain).map_err(str::to_owned)
+        policy::decide(&context, target, chain).map_err(Refusal)
     }
 
     /// The regular expressions of the links that the crawl must not follow,

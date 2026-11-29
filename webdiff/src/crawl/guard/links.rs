@@ -21,7 +21,7 @@
 
 use std::net::IpAddr;
 
-use webdiff::url::Url;
+use crate::url::Url;
 
 use super::address::host_ip;
 use super::policy::StartClass;

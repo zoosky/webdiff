@@ -3,7 +3,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use webdiff::url::{Host, Url};
+use crate::url::{Host, Url};
 
 /// The form of a host for a comparison: lower case, with no brackets around
 /// an IPv6 address, and with no final dot. So `PROXY.corp.`, `proxy.corp`,

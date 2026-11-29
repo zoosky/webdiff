@@ -88,6 +88,19 @@
     about each metric that is worse by more than 10 percent.
   - The Benchmark workflow runs both for each release tag. The results of the releases go into
     `benchmarks/results/`.
+- The library crawls a site (f0015): the module `webdiff::crawl`, with the Cargo feature `crawl`, on by
+  default. Disable it with `default-features = false` for the inventory comparison only.
+  - `Crawler::new(url, &Options)` builds a crawl, and `Crawler::run` gives a `Crawl` with the crawled
+    pages. `Options` has the crawl settings of the CLI, for example `limit`, `exclude`, `headers`, and
+    `resolve`.
+  - The crawl has the guard against requests to internal services. `crawl::guard::apply` adds it to an own
+    client.
+  - `Crawler::on_notice` gives the notices of a crawl, for example the URLs that `robots.txt` disallows.
+  - `crawl::sitemap` reads a sitemap and a `robots.txt`. `crawl::credentials` makes the headers of a site
+    behind Basic Auth.
+  - A crawl that cannot start is `Error::NotStarted`, with the reason in `crawl::NotStarted`.
+- `webdiff::utils::shown` and `shown_text` hide the password of a URL for a message. The crate re-exports
+  `regex`, for the patterns of `crawl`.
 
 ### Changed
 
@@ -98,6 +111,11 @@
   `--ignore-robots` gives the earlier behavior.
 - `--exclude` is the new name of `--blacklist-url` (f0008). `--blacklist-url` stays as an alias.
 - `--user-agent` and `--concurrency` also apply to the requests of `webdiff redirects`.
+- The CLI crawls through the library, so it has no `spider` dependency (f0015). A redirect that the guard
+  refuses for `--exclude` gives the reason "a redirect to a URL that matches a pattern of `exclude`". A
+  sitemap index that lists a URL that the guard refuses gives "The sitemap ... cannot be read: the index
+  lists ...". A line of a `--from` file that is not a URL shows only its part after the last `@`, because
+  the part before it can be a password.
 - `webdiff::utils::fetch_page_html_raw` returns `webdiff::Result<PageResponse>` (b0008, f0015). A failed
   request, a URL that is not an `http` or `https` URL, or a body that cannot be read is an error. Before, the
   function gave `200 OK` with no content. An error status, for example 404, is not an error. The message of

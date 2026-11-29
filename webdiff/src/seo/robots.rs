@@ -17,6 +17,11 @@
 //! assert!(robots.allows("webdiff/0.1", "/private/open.html"));
 //! ```
 
+/// The size of a `robots.txt` file that [`Robots::parse`] reads: 500 KiB. RFC
+/// 9309 asks a crawler to parse at least this size, and a larger file can
+/// only make the parse slow.
+pub const MAX_SIZE: usize = 500 * 1024;
+
 /// The rules of a `robots.txt` file, in groups of user agents.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Robots {
@@ -60,23 +65,53 @@ impl Rule {
 
 /// True when `pattern` matches the start of `path`, or all of `path` when
 /// `anchored` is true. A `*` matches each sequence of bytes.
+///
+/// The match goes back only to the last `*`, so its time is at most the
+/// length of `pattern` times the length of `path`. A recursive match takes
+/// an exponential time for a pattern such as `/*a*a*a*b`, and a hostile site
+/// can write one into its `robots.txt`.
 fn matches_from(pattern: &[u8], path: &[u8], anchored: bool) -> bool {
-    match pattern.split_first() {
-        None => !anchored || path.is_empty(),
-        Some((b'*', rest)) => {
-            (0..=path.len()).any(|skip| matches_from(rest, &path[skip..], anchored))
+    let (mut p, mut s) = (0, 0);
+    // The position after the last `*`, and the path position that it takes.
+    let mut star: Option<(usize, usize)> = None;
+    loop {
+        if p == pattern.len() {
+            if !anchored || s == path.len() {
+                return true;
+            }
+        } else if s == path.len() {
+            return pattern[p..].iter().all(|byte| *byte == b'*');
+        } else if pattern[p] == b'*' {
+            star = Some((p + 1, s));
+            p += 1;
+            continue;
+        } else if pattern[p] == path[s] {
+            p += 1;
+            s += 1;
+            continue;
         }
-        Some((first, rest)) => path
-            .split_first()
-            .is_some_and(|(byte, path)| byte == first && matches_from(rest, path, anchored)),
+        // A mismatch: the last `*` takes one more byte of the path.
+        match star {
+            Some((after, taken)) if taken < path.len() => {
+                star = Some((after, taken + 1));
+                (p, s) = (after, taken + 1);
+            }
+            _ => return false,
+        }
     }
 }
 
 impl Robots {
     /// Reads the text of a `robots.txt` file. A line that the parser does
     /// not know, for example `Sitemap:`, has no effect. An empty `Disallow:`
-    /// is no rule.
+    /// is no rule. The parse reads the first [`MAX_SIZE`] bytes of a larger
+    /// file, as RFC 9309 permits.
     pub fn parse(text: &str) -> Self {
+        let mut end = text.len().min(MAX_SIZE);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let text = &text[..end];
         let mut groups: Vec<Group> = Vec::new();
         // True when the last line was a user agent, so a next user agent
         // joins the same group.
@@ -197,6 +232,57 @@ mod tests {
         assert!(robots.allows("webdiff", "/docs/a.pdf?download=1"));
         assert!(!robots.allows("webdiff", "/tmp-2024/x"));
         assert!(robots.allows("webdiff", "/tmp/y"));
+    }
+
+    #[test]
+    fn a_pattern_with_many_stars_takes_little_time() {
+        let pattern = format!("/{}b", "*a".repeat(40));
+        let robots = Robots::parse(&format!("User-agent: *\nDisallow: {pattern}\n"));
+        let path = format!("/{}", "a".repeat(10_000));
+
+        let start = std::time::Instant::now();
+        assert!(robots.allows("webdiff", &path));
+        assert!(!robots.allows("webdiff", &format!("{path}b")));
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(1),
+            "{:?}",
+            start.elapsed()
+        );
+    }
+
+    #[test]
+    fn the_match_of_a_pattern() {
+        let rule = |pattern: &str| Rule {
+            allow: false,
+            pattern: pattern.to_owned(),
+        };
+        for (pattern, path, expected) in [
+            ("/a", "/abc", true),
+            ("/a$", "/abc", false),
+            ("/a$", "/a", true),
+            ("/*c", "/abc", true),
+            ("/*c$", "/abcd", false),
+            ("/*b*d", "/abcd", true),
+            ("/a*", "/a", true),
+            ("/*", "/", true),
+            ("/x", "/", false),
+            ("*", "", true),
+            ("/a*b$", "/aXbYb", true),
+        ] {
+            assert_eq!(rule(pattern).matches(path), expected, "{pattern} {path}");
+        }
+    }
+
+    #[test]
+    fn a_large_file_is_read_up_to_the_limit() {
+        let mut text = String::from("User-agent: *\nDisallow: /first\n");
+        text.push_str(&"#".repeat(MAX_SIZE));
+        text.push_str("\nDisallow: /after-the-limit\n");
+
+        let robots = Robots::parse(&text);
+
+        assert!(!robots.allows("webdiff", "/first"));
+        assert!(robots.allows("webdiff", "/after-the-limit"));
     }
 
     #[test]

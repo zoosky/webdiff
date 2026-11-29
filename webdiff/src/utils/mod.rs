@@ -1,7 +1,15 @@
-use crate::Client;
+use std::time::Duration;
+
+use crate::{Client, Error};
 use bytes::{BufMut, BytesMut};
 use reqwest::{StatusCode, Url};
 use tokio_stream::StreamExt;
+
+/// The time limit of each request of the library, when the caller gives
+/// none: 30 seconds. A server that does not answer stops the request at this
+/// limit. The functions with a timeout parameter, for example
+/// [`fetch_page_html_raw_with`], change it.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The response of a web page.
 #[derive(Debug)]
@@ -15,50 +23,6 @@ pub struct PageResponse {
     /// status, also for an error status. `None` when the final URL is the
     /// requested URL, also after redirects that lead back to it.
     pub final_url: Option<String>,
-}
-
-/// The error of [`fetch_page_html_raw`].
-///
-/// Each message has the requested URL with its password hidden (`***`).
-/// The cause is in [`std::error::Error::source`], for a report of the whole
-/// chain.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum FetchError {
-    /// The URL is not a valid absolute URL.
-    #[error("the URL `{url}` is not valid")]
-    Url {
-        /// The URL that the caller gave, with its password hidden.
-        url: String,
-        /// The error of the URL parser.
-        source: url::ParseError,
-    },
-    /// The URL is valid, but it is not an `http` or `https` URL with a host,
-    /// for example `mailto:a@example.com` or `ftp://example.com/`.
-    #[error("the URL `{url}` is not an http or https URL with a host")]
-    NotHttp {
-        /// The URL that the caller gave, with its password hidden.
-        url: String,
-    },
-    /// The request failed before a response: DNS, connection, TLS, timeout,
-    /// or too many redirects.
-    #[error("the request for {url} failed")]
-    Request {
-        /// The requested URL, with its password hidden.
-        url: String,
-        /// The error of reqwest.
-        source: reqwest::Error,
-    },
-    /// The response started, but its body could not be read. For example,
-    /// the server closed the connection, or the compressed body was not
-    /// valid.
-    #[error("the body of {url} could not be read")]
-    Body {
-        /// The requested URL, with its password hidden.
-        url: String,
-        /// The error of reqwest.
-        source: reqwest::Error,
-    },
 }
 
 /// The largest part of the body of an error status that the fetch reads and
@@ -82,7 +46,7 @@ const ERROR_BODY_LIMIT: usize = 64 * 1024;
 /// use webdiff::Client;
 /// use webdiff::utils::fetch_page_html_raw;
 ///
-/// # async fn run() -> Result<(), webdiff::utils::FetchError> {
+/// # async fn run() -> Result<(), webdiff::Error> {
 /// let page = fetch_page_html_raw("https://www.example.com/", &Client::new()).await?;
 /// println!("{} {:?}", page.status_code, page.final_url);
 /// # Ok(())
@@ -91,28 +55,42 @@ const ERROR_BODY_LIMIT: usize = 64 * 1024;
 ///
 /// # Errors
 ///
-/// See [`FetchError`]. An error status, for example 404, is not an error:
-/// the result has the status.
-pub async fn fetch_page_html_raw(
+/// See [`Error`]: the variants `Url`, `NotHttp`, `Request`, and `Body`. An
+/// error status, for example 404, is not an error: the result has the
+/// status. The request has the time limit [`DEFAULT_TIMEOUT`].
+pub async fn fetch_page_html_raw(target_url: &str, client: &Client) -> Result<PageResponse, Error> {
+    fetch_page_html_raw_with(target_url, client, Some(DEFAULT_TIMEOUT)).await
+}
+
+/// [`fetch_page_html_raw`] with the time limit `timeout`, from the start of
+/// the connection to the end of the body. `None` uses the timeout of
+/// `client`, which has none by default.
+///
+/// # Errors
+///
+/// The errors of [`fetch_page_html_raw`]. A request over the time limit is
+/// [`Error::Request`].
+pub async fn fetch_page_html_raw_with(
     target_url: &str,
     client: &Client,
-) -> Result<PageResponse, FetchError> {
+    timeout: Option<Duration>,
+) -> Result<PageResponse, Error> {
     let shown = hide_password(target_url);
-    let requested = Url::parse(target_url).map_err(|source| FetchError::Url {
+    let requested = Url::parse(target_url).map_err(|source| Error::Url {
         url: shown.clone(),
         source,
     })?;
     if !matches!(requested.scheme(), "http" | "https") || !requested.has_host() {
-        return Err(FetchError::NotHttp { url: shown });
+        return Err(Error::NotHttp { url: shown });
     }
-    let response = client
-        .get(requested.clone())
-        .send()
-        .await
-        .map_err(|source| FetchError::Request {
-            url: shown.clone(),
-            source,
-        })?;
+    let mut request = client.get(requested.clone());
+    if let Some(timeout) = timeout {
+        request = request.timeout(timeout);
+    }
+    let response = request.send().await.map_err(|source| Error::Request {
+        url: shown.clone(),
+        source,
+    })?;
     let status_code = response.status();
     let final_url = redirected(&requested, response.url());
     let mut stream = response.bytes_stream();
@@ -137,7 +115,7 @@ pub async fn fetch_page_html_raw(
 
     let mut data = BytesMut::new();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|source| FetchError::Body {
+        let chunk = chunk.map_err(|source| Error::Body {
             url: shown.clone(),
             source,
         })?;

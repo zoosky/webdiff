@@ -123,7 +123,7 @@ crates:
 
 | Directory   | Package            | Purpose                                                              |
 |-------------|--------------------|----------------------------------------------------------------------|
-| `webdiff/`  | `webdiff`          | The library: the inventory comparison (`inventory/`), crawl configuration (`configuration.rs`), HTTP utilities (`utils/`) |
+| `webdiff/`  | `webdiff`          | The library: the inventory comparison (`inventory/`), the redirect check (`redirects.rs`), the SEO metadata (`seo/`, feature `seo`), HTTP utilities (`utils/`), and the error type (`error.rs`) |
 | `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`. It crawls with `spider` directly (`crawl/`) and compares with the library (f0015 moves the crawl into the library) |
 | `examples/` | `webdiff_examples` | Internal examples (`example`, `crawl`), `publish = false`            |
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |

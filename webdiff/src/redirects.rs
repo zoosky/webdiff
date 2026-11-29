@@ -145,6 +145,10 @@ pub struct Options {
     /// password of the request URL. The default is no header. Give a header
     /// with no credentials to the client instead, as a default header.
     pub origin_headers: HeaderMap,
+    /// The time limit of each request of the chain. The default is
+    /// [`DEFAULT_TIMEOUT`](crate::utils::DEFAULT_TIMEOUT). `None` uses the
+    /// timeout of the client.
+    pub timeout: Option<std::time::Duration>,
 }
 
 impl Default for Options {
@@ -154,6 +158,7 @@ impl Default for Options {
             max_steps: 10,
             normalizer: Normalizer::new(),
             origin_headers: HeaderMap::new(),
+            timeout: Some(crate::utils::DEFAULT_TIMEOUT),
         }
     }
 }
@@ -195,6 +200,9 @@ pub async fn check(
     loop {
         visited.insert(url.clone());
         let mut get = client.get(url.clone());
+        if let Some(timeout) = options.timeout {
+            get = get.timeout(timeout);
+        }
         if url.origin() == request.origin() {
             get = get.headers(options.origin_headers.clone());
         }

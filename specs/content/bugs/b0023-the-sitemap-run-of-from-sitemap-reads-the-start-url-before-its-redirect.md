@@ -2,7 +2,7 @@
 title: 'B0023: The sitemap run of from_sitemap reads the start URL before its redirect'
 uid: 01a22995-6982-7558-94c1-337af25758a6
 alias: b0023
-state: open
+state: historical
 priority: p2
 affects: the crawl with --from-sitemap
 fixed_in: ""
@@ -13,7 +13,8 @@ related: [f0008, b0020]
 
 # B0023: The sitemap run of from_sitemap reads the start URL before its redirect
 
-**Status:** Open. Not reproduced yet
+**Status:** Closed (2026-11-30): not a bug in `spider` 2.54.2. A probe
+shows that both runs keep the scope of the start URL
 **Priority:** P2. The trigger is usual in a migration check: a start URL
 with `http://` or the bare domain that redirects to `https://` or `www.`.
 The inventory is then wrong. The workaround: give the landed URL as the
@@ -100,3 +101,35 @@ host `localhost:PORT`.
   the start host is out of the scope of the run. Keep that link, as the
   first run does, or record the difference.
 - Add a test for each case: the scheme, and the host.
+
+## Result of the probe
+
+A probe on 2026-11-30, with `spider` 2.54.2 alone and no guard. The start
+URL `http://localhost:PORT/` redirects to `http://127.0.0.1:PORT/home.html`
+on the same fixture server. Then a chained run requests the orphan page
+`http://127.0.0.1:PORT/orphan.html`, which links to `/b.html`.
+
+- After the first run, `get_url()` and `get_url_parsed()` both give the
+  start URL. `domain_parsed` does not move to the redirect target either.
+  The `modify_selectors` call of `page.rs:4954` runs only with `ssg_map`.
+- Both runs resolve a link with an absolute path against the start host.
+  The first run requested `http://localhost:PORT/a.html`, and the chained run
+  requested `http://localhost:PORT/b.html`. So the scope of the two runs is
+  the same, and the chained run lost no page.
+- `set_url_only` with the landed URL would change nothing, because the
+  landed URL of `spider` is the start URL.
+
+So neither expected failure occurs: the sitemap run requests no page again
+over an other scheme, and it loses no page on an other host. The Problem
+section came from a review that read the source, with no run.
+
+The probe showed one wrong statement in webdiff. The doc comment of
+`from_sitemap::crawl` said that the sitemap comes from the origin where the
+start page landed. It comes from the start origin, and its reader follows
+the redirect. The doc comment says so now.
+
+`a_chained_run_of_spider_keeps_the_scope_of_the_start_url` in
+`webdiff/src/crawl/from_sitemap.rs` keeps the probe as a test. If a release
+of `spider` moves `get_url_parsed` but not `get_url`, the sitemap run gets
+an other scope than the first run. Then the test fails, and this bug can
+become real.

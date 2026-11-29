@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::content::{self, Comparison, Mojibake, Source, Text};
 use crate::inventory::{Comparison as Inventories, Normalizer};
@@ -131,6 +131,7 @@ pub(super) async fn run(
     texts: Texts,
     new_origin: Url,
     threshold: f64,
+    threads: usize,
     normalizer: Normalizer,
 ) -> Results {
     let pairs: Vec<(Url, Url)> = comparison
@@ -154,6 +155,7 @@ pub(super) async fn run(
             },
             threshold,
             &normalizer,
+            threads,
         )
     });
     match task.await {
@@ -181,17 +183,10 @@ pub(super) struct Sites<'a> {
     pub new_origin: &'a Url,
 }
 
-/// The content results of the matched page `pairs` (the URL of each old
-/// page and of its new page), with the threshold `threshold`. The pairs are
-/// compared in parallel, on as many threads as the machine has (f0024).
-fn results(
-    pairs: &[(Url, Url)],
-    sites: &Sites<'_>,
-    threshold: f64,
-    normalizer: &Normalizer,
-) -> Results {
-    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    results_with(pairs, sites, threshold, normalizer, threads)
+/// The number of threads of the comparison of the page pairs when the
+/// caller gives none: the parallelism of the machine (f0024).
+pub(super) fn default_threads() -> usize {
+    std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
 }
 
 /// The outcome of one matched page pair, before the merge of the results.
@@ -205,9 +200,12 @@ struct PairOutcome {
     change: Option<PairChange>,
 }
 
-/// [`results`] on at most `threads` threads. The results are the same for
-/// each number of threads.
-fn results_with(
+/// The content results of the matched page `pairs` (the URL of each old
+/// page and of its new page), with the threshold `threshold`. The function
+/// compares the pairs in parallel, on at most `threads` threads (f0024).
+/// The score has no time limit, so the results are the same for each number
+/// of threads.
+fn results(
     pairs: &[(Url, Url)],
     sites: &Sites<'_>,
     threshold: f64,
@@ -232,10 +230,11 @@ fn results_with(
         if let Some((key, broken)) = outcome.old_mojibake {
             old_mojibake.entry(key).or_default().extend(broken);
         }
-        match outcome.change {
-            Some(change) if change.class == Class::Changed => results.changed.push(change),
-            Some(change) => results.edited.push(change),
-            None => {}
+        if let Some(change) = outcome.change {
+            match change.class {
+                Class::Changed => results.changed.push(change),
+                Class::Edited => results.edited.push(change),
+            }
         }
     }
     let by_score = |a: &PairChange, b: &PairChange| {
@@ -319,9 +318,14 @@ fn outcome(
 }
 
 /// `f` of each item of `items`, in the order of the items, on at most
-/// `threads` scoped threads. Each thread takes the next item from a shared
-/// counter, so a slow item does not hold up a whole share of the items. A
-/// panic of `f` is a panic of this function.
+/// `threads` threads, the current thread included:
+///
+/// - Each thread takes the next item from a shared counter, so a slow item
+///   does not delay a whole share of the items.
+/// - When the system gives no new thread, the threads that started do the
+///   work, and at least the current thread.
+/// - When `f` panics for an item, the other threads take no more items, and
+///   the panic is a panic of this function.
 fn parallel_map<T: Sync, R: Send>(
     items: &[T],
     threads: usize,
@@ -332,33 +336,48 @@ fn parallel_map<T: Sync, R: Send>(
         return items.iter().map(f).collect();
     }
     let next = AtomicUsize::new(0);
+    let stop = AtomicBool::new(false);
+    // The work of one thread: the next items, until none is left or until
+    // an item panics.
+    let work = || {
+        let _stop = StopOnPanic(&stop);
+        let mut done = Vec::new();
+        while !stop.load(Ordering::Relaxed) {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(item) = items.get(index) else {
+                break;
+            };
+            done.push((index, f(item)));
+        }
+        done
+    };
     let mut done: Vec<(usize, R)> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..threads)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut out = Vec::new();
-                    loop {
-                        let index = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(item) = items.get(index) else {
-                            break;
-                        };
-                        out.push((index, f(item)));
-                    }
-                    out
-                })
-            })
+        let workers: Vec<_> = (1..threads)
+            .map_while(|_| std::thread::Builder::new().spawn_scoped(scope, work).ok())
             .collect();
-        workers
-            .into_iter()
-            .flat_map(|worker| {
-                worker
-                    .join()
-                    .unwrap_or_else(|payload| std::panic::resume_unwind(payload))
-            })
-            .collect()
+        let mut done = work();
+        for worker in workers {
+            match worker.join() {
+                Ok(part) => done.extend(part),
+                Err(payload) => std::panic::resume_unwind(payload),
+            }
+        }
+        done
     });
     done.sort_unstable_by_key(|(index, _)| *index);
     done.into_iter().map(|(_, value)| value).collect()
+}
+
+/// Sets its flag when its thread panics, so the other threads of
+/// [`parallel_map`] take no more items.
+struct StopOnPanic<'a>(&'a AtomicBool);
+
+impl Drop for StopOnPanic<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 /// Adds the text lines of `results` to `out`: the `changed` pairs and the
@@ -522,10 +541,8 @@ mod tests {
             new: &new_texts,
             new_origin: new_inventory.origin(),
         };
-        match threads {
-            Some(threads) => results_with(&pairs, &sites, threshold, &normalizer, threads),
-            None => results(&pairs, &sites, threshold, &normalizer),
-        }
+        let threads = threads.unwrap_or_else(default_threads);
+        results(&pairs, &sites, threshold, &normalizer, threads)
     }
 
     /// The facts of `results` that a report shows, for a comparison.
@@ -566,11 +583,16 @@ mod tests {
     #[test]
     fn the_results_are_the_same_on_one_thread_and_on_many() {
         let paths: Vec<String> = (0..60).map(|n| format!("/page-{n}.html")).collect();
+        // Each eleventh old page has mojibake, which its new page keeps.
         let old_lines: Vec<Vec<String>> = (0..60)
             .map(|n| {
-                (0..20)
+                let mut lines: Vec<String> = (0..20)
                     .map(|line| format!("Line {line} of page {n}."))
-                    .collect()
+                    .collect();
+                if n % 11 == 0 {
+                    lines.push("It\u{e2}\u{20ac}\u{2122}s old".to_owned());
+                }
+                lines
             })
             .collect();
         // Each third page changed one line, each fifth page lost its text,
@@ -616,9 +638,30 @@ mod tests {
             let many = summary(&results_on(&old, &new, DEFAULT_THRESHOLD, Some(threads)));
             assert_eq!(one, many, "{threads} threads");
         }
-        // The test compares real results: 20 changed pairs, 9 pages with
+        // The test compares real results. The 12 pages that lost their text
+        // are changed, and the 21 other pages with a change are edited.
+        // Pages 11, 22, 33, and 44 keep the mojibake of their old page. Pages
+        // 0 and 55 lost it with their text, and 7, 14, ... 56 have new
         // mojibake.
-        assert!(one.contains("page-3.html"), "{one}");
+        let results = results_on(&old, &new, DEFAULT_THRESHOLD, Some(1));
+        assert_eq!(results.changed.len(), 12, "{one}");
+        assert_eq!(results.edited.len(), 21, "{one}");
+        assert_eq!(results.mojibake.len(), 13, "{one}");
+        let on_old: Vec<&str> = results
+            .mojibake
+            .iter()
+            .filter(|page| page.on_old_page)
+            .map(|page| page.url.path())
+            .collect();
+        assert_eq!(
+            on_old,
+            [
+                "/page-11.html",
+                "/page-22.html",
+                "/page-33.html",
+                "/page-44.html"
+            ]
+        );
     }
 
     #[test]

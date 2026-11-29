@@ -50,7 +50,8 @@ mod mojibake;
 use crate::Error;
 
 pub use compare::{
-    CONTEXT_LINES, Comparison, Diff, DiffLine, Hunk, LineKind, MAX_DIFF_LINES, Span, compare,
+    CONTEXT_LINES, Comparison, Diff, DiffLine, Hunk, LineKind, MAX_DIFF_LINES, MAX_EXACT_WORDS,
+    Span, compare,
 };
 pub use mojibake::{MAX_FINDINGS, Mojibake, MojibakeKind};
 

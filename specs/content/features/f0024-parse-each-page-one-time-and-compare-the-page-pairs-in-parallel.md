@@ -48,7 +48,7 @@ The code reviews of f0010 (PR #44) found two costs of the content check:
   The new module `crawl::page` gives the crawl one parse for each page.
 - `site::content` compares the pairs with `parallel_map`: scoped threads of
   the standard library, with no new dependency. Each thread takes the next
-  pair from a shared counter, so a slow pair does not hold up a whole share
+  pair from a shared counter, so a slow pair does not delay a whole share
   of the pairs. The outcomes stay in the order of the pairs. The check for
   mojibake of the new pages uses it too.
 - Tests:
@@ -57,6 +57,30 @@ The code reviews of f0010 (PR #44) found two costs of the content check:
   - The results are the same on 1, 2, 4, 7, and 64 threads.
   - `parallel_map` keeps the order, and a panic of an item is a panic of
     the map.
+
+## Changes from the code review (PR #48)
+
+- The score has no time limit now. Before, the diff of the score stopped
+  after one second and gave a lower score. A pair on a slow core could
+  then change from `edited` to `changed`, and with it the exit status of
+  `--fail-on content`. More threads made this more likely.
+  - Up to 10,000 words of the two texts together
+    (`content::MAX_EXACT_WORDS`), the score comes from a minimal diff of
+    the words, with no time limit.
+  - Above that, the score counts the words that the two texts have in
+    common, in any order: two times the words in common, by the words of
+    both texts.
+  - Only the diff of the lines, which the report shows, keeps its time
+    limit.
+- `parallel_map` starts its threads with `std::thread::Builder`. When the
+  system gives no new thread, the threads that started do the work, and
+  the current thread always works too. Before, a refused thread was a
+  panic of the check.
+- When an item panics, the other threads take no more items.
+- `Check::with_content_threads` gives the number of threads, for a program
+  that runs other work at the same time.
+- The merge of the outcomes matches each `Class` again, so a new class is
+  a compile error, not an `edited` pair.
 
 ## Measurements
 

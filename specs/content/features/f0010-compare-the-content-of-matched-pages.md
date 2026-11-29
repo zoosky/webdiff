@@ -20,7 +20,7 @@ uid: 01a21f0e-67be-730d-b328-e93e670a5277
 # F0010: Compare the content of matched pages
 
 **Status:** Done (2026-11-29). Step 1 (the module `webdiff::content`, PR #42), step 2 (the site
-check, PR #44), and step 3 (the CLI and the diff page).
+check, PR #44), and step 3 (the CLI and the diff page, PR #45).
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -263,7 +263,7 @@ The fixture comparison gives 6 `changed` pairs and the mojibake of
 `/faq.html`. The pair of `/de/produkte/` and `/de/products/` has the score
 1, so it is no result.
 
-## Step 3: the CLI and the diff page
+## Step 3: the CLI and the diff page (PR #45)
 
 - `--fail-on content` gives exit status 1 for a `changed` pair, or for a
   page with mojibake that its old page does not have.

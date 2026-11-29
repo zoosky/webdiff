@@ -13,15 +13,22 @@
 //!   services (`crawl`, with the Cargo feature `crawl`, on by default).
 //! - The SEO metadata of a page, and the comparison of a page pair
 //!   (`seo`, with the Cargo feature `seo`, on by default).
+//! - The main text of a page, the comparison of the text of a page pair, and
+//!   the check for mojibake (`content`, with the Cargo feature `content`, on
+//!   by default).
 //! - The comparison of an old site and a new site, with a report as JSON or
 //!   as text (`site`, with the features `crawl` and `seo`).
 
 /// The fetch of one page ([`utils::fetch_page_html_raw`]).
 pub mod utils;
 
+#[cfg(feature = "content")]
+pub mod content;
 #[cfg(feature = "crawl")]
 pub mod crawl;
 mod error;
+#[cfg(any(feature = "seo", feature = "content"))]
+mod html;
 pub mod inventory;
 
 pub mod redirects;

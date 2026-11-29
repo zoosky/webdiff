@@ -57,6 +57,18 @@ pub enum Error {
         /// The size limit, in bytes.
         limit: usize,
     },
+    /// A CSS selector of the main text of a site is not valid, or the parser
+    /// does not support it (see
+    /// [`content::Selectors::new`](crate::content::Selectors::new)).
+    #[cfg(feature = "content")]
+    #[error("the selector `{selector}` is not valid: {reason}")]
+    Selector {
+        /// The selector as the caller gave it, with no space at the start
+        /// and the end.
+        selector: String,
+        /// The error of the parser.
+        reason: String,
+    },
     /// A crawl cannot start (see
     /// [`Crawler::new`](crate::crawl::Crawler::new)).
     #[cfg(feature = "crawl")]

@@ -36,6 +36,8 @@ use std::cell::{Cell, RefCell};
 use lol_html::{HtmlRewriter, Settings, element, text};
 use url::Url;
 
+use crate::html::{collapse, decode, decode_attribute};
+
 pub use checks::{Check, Problem, check_page, duplicate_titles};
 pub use compare::{Change, Difference, Field, compare};
 
@@ -227,17 +229,25 @@ impl Raw {
     /// The metadata of the page at `url`: the text decoded, and the URLs
     /// resolved against the base of the page.
     fn fields(self, url: &Url) -> Metadata {
+        // The title and the `h1` are the text of an element. The other
+        // fields are the values of attributes, with other rules for an
+        // entity with no semicolon.
         let text = |raw: &str| Some(collapse(&decode(raw))).filter(|text| !text.is_empty());
+        let attribute =
+            |raw: &str| Some(collapse(&decode_attribute(raw))).filter(|text| !text.is_empty());
         let base = self
             .base
-            .and_then(|base| url.join(decode(&base).trim()).ok())
+            .and_then(|base| url.join(decode_attribute(&base).trim()).ok())
             .unwrap_or_else(|| url.clone());
-        let join = |raw: &str| base.join(decode(raw).trim()).ok();
+        let join = |raw: &str| base.join(decode_attribute(raw).trim()).ok();
         let mut hreflang: Vec<(String, Url)> = self
             .hreflang
             .iter()
             .filter_map(|(language, href)| {
-                Some((decode(language).trim().to_ascii_lowercase(), join(href)?))
+                Some((
+                    decode_attribute(language).trim().to_ascii_lowercase(),
+                    join(href)?,
+                ))
             })
             .collect();
         hreflang.sort();
@@ -252,13 +262,16 @@ impl Raw {
         types.dedup();
         Metadata {
             title: text(&self.title),
-            description: self.description.as_deref().and_then(text),
-            robots: self.robots.as_deref().and_then(|raw| robots(&decode(raw))),
+            description: self.description.as_deref().and_then(attribute),
+            robots: self
+                .robots
+                .as_deref()
+                .and_then(|raw| robots(&decode_attribute(raw))),
             canonical: self.canonical.as_deref().and_then(join),
             hreflang,
             h1: text(&self.h1),
-            og_title: self.og_title.as_deref().and_then(text),
-            og_description: self.og_description.as_deref().and_then(text),
+            og_title: self.og_title.as_deref().and_then(attribute),
+            og_description: self.og_description.as_deref().and_then(attribute),
             og_image: self.og_image.as_deref().and_then(join),
             json_ld_types: types,
         }
@@ -277,50 +290,6 @@ fn robots(value: &str) -> Option<String> {
     tokens.sort();
     tokens.dedup();
     (!tokens.is_empty()).then(|| tokens.join(", "))
-}
-
-/// `text` with its HTML entities decoded: the named entities of HTML5, and
-/// the decimal and hexadecimal character references. An entity that is not
-/// known stays as it is, as in a browser.
-fn decode(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find('&') {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 1..];
-        // The longest named entity has 32 characters.
-        let end = after
-            .char_indices()
-            .take(33)
-            .find(|(_, c)| *c == ';')
-            .map(|(i, _)| i);
-        let decoded = end.and_then(|end| {
-            let name = &after[..end];
-            let value = match name.strip_prefix('#') {
-                Some(number) => {
-                    let code = match number.strip_prefix(['x', 'X']) {
-                        Some(hex) => u32::from_str_radix(hex, 16).ok(),
-                        None => number.parse().ok(),
-                    };
-                    code.and_then(char::from_u32).map(String::from)
-                }
-                None => quick_xml::escape::resolve_html5_entity(name).map(str::to_owned),
-            };
-            value.map(|value| (value, end))
-        });
-        match decoded {
-            Some((value, end)) => {
-                out.push_str(&value);
-                rest = &after[end + 1..];
-            }
-            None => {
-                out.push('&');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// The `@type` values of a JSON-LD value: of the value, of each item of an
@@ -350,12 +319,6 @@ fn json_ld_types(value: &serde_json::Value) -> Vec<String> {
         _ => {}
     }
     types
-}
-
-/// `text` with each run of white space as one space, and no space at the
-/// start and the end.
-fn collapse(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]

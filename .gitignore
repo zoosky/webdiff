@@ -5,10 +5,11 @@ target
 experiment/
 urls.txt
 
-# Local crawl output that names real target sites. Never track it.
+# Local crawl output that names real target sites. Never track it. The
+# files of the crawl example match in each directory.
 /crawl-output/
-/http_*.txt
-/https_*.txt
+http_*.txt
+https_*.txt
 
 # Accent CMS caches of the specs site (specs/.accent/ ignores itself)
 /specs/.diagram-cache/

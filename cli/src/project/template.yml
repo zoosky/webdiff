@@ -32,7 +32,7 @@ crawl:
   # limit: 5000           # The maximum number of pages of each crawl.
   # delay_ms: 100         # The wait between two requests.
   # depth: 25             # The maximum number of path segments of a URL.
-  # tld: false            # Also find the pages of other top-level domains.
+  # tld: false            # Also crawl the hosts of the root domain, its last two labels.
   # accept_invalid_certs: false
   # concurrency: 16       # The requests at the same time, from 4.
   # user_agent: webdiff/VERSION

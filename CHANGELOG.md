@@ -108,6 +108,8 @@
 - The library checks the redirects of a list of old URLs (f0015): `webdiff::redirects::Check`, with the
   feature `crawl`. `Source` gives the old URLs from a sitemap, a crawl, a text file, or a list. The `Report`
   gives the JSON report of `webdiff redirects`, its text output, and the outcomes of `fail_on` with a chain.
+- The example `site` (`examples/site.rs`) compares two sites through the library in less than 30 lines
+  (f0015).
 - The library compares the text of an old page with its new page (f0010, step 1). The module is
   `webdiff::content`, with the new Cargo feature `content`, on by default. `webdiff site` does not use it
   yet.
@@ -152,6 +154,8 @@
   sitemap index that lists a URL that the guard refuses gives "The sitemap ... cannot be read: the index
   lists ...". A line of a `--from` file that is not a URL shows only its part after the last `@`, because
   the part before it can be a password.
+- The example `crawl` crawls through `webdiff::crawl`, so it obeys `robots.txt`. A crawl that finds no page is
+  an error with exit status 1. The file name has no password. The examples crate has no `spider` dependency.
 - `webdiff::utils::fetch_page_html_raw` returns `webdiff::Result<PageResponse>` (b0008, f0015). A failed
   request, a URL that is not an `http` or `https` URL, or a body that cannot be read is an error. Before, the
   function gave `200 OK` with no content. An error status, for example 404, is not an error. The message of
@@ -198,11 +202,25 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
   - The re-exports of `CaseInsensitiveString`, `tokio`, `tokio_stream`, and `string_concat`.
     `webdiff::reqwest` and `webdiff::url` stay, because the public API uses their types.
 - Unused dependencies: `minijinja`, `serde-xml-rs`, `strum`, `smallvec`, `compact_str`,
-  `case_insensitive_string`, `string_concat`, and `spider` of `webdiff`, and `serde_json` of the CLI.
-  `tokio` is a dev-dependency of `webdiff` now.
+  `case_insensitive_string`, and `string_concat` of `webdiff`, and `serde_json` of the CLI. `spider` and
+  `tokio` came back with the feature `crawl` (f0015).
+
+From the examples:
+
+- The placeholder example `example`, which printed only "Hello, world!".
 
 ### Fixed
 
+- `cargo test --workspace` gives no warning about unused dependencies of `webdiff-bench` (b0018). The tests
+  also run each criterion benchmark one time, in the test mode of criterion.
+- The help of `--delay` has no typo, and the `webdiff` crate has real keywords, no `[badges]` table, and no
+  category `command-line-utilities` (b0017).
+- The help of `--tld` says what the option does (b0017). The crawl follows the links to each host with the
+  same root domain as the start host: its last two labels. For `www.example.co.uk`, this is each host that
+  ends in `.co.uk`, also of other owners.
+- `examples/README.md` describes what the examples do (b0016): their output, their exit statuses, and the
+  rule to crawl only sites that you may test. `.gitignore` ignores the output file of `crawl` in each
+  directory, and the file name has only letters, digits, `.`, `-`, and `_`.
 - A crawl sent Basic Auth only for its start URL (b0021). `spider` removes the credentials from each link
   that it finds, so each other page of a staging site got HTTP 401. Now the client of the crawl sends the
   Basic Auth of the start URL with each request. The crawl then stays on the origin of the start URL. It

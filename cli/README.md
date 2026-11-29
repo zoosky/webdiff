@@ -231,7 +231,7 @@ source of the old URLs gets the options of the old site, and the check gets thos
 
 | Option | Effect |
 |--------|--------|
-| `--tld` | The crawl also finds pages on other top-level domains, but the comparison ignores them |
+| `--tld` | The crawl also follows links to the other hosts of the root domain of the start host: its last two labels. For `www.example.com`, this is each host that ends in `.example.com`. For `www.example.co.uk`, it is each host that ends in `.co.uk`, also of other owners. The comparison ignores the pages on other hosts |
 | `--delay <MS>` | The crawl waits this number of milliseconds between two requests |
 | `--limit <N>` | The crawl of each site requests at most N pages. N must be 1 or more. See the note below |
 | `--depth <N>` | The crawl requests no URL with more than N path segments, except the start URL. `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`. 0 means no limit, and the default is 25 |

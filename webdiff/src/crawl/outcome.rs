@@ -87,9 +87,9 @@ pub enum NotStarted {
     Access(#[from] AccessError),
     /// The crawl has credentials and
     /// [`Options::tld`](super::Options::tld). It would send the credentials
-    /// to the other top-level domains.
+    /// to the other hosts of the root domain.
     #[error(
-        "credentials do not permit a crawl of the other top-level domains (`tld`). The crawl would send them to those domains. Credentials are a user name or a password in the URL, a cookie, or an Authorization header"
+        "credentials do not permit a crawl of the other hosts of the root domain (`tld`). The crawl would send them to those hosts. Credentials are a user name or a password in the URL, a cookie, or an Authorization header"
     )]
     CredentialsWithTld,
     /// The crawler cannot parse the start URL.

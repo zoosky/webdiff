@@ -125,7 +125,7 @@ crates:
 |-------------|--------------------|----------------------------------------------------------------------|
 | `webdiff/`  | `webdiff`          | The library: the crawl and its guard (`crawl/`, feature `crawl`), the inventory comparison (`inventory/`), the redirect check and its report (`redirects/`, the list check with feature `crawl`), the SEO metadata (`seo/`, feature `seo`), the main text of a page and its comparison (`content/`, feature `content`), the site comparison and its report (`site/`, features `crawl` and `seo`), HTTP utilities (`utils/`), and the error type (`error.rs`) |
 | `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`. It reads the arguments and the project file, crawls and compares with the library, and writes the output |
-| `examples/` | `webdiff_examples` | Internal examples (`example`, `crawl`), `publish = false`            |
+| `examples/` | `webdiff_examples` | Internal examples of the library (`crawl`, `site`), `publish = false` |
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
 | `bench/` | `webdiff-bench` | The benchmarks of the CLI and the library across releases, `publish = false`. See [Benchmarks](#benchmarks) |
 
@@ -149,14 +149,14 @@ cargo run -p cli -- page --url1 https://a.example --url2 https://b.example
 cargo run -p cli -- site https://a.example https://b.example --map /de/produkte/=/de/products/
 
 # Examples (add --release for speed)
-cargo run --example example
 cargo run --example crawl https://example.com
+cargo run --example site https://a.example https://b.example /de/produkte/=/de/products/
 ```
 
 The `crawl` example writes a `<sanitized-url>.txt` file (for example `https_www.example.com.txt`) into the
 current directory. Crawl output names real target sites, so it never goes into git:
 
-- `.gitignore` ignores `/http_*.txt`, `/https_*.txt`, and the `/crawl-output/` directory.
+- `.gitignore` ignores `http_*.txt` and `https_*.txt` in each directory, and the `/crawl-output/` directory.
 - Keep crawl output and other files that name real target sites in `crawl-output/`.
 - Use placeholder domains (`example.com`, `a.example`) in code, tests, and docs.
 

@@ -32,10 +32,13 @@ percent-encoding = "2"
 # The error types of the library.
 thiserror = "2"
 # The SEO metadata of a page (f0009, the feature `seo`): the streaming HTML
-# parser, which spider has in the tree already, and the JSON-LD blocks.
+# parser, which spider has in the tree already.
 lol_html = { version = "2", optional = true }
+# The JSON-LD blocks of a page (feature `seo`), and the JSON reports of a
+# site comparison and of a redirect check (features `seo` and `crawl`).
 serde_json = { version = "1", optional = true }
-# The JSON report of a site comparison (`webdiff::site`).
+# The JSON reports of a site comparison (`webdiff::site`) and of a redirect
+# check (`webdiff::redirects::Check`).
 serde = { version = "1", optional = true, features = ["derive"] }
 # The HTML5 entities of a page, for example `&eacute;`. spider has the crate
 # in the tree already.
@@ -52,15 +55,29 @@ hyper-util = { version = "0.1", optional = true, features = ["client-proxy", "cl
 http = { version = "1", optional = true }
 # The Basic Auth header of a start URL with credentials (b0021).
 base64 = { version = "0.23", optional = true }
-# `join!` runs the crawls of two sites at the same time.
-tokio = { version = "1", optional = true, features = ["macros"] }
+# `join!` runs the crawls of two sites at the same time. `fs` reads the file
+# of the old URLs of a redirect check.
+tokio = { version = "1", optional = true, features = ["macros", "fs"] }
+# `buffered` runs the redirect checks of a list at the same time, in their
+# order.
+futures-util = { version = "0.3", optional = true, default-features = false, features = ["alloc"] }
 
 [features]
 default = ["crawl", "seo"]
 # The module `webdiff::crawl`: the crawl of a site with the guard against
 # requests to internal services, and the reader of a sitemap. Disable it
 # with `default-features = false` for the inventory comparison only.
-crawl = ["dep:spider", "dep:hyper-util", "dep:http", "dep:base64", "dep:tokio"]
+# The redirect check of a list of old URLs, and its JSON report, need it too.
+crawl = [
+    "dep:spider",
+    "dep:hyper-util",
+    "dep:http",
+    "dep:base64",
+    "dep:tokio",
+    "dep:futures-util",
+    "dep:serde",
+    "dep:serde_json",
+]
 # The module `webdiff::seo`: the SEO metadata of a page, and the comparison
 # of an old page with its new page. With `crawl`, also the module
 # `webdiff::site` and its JSON report.

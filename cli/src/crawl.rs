@@ -6,11 +6,9 @@
 //! here name the options of the command line, which the user knows. A key of
 //! the project file has the same name as its option.
 
-use webdiff::crawl::credentials::{Access, AccessError};
 use webdiff::crawl::{CONCURRENCY, Crawl, Crawler, NotStarted, Notice, Options, USER_AGENT};
-use webdiff::reqwest::header::HeaderValue;
 use webdiff::site;
-pub use webdiff::utils::{shown, shown_text};
+pub use webdiff::utils::shown;
 
 use crate::options::Cli;
 
@@ -46,17 +44,6 @@ pub fn user_agent(cli: &Cli) -> &str {
     cli.user_agent.as_deref().unwrap_or(USER_AGENT)
 }
 
-/// The headers of `--header` and `--cookie`, with `basic`, the Basic Auth
-/// of a start URL (see [`webdiff::crawl::credentials::split`]).
-///
-/// # Errors
-///
-/// Returns the reason for the user when a header name comes two times, or
-/// when the credentials come two times.
-pub fn access(cli: &Cli, basic: Option<HeaderValue>) -> Result<Access, AccessError> {
-    Access::new(&cli.headers, &cli.cookies, basic)
-}
-
 /// Builds the crawl of the site at `url` with the options of `cli`. Each
 /// notice of the crawl goes to stderr at the time that it occurs.
 ///
@@ -75,6 +62,9 @@ pub fn error_message(error: &webdiff::Error) -> String {
     match error {
         webdiff::Error::NotStarted { url, reason } => {
             format!("The crawl of {url} cannot start: {}.", self::reason(reason))
+        }
+        webdiff::Error::RedirectsNotStarted { reason } => {
+            format!("The redirect check cannot start: {}.", self::reason(reason))
         }
         webdiff::Error::NoPage { url, reason, hint } => format!(
             "The crawl of {url} found no page: {reason}. {}.",
@@ -130,7 +120,7 @@ fn reason(reason: &NotStarted) -> String {
 
 /// Writes `notice` to stderr, with advice that names the options of the
 /// command line.
-fn print_notice(notice: &Notice) {
+pub fn print_notice(notice: &Notice) {
     match notice {
         Notice::CrawlDelay { .. } | Notice::RobotsBlocked { .. } => {
             eprintln!("webdiff: {notice}. Use --ignore-robots for a site that you operate.");

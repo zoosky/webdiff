@@ -1,5 +1,5 @@
-//! The reports of the `redirects` command (f0005): a text summary, and a
-//! JSON report.
+//! The reports of a redirect check (f0005): a text summary
+//! ([`Report::text`]), and a JSON report ([`Report::to_json`]).
 //!
 //! `cli/README.md` describes the JSON schema. Change [`SCHEMA_VERSION`] when
 //! a field changes its meaning, or when you remove a field. A new field does
@@ -8,48 +8,21 @@
 use std::fmt::Write;
 
 use serde::Serialize;
-use webdiff::redirects::{Chain, Outcome};
 
-use crate::crawl::shown;
-use crate::site::{TEXT_LIST_LIMIT, entries};
+use super::{Outcome, Report};
+use crate::inventory::TrailingSlash;
+use crate::utils::shown;
 
-/// The version of the schema of the JSON report of `redirects`.
+/// The version of the schema of the JSON report of a redirect check.
 pub const SCHEMA_VERSION: u32 = 1;
 
-/// The input of the reports, apart from the chains.
-pub struct Input<'a> {
-    /// The source of the old URLs, as `--from` named it, for a message.
-    pub source: String,
-    /// The number of old URLs that match `--exclude`, which got no
-    /// request.
-    pub skipped: usize,
-    /// The origin that received the requests (`--host`).
-    pub host: &'a webdiff::url::Url,
-    /// The origin where the chains must end (`--target`).
-    pub target: &'a webdiff::url::Url,
-    /// The mapping rules, in their text form.
-    pub rules: Vec<String>,
-    /// The value of `--max-redirects`.
-    pub max_redirects: usize,
-    /// True for `--strict-trailing-slash`.
-    pub strict_trailing_slash: bool,
-    /// The names of the results of `--fail-on`.
-    pub fail_on: Vec<&'static str>,
-    /// True when a result of `--fail-on` occurs.
-    pub failed: bool,
-}
-
-/// One checked old URL.
-pub struct Checked {
-    /// The old URL.
-    pub old: webdiff::url::Url,
-    /// Its checked chain.
-    pub chain: Chain,
-}
+/// The number of results that the text output lists. The JSON report lists
+/// all results.
+pub const TEXT_LIST_LIMIT: usize = 20;
 
 /// The JSON report. `cli/README.md` describes each field.
 #[derive(Debug, Serialize)]
-struct Report {
+struct Json {
     schema_version: u32,
     tool: Tool,
     command: &'static str,
@@ -114,47 +87,44 @@ struct Step {
     location: Option<String>,
 }
 
-/// The number of chains with `outcome`.
-pub fn count(checked: &[Checked], outcome: Outcome) -> usize {
-    checked
-        .iter()
-        .filter(|item| item.chain.outcome == outcome)
-        .count()
-}
-
-/// The JSON report of `checked`.
-pub fn json(input: &Input<'_>, checked: &[Checked]) -> String {
-    let report = Report {
+/// The JSON report of `report`.
+pub(super) fn json(report: &Report) -> String {
+    let checked = &report.checked;
+    let count = |outcome| report.count(outcome);
+    let json = Json {
         schema_version: SCHEMA_VERSION,
         tool: Tool {
             name: "webdiff",
             version: env!("CARGO_PKG_VERSION"),
         },
         command: "redirects",
-        source: input.source.clone(),
+        source: report.source.clone(),
         options: Options {
-            host: shown(input.host),
-            target: shown(input.target),
-            rules: input.rules.clone(),
-            max_redirects: input.max_redirects,
-            trailing_slash: if input.strict_trailing_slash {
-                "keep"
-            } else {
-                "ignore"
+            host: shown(&report.host),
+            target: shown(&report.target),
+            rules: report.rules.iter().map(ToString::to_string).collect(),
+            max_redirects: report.max_redirects,
+            trailing_slash: match report.trailing_slash {
+                TrailingSlash::Keep => "keep",
+                TrailingSlash::Ignore => "ignore",
             },
         },
         summary: Summary {
             urls: checked.len(),
-            skipped: input.skipped,
-            ok: count(checked, Outcome::Ok),
-            wrong_target: count(checked, Outcome::WrongTarget),
-            not_permanent: count(checked, Outcome::NotPermanent),
-            chain_too_long: count(checked, Outcome::ChainTooLong),
-            broken: count(checked, Outcome::Broken),
-            loops: count(checked, Outcome::Loop),
+            skipped: report.skipped,
+            ok: count(Outcome::Ok),
+            wrong_target: count(Outcome::WrongTarget),
+            not_permanent: count(Outcome::NotPermanent),
+            chain_too_long: count(Outcome::ChainTooLong),
+            broken: count(Outcome::Broken),
+            loops: count(Outcome::Loop),
         },
-        fail_on: input.fail_on.clone(),
-        failed: input.failed,
+        fail_on: report
+            .fail_on
+            .iter()
+            .map(|outcome| outcome.name())
+            .collect(),
+        failed: report.failed(),
         results: checked
             .iter()
             .map(|item| Result {
@@ -178,32 +148,38 @@ pub fn json(input: &Input<'_>, checked: &[Checked]) -> String {
             .collect(),
     };
     // The report has only strings, numbers, and lists, so it serializes.
-    let mut text = serde_json::to_string_pretty(&report).unwrap_or_default();
+    let mut text = serde_json::to_string_pretty(&json).unwrap_or_default();
     text.push('\n');
     text
 }
 
-/// The text summary of `checked`: a header line, each chain that is not
+/// The text summary of `report`: a header line, each chain that is not
 /// `ok` with its steps (the first [`TEXT_LIST_LIMIT`]), and the counts.
-pub fn text(input: &Input<'_>, checked: &[Checked]) -> String {
+pub(super) fn text(report: &Report) -> String {
+    let checked = &report.checked;
     // A write to a String does not fail.
     let mut out = String::new();
     let _ = writeln!(
         out,
         "Checked {} of {} on {}. The chains must end on {}.",
         entries(checked.len(), "old URL"),
-        input.source,
-        shown(input.host),
-        shown(input.target)
+        report.source,
+        shown(&report.host),
+        shown(&report.target)
     );
-    if input.skipped > 0 {
+    if report.skipped > 0 {
+        let verb = if report.skipped == 1 {
+            "it matches"
+        } else {
+            "they match"
+        };
         let _ = writeln!(
             out,
-            "The check sent no request for {}, because of --exclude.",
-            entries(input.skipped, "old URL")
+            "The check sent no request for {}, because {verb} a pattern of `exclude`.",
+            entries(report.skipped, "old URL")
         );
     }
-    let problems: Vec<&Checked> = checked
+    let problems: Vec<&super::Checked> = checked
         .iter()
         .filter(|item| item.chain.outcome != Outcome::Ok)
         .collect();
@@ -235,15 +211,24 @@ pub fn text(input: &Input<'_>, checked: &[Checked]) -> String {
     if problems.len() > TEXT_LIST_LIMIT {
         let _ = writeln!(
             out,
-            "And {} more. --format json has all of them.",
+            "And {} more. The JSON report has all of them.",
             entries(problems.len() - TEXT_LIST_LIMIT, "result")
         );
     }
     let counts: Vec<String> = Outcome::ALL
         .iter()
         .rev()
-        .map(|outcome| format!("{} {}", count(checked, *outcome), outcome.name()))
+        .map(|outcome| format!("{} {}", report.count(*outcome), outcome.name()))
         .collect();
     let _ = writeln!(out, "{}.", counts.join(", "));
     out
+}
+
+/// "1 old URL" or "N old URLs".
+fn entries(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
+    }
 }

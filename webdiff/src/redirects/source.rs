@@ -1,0 +1,238 @@
+//! The list of old URLs of a redirect check (f0005).
+//!
+//! [`Source::of`] names the list by its form: a sitemap, a site to crawl, or
+//! a text file with one URL on each line. A program can also give the URLs
+//! ([`Source::Urls`]).
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use regex::RegexSet;
+use url::Url;
+
+use super::Notify;
+use crate::Error;
+use crate::crawl::credentials::{self, Access};
+use crate::crawl::sitemap::{self, Fetch};
+use crate::crawl::{self, Crawler, NotStarted};
+use crate::inventory::{CrawledPage, Inventory, Normalizer};
+use crate::utils::{shown, shown_text};
+
+/// Where the old URLs come from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Source {
+    /// A sitemap: an `http` or `https` URL that ends with `.xml`.
+    Sitemap(Url),
+    /// A site to crawl: an other `http` or `https` URL. The check uses each
+    /// page of the crawl on the origin of the URL with a 2xx status.
+    Crawl(Url),
+    /// A text file with one URL on each line. An empty line and a line that
+    /// starts with `#` do not count.
+    File(PathBuf),
+    /// The URLs, in their order.
+    Urls(Vec<Url>),
+}
+
+impl Source {
+    /// The source that `from` names, by its form. A text that is not an
+    /// `http` or `https` URL is a path, also a Windows path such as
+    /// `C:\urls.txt`, which parses as a URL with the scheme `c`.
+    pub fn of(from: &str) -> Self {
+        match Url::parse(from) {
+            Ok(url) if matches!(url.scheme(), "http" | "https") => {
+                if url.path().to_ascii_lowercase().ends_with(".xml") {
+                    Self::Sitemap(url)
+                } else {
+                    Self::Crawl(url)
+                }
+            }
+            _ => Self::File(PathBuf::from(from)),
+        }
+    }
+
+    /// The source for a message, with a hidden password.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::File(path) => path.display().to_string(),
+            Self::Sitemap(url) | Self::Crawl(url) => shown(url),
+            Self::Urls(_) => "the list".to_owned(),
+        }
+    }
+
+    /// The source as a noun phrase for a message, with a hidden password:
+    /// `the source urls.txt`, or `the list`.
+    fn phrase(&self) -> String {
+        match self {
+            Self::Urls(_) => self.describe(),
+            _ => format!("the source {}", self.describe()),
+        }
+    }
+}
+
+/// The old URLs of `source`, in their order, each one time. `normalizer`
+/// decides which URLs are the same. `old` has the options of the old site,
+/// and `new` those of the new site, for a source on the origin of `host`,
+/// the host of the check. A sitemap source applies the patterns of
+/// `exclude` of its own options.
+///
+/// # Errors
+///
+/// Returns an error when the source cannot be read, when a line of a text
+/// file is not an `http` or `https` URL, or when the source has no URL.
+pub(super) async fn old_urls(
+    source: &Source,
+    old: &crawl::Options,
+    new: &crawl::Options,
+    host: &Url,
+    normalizer: &Normalizer,
+    notify: &Notify,
+) -> Result<Vec<Url>, Error> {
+    // The source is the old site, with its options. A source on the origin
+    // of the host is the new site, with the options of the check.
+    let options = |url: &Url| {
+        if url.origin() == host.origin() {
+            new
+        } else {
+            old
+        }
+    };
+    let urls = match source {
+        Source::File(path) => from_file(path).await?,
+        Source::Urls(urls) => {
+            // A list has the rule of a file: only http and https URLs.
+            if let Some(url) = urls.iter().find(|url| !super::is_http(url)) {
+                return Err(Error::NotHttp { url: shown(url) });
+            }
+            urls.clone()
+        }
+        Source::Sitemap(url) => {
+            let options = options(url);
+            let (_, basic) = credentials::split(url.as_str());
+            let mut access = Access::new(&options.headers, &options.cookies, basic)
+                .map_err(|error| super::not_started(error.into()))?;
+            // The URL of the sitemap has the credentials, and reqwest sends
+            // them. The header is for the check of the conflict.
+            if url.password().is_some() || !url.username().is_empty() {
+                access.private.remove(reqwest::header::AUTHORIZATION);
+            }
+            // The guard of the reader refuses the redirects to the URLs of the
+            // patterns of the site of the sitemap, for example of
+            // `sites.old.crawl.exclude` of the project file of the CLI.
+            let exclude = RegexSet::new(&options.exclude)
+                .map_err(|error| super::not_started(NotStarted::Exclude(error)))?;
+            let fetch = Fetch::of(options, access);
+            sitemap::urls(url, url, &fetch, &exclude).await?
+        }
+        Source::Crawl(url) => from_crawl(url, options(url), notify).await?,
+    };
+    let mut seen = HashSet::new();
+    let unique: Vec<Url> = urls
+        .into_iter()
+        .filter(|url| seen.insert(normalizer.key(url)))
+        .collect();
+    if unique.is_empty() {
+        return Err(Error::NoOldUrl {
+            from: source.phrase(),
+        });
+    }
+    Ok(unique)
+}
+
+/// The URLs of a text file: one URL on each line. An empty line and a line
+/// that starts with `#` do not count.
+async fn from_file(path: &PathBuf) -> Result<Vec<Url>, Error> {
+    let text = tokio::fs::read_to_string(path)
+        .await
+        .map_err(|source| Error::UrlFile {
+            path: path.display().to_string(),
+            source,
+        })?;
+    // An editor on Windows can write a byte order mark before the text.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let mut urls = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let url = Url::parse(line)
+            .ok()
+            .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+            .ok_or_else(|| Error::UrlLine {
+                path: path.display().to_string(),
+                line: index + 1,
+                text: shown_text(line),
+            })?;
+        urls.push(url);
+    }
+    Ok(urls)
+}
+
+/// The pages of a crawl of `start`: the pages on its origin with a success
+/// status.
+///
+/// # Errors
+///
+/// Returns [`Error::NotStarted`] when the crawl cannot start, and
+/// [`Error::NoPage`] when it finds no such page.
+async fn from_crawl(
+    start: &Url,
+    options: &crawl::Options,
+    notify: &Notify,
+) -> Result<Vec<Url>, Error> {
+    let notify = notify.clone();
+    let crawl = Crawler::new(start.as_str(), options)?
+        .on_notice(move |notice| notify.send(notice))
+        .run()
+        .await;
+    let reason = crawl.failure_reason();
+    let (not_started, hint) = (crawl.not_started, crawl.hint);
+    let inventory = Inventory::new(start, crawl.pages);
+    let pages: Vec<Url> = inventory
+        .pages()
+        .iter()
+        .filter(|page| page.is_success())
+        .map(CrawledPage::location)
+        .cloned()
+        .collect();
+    if !pages.is_empty() {
+        return Ok(pages);
+    }
+    let url = shown(start);
+    Err(match not_started {
+        Some(reason) => Error::NotStarted { url, reason },
+        None => Error::NoPage { url, reason, hint },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_form_names_the_source() {
+        let url = |text: &str| Url::parse(text).unwrap();
+        assert_eq!(
+            Source::of("https://www.old.example/sitemap.xml"),
+            Source::Sitemap(url("https://www.old.example/sitemap.xml"))
+        );
+        assert_eq!(
+            Source::of("https://www.old.example/SITEMAP-de.XML"),
+            Source::Sitemap(url("https://www.old.example/SITEMAP-de.XML"))
+        );
+        assert_eq!(
+            Source::of("https://www.old.example/"),
+            Source::Crawl(url("https://www.old.example/"))
+        );
+        assert_eq!(Source::of("urls.txt"), Source::File("urls.txt".into()));
+        assert_eq!(
+            Source::of(r"C:\lists\urls.txt"),
+            Source::File(r"C:\lists\urls.txt".into())
+        );
+        assert_eq!(
+            Source::of("ftp://old.example/urls.txt"),
+            Source::File("ftp://old.example/urls.txt".into())
+        );
+    }
+}

@@ -67,9 +67,9 @@ pub enum Error {
         /// The reason.
         reason: crate::crawl::NotStarted,
     },
-    /// A crawl found no page with a 2xx status on the origin of its site
-    /// (see [`site::Check::run`](crate::site::Check::run)).
-    #[cfg(all(feature = "crawl", feature = "seo"))]
+    /// A crawl found no page with a 2xx status on the origin of its site. The
+    /// crawl is one of a site comparison, or the source of a redirect check.
+    #[cfg(feature = "crawl")]
     #[error(
         "the crawl of {url} found no page: {reason}{}",
         hint.map(|hint| format!(". {hint}")).unwrap_or_default()
@@ -82,6 +82,43 @@ pub enum Error {
         /// Advice, when webdiff knows a likely cause (see
         /// [`Crawl::hint`](crate::crawl::Crawl::hint)).
         hint: Option<&'static str>,
+    },
+    /// A redirect check cannot start (see
+    /// [`redirects::Check::run`](crate::redirects::Check::run)).
+    #[cfg(feature = "crawl")]
+    #[error("the redirect check cannot start: {reason}")]
+    RedirectsNotStarted {
+        /// The reason.
+        reason: crate::crawl::NotStarted,
+    },
+    /// The file of the old URLs of a redirect check cannot be read.
+    #[cfg(feature = "crawl")]
+    #[error("the file {path} cannot be read: {source}")]
+    UrlFile {
+        /// The path of the file.
+        path: String,
+        /// The error of the read, for example `NotFound`.
+        source: std::io::Error,
+    },
+    /// A line of the file of the old URLs of a redirect check is not an
+    /// `http` or `https` URL.
+    #[cfg(feature = "crawl")]
+    #[error("line {line} of {path} is not an http or https URL: {text}")]
+    UrlLine {
+        /// The path of the file.
+        path: String,
+        /// The number of the line, from 1.
+        line: usize,
+        /// The text of the line, with a password hidden.
+        text: String,
+    },
+    /// The source of the old URLs of a redirect check has no URL.
+    #[cfg(feature = "crawl")]
+    #[error("{from} has no URL")]
+    NoOldUrl {
+        /// The source as a noun phrase, with its password hidden, for
+        /// example `the source urls.txt`.
+        from: String,
     },
     /// A sitemap cannot be read (see [`crate::crawl::sitemap`]).
     #[cfg(feature = "crawl")]

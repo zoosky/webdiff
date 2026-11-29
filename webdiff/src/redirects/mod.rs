@@ -5,6 +5,11 @@
 //! URLs. [`check`] follows the redirect chain of one URL, one step at a
 //! time, and gives the chain one [`Outcome`].
 //!
+//! With the feature `crawl`, `Check` checks a list of old URLs: from a
+//! sitemap, a crawl, a text file, or a list (`Source`). Its client has the
+//! guard of the crawl, and its `Report` gives JSON or text, as
+//! `webdiff redirects` writes them.
+//!
 //! # Example
 //!
 //! ```no_run
@@ -24,6 +29,7 @@
 //! ```
 
 use std::collections::HashSet;
+use std::fmt;
 
 use reqwest::header::{HeaderMap, LOCATION};
 use tokio_stream::StreamExt;
@@ -31,6 +37,34 @@ use url::Url;
 
 use crate::Client;
 use crate::inventory::Normalizer;
+
+#[cfg(feature = "crawl")]
+mod report;
+#[cfg(feature = "crawl")]
+mod run;
+#[cfg(feature = "crawl")]
+mod source;
+
+#[cfg(feature = "crawl")]
+pub use report::TEXT_LIST_LIMIT;
+#[cfg(feature = "crawl")]
+use run::Notify;
+#[cfg(feature = "crawl")]
+pub use run::{Check, CheckOptions, Checked, Report};
+#[cfg(feature = "crawl")]
+pub use source::Source;
+
+/// True for an `http` or `https` URL with a host.
+#[cfg(feature = "crawl")]
+fn is_http(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https") && url.has_host()
+}
+
+/// The error of a redirect check that cannot start, with `reason`.
+#[cfg(feature = "crawl")]
+fn not_started(reason: crate::crawl::NotStarted) -> crate::Error {
+    crate::Error::RedirectsNotStarted { reason }
+}
 
 /// The result of the check of one redirect chain.
 ///
@@ -81,8 +115,9 @@ impl Outcome {
     }
 }
 
-/// One request of a redirect chain.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One request of a redirect chain. A URL on the origin of a host with
+/// credentials holds them. The `Debug` form hides the password.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Step {
     /// The requested URL.
     pub url: Url,
@@ -93,8 +128,19 @@ pub struct Step {
     pub location: Option<Url>,
 }
 
-/// The checked redirect chain of one URL.
-#[derive(Debug, Clone)]
+impl fmt::Debug for Step {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Step")
+            .field("url", &crate::utils::shown(&self.url))
+            .field("status", &self.status)
+            .field("location", &self.location.as_ref().map(crate::utils::shown))
+            .finish()
+    }
+}
+
+/// The checked redirect chain of one URL. The request holds the credentials
+/// of the host. The `Debug` form hides the password.
+#[derive(Clone)]
 pub struct Chain {
     /// The first requested URL.
     pub request: Url,
@@ -108,6 +154,18 @@ pub struct Chain {
     /// error of the request, a redirect with no `Location`, or the reason of
     /// the hook.
     pub error: Option<String>,
+}
+
+impl fmt::Debug for Chain {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Chain")
+            .field("request", &crate::utils::shown(&self.request))
+            .field("expected", &crate::utils::shown(&self.expected))
+            .field("steps", &self.steps)
+            .field("outcome", &self.outcome)
+            .field("error", &self.error)
+            .finish()
+    }
 }
 
 impl Chain {

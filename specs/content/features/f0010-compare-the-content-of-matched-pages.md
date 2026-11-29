@@ -17,7 +17,7 @@ uid: 01a21f0e-67be-730d-b328-e93e670a5277
 # F0010: Compare the content of matched pages
 
 **Status:** In Progress. Step 1 (the module `webdiff::content`) is done (PR #42). Step 2 (the site
-check) is done.
+check) is done (PR #44).
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -225,7 +225,7 @@ does not use it yet.
 - The quality gate lints the library with the feature `content` alone, and
   builds its docs with it.
 
-## Step 2: the site check
+## Step 2: the site check (PR #44)
 
 `webdiff site` compares the main text of each matched page pair, and finds
 the mojibake of the new site. The CLI has no option for it yet: step 3 adds

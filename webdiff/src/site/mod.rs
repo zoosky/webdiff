@@ -163,6 +163,9 @@ struct ContentSettings {
     new: crate::content::Selectors,
     /// The threshold of a `changed` pair.
     threshold: f64,
+    /// The number of threads of the comparison of the page pairs, or `None`
+    /// for the parallelism of the machine.
+    threads: Option<std::num::NonZeroUsize>,
 }
 
 #[cfg(feature = "content")]
@@ -172,6 +175,7 @@ impl Default for ContentSettings {
             old: crate::content::Selectors::default(),
             new: crate::content::Selectors::default(),
             threshold: content::DEFAULT_THRESHOLD,
+            threads: None,
         }
     }
 }
@@ -214,6 +218,16 @@ impl Check {
     #[cfg(feature = "content")]
     pub fn with_content_threshold(mut self, threshold: f64) -> Self {
         self.content.threshold = threshold;
+        self
+    }
+
+    /// The number of threads of the comparison of the text of the page
+    /// pairs (f0024). The default is the parallelism of the machine. A
+    /// program that runs other work at the same time can give less. The
+    /// results are the same for each number of threads.
+    #[cfg(feature = "content")]
+    pub fn with_content_threads(mut self, threads: std::num::NonZeroUsize) -> Self {
+        self.content.threads = Some(threads);
         self
     }
 
@@ -340,6 +354,9 @@ impl Check {
                 texts,
                 new_site.inventory.origin().clone(),
                 settings.threshold,
+                settings
+                    .threads
+                    .map_or_else(content::default_threads, std::num::NonZeroUsize::get),
                 normalizer,
             )
             .await;

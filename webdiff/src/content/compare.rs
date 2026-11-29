@@ -3,11 +3,12 @@
 //! lines.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use similar::{
-    Algorithm, ChangeTag, InlineChangeMode, InlineChangeOptions, TextDiff,
-    capture_diff_slices_deadline, diff_ratio,
+    Algorithm, ChangeTag, InlineChangeMode, InlineChangeOptions, TextDiff, capture_diff_slices,
+    diff_ratio,
 };
 
 use super::Text;
@@ -19,9 +20,17 @@ pub const CONTEXT_LINES: usize = 2;
 /// its first lines, and [`Diff::truncated`] is true.
 pub const MAX_DIFF_LINES: usize = 200;
 
-/// The time limit of each diff. After it, the diff algorithm gives a result
-/// that is correct but not minimal, so the score can be a little low.
+/// The time limit of the diff of the lines that a report shows. After it,
+/// the diff algorithm gives a diff that is correct but not minimal. The
+/// score has no time limit, so it is the same on each run (f0024).
 const TIME_LIMIT: Duration = Duration::from_secs(1);
+
+/// The limit of the words of the two texts of a pair together for the exact
+/// score. Up to this limit, the score comes from a minimal diff of the
+/// words, which takes at most a fraction of a second. Above it, the score
+/// counts the words that the two texts have in common, in any order. Both
+/// scores are the same on each run, also on a slow or busy machine.
+pub const MAX_EXACT_WORDS: usize = 10_000;
 
 /// The highest score of two texts with different words. A rounded score of
 /// 1 would hide the difference.
@@ -41,7 +50,8 @@ pub struct Comparison {
     /// common) to 1 (the same words in the same order). It has four
     /// decimals, and two texts with different words have at most 0.9999.
     /// Two texts with the same words have the score 1, also when their
-    /// lines differ.
+    /// lines differ. With more than [`MAX_EXACT_WORDS`] words together, the
+    /// score counts the words in common, in any order.
     pub score: f64,
     /// The changed lines, with their context. Empty when the score is 1.
     pub diff: Diff,
@@ -135,8 +145,9 @@ pub struct Span {
 ///
 /// The comparison ignores the characters that a reader does not see: the
 /// soft hyphen (U+00AD), the zero width space (U+200B), the word joiner
-/// (U+2060), and the zero width no-break space (U+FEFF). A time limit
-/// applies to the diff of a very long or very different text.
+/// (U+2060), and the zero width no-break space (U+FEFF). The score has no
+/// time limit, so it is the same on each run. A time limit applies only to
+/// the diff of the lines, for a very long or very different text.
 ///
 /// # Example
 ///
@@ -167,15 +178,38 @@ pub fn compare(old: &Text, new: &Text) -> Comparison {
             diff: Diff::default(),
         };
     }
-    let deadline = Instant::now() + TIME_LIMIT;
-    let ops =
-        capture_diff_slices_deadline(Algorithm::Myers, &old_words, &new_words, Some(deadline));
-    let ratio = f64::from(diff_ratio(&ops, old_words.len(), new_words.len()));
+    let ratio = ratio(&old_words, &new_words);
     let score = ((ratio * 10_000.0).round() / 10_000.0).min(MAX_DIFFERENT_SCORE);
     Comparison {
         score,
         diff: diff(&old, &new),
     }
+}
+
+/// The similarity of the words `old` and `new`, from 0 to 1, with no time
+/// limit: from a minimal diff up to [`MAX_EXACT_WORDS`] words together, and
+/// from the words in common above it.
+fn ratio(old: &[&str], new: &[&str]) -> f64 {
+    if old.len() + new.len() <= MAX_EXACT_WORDS {
+        let ops = capture_diff_slices(Algorithm::Myers, old, new);
+        return f64::from(diff_ratio(&ops, old.len(), new.len()));
+    }
+    // Two times the words in common, each word as often as both texts have
+    // it, by the words of both texts.
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for word in old {
+        *counts.entry(word).or_default() += 1;
+    }
+    let mut common = 0_usize;
+    for word in new {
+        if let Some(count) = counts.get_mut(word)
+            && *count > 0
+        {
+            *count -= 1;
+            common += 1;
+        }
+    }
+    (2 * common) as f64 / (old.len() + new.len()) as f64
 }
 
 /// The lines of `text` with no invisible character ([`INVISIBLE`]).
@@ -404,6 +438,24 @@ mod tests {
         let old = text(&["Bundes\u{ad}republik", "Zero\u{200b}width"]);
         let new = text(&["Bundesrepublik", "Zerowidth"]);
         assert_eq!(compare(&old, &new).score, 1.0);
+    }
+
+    #[test]
+    fn a_long_text_gets_the_score_of_its_words_in_common() {
+        // 6,000 words on each side, so more than MAX_EXACT_WORDS together.
+        let old_words: Vec<String> = (0..6000).map(|n| format!("w{n}")).collect();
+        let mut new_words = old_words.clone();
+        // The same words in an other order, and 600 words replaced.
+        new_words.reverse();
+        for word in new_words.iter_mut().take(600) {
+            *word = format!("{word}x");
+        }
+        let lines = |words: &[String]| -> Text {
+            Text::from_lines(words.chunks(10).map(|chunk| chunk.join(" ")))
+        };
+        let comparison = compare(&lines(&old_words), &lines(&new_words));
+        // 5,400 words in common of 6,000 on each side: 2 x 5,400 / 12,000.
+        assert_eq!(comparison.score, 0.9);
     }
 
     #[test]

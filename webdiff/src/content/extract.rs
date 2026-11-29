@@ -20,10 +20,10 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use lol_html::html_content::{Element, EndTag, TextChunk};
-use lol_html::{DocumentContentHandlers, ElementContentHandlers, HtmlRewriter, Selector, Settings};
+use lol_html::{DocumentContentHandlers, ElementContentHandlers, Selector};
 
 use super::{MAX_TEXT_BYTES, Selectors, Source, Text};
-use crate::html::decode;
+use crate::html::{ElementHandlers, decode, rewrite};
 
 /// The elements that start and end a line. The list has the block elements
 /// of HTML, and the cells and items of tables and lists.
@@ -96,28 +96,68 @@ struct Events {
 
 /// The main text of `html`, with `selectors` (see [`Text::extract`]).
 pub(super) fn extract(html: &[u8], selectors: &Selectors) -> Text {
-    let events = Rc::new(RefCell::new(Events::default()));
-    parse(html, selectors, &events);
-    let events = events.take();
-    let source = if events.main_found {
-        Source::Main
-    } else {
-        Source::Body
-    };
-    let (lines, truncated) = lines(&events, source);
-    Text {
-        lines,
-        source,
-        truncated: truncated || events.overflow,
+    let parser = TextParser::new();
+    let (elements, document) = parser.handlers(selectors);
+    rewrite(html, elements, vec![document]);
+    parser.finish()
+}
+
+/// The parser of the main text of a page: the handlers of the HTML parser,
+/// and the events that they record. [`Text::extract`] runs the handlers
+/// alone. The crawl runs them with the handlers of the SEO fields, so it
+/// parses each page one time (f0024).
+pub(crate) struct TextParser {
+    /// The events that the handlers record.
+    events: Rc<RefCell<Events>>,
+}
+
+impl TextParser {
+    /// A parser with no event.
+    pub(crate) fn new() -> Self {
+        Self {
+            events: Rc::default(),
+        }
+    }
+
+    /// The handlers of the parse with `selectors`: the handlers of the
+    /// elements, and the handler of the text of the document. The parse
+    /// must call the handlers of the elements of a chunk before the handler
+    /// of the document, as [`rewrite`] does. Then the document handler keeps
+    /// no chunk of a removed element.
+    pub(crate) fn handlers(
+        &self,
+        selectors: &Selectors,
+    ) -> (ElementHandlers, DocumentContentHandlers<'static>) {
+        handlers(selectors, &self.events)
+    }
+
+    /// The main text, from the events that the handlers recorded. Call it
+    /// after the parse.
+    pub(crate) fn finish(self) -> Text {
+        let events = self.events.take();
+        let source = if events.main_found {
+            Source::Main
+        } else {
+            Source::Body
+        };
+        let (lines, truncated) = lines(&events, source);
+        Text {
+            lines,
+            source,
+            truncated: truncated || events.overflow,
+        }
     }
 }
 
-/// Parses `html`, and records its events in `events`.
-fn parse(html: &[u8], selectors: &Selectors, events: &Rc<RefCell<Events>>) {
+/// The handlers that record the events of a parse in `events`.
+fn handlers(
+    selectors: &Selectors,
+    events: &Rc<RefCell<Events>>,
+) -> (ElementHandlers, DocumentContentHandlers<'static>) {
     // `Selectors::new` checked each selector. A selector that does not parse
     // here has no handler.
     let parse = |selector: &str| selector.parse::<Selector>().ok();
-    let mut handlers = Vec::new();
+    let mut handlers: ElementHandlers = Vec::new();
 
     // A set of chunk positions for each kind of element.
     let mark = |selector: &str, kind: Mark| {
@@ -203,22 +243,7 @@ fn parse(html: &[u8], selectors: &Selectors, events: &Rc<RefCell<Events>>) {
         events.chunks.push((at, raw.to_owned()));
         Ok(())
     });
-
-    let mut rewriter = HtmlRewriter::new(
-        Settings {
-            element_content_handlers: handlers,
-            document_content_handlers: vec![document],
-            // The strict mode stops at markup that a rewrite cannot handle
-            // safely. The extraction only reads, so it continues.
-            strict: false,
-            ..Settings::new()
-        },
-        |_: &[u8]| {},
-    );
-    // A parse error stops the parse. The events before the error stay.
-    if rewriter.write(html).is_ok() {
-        let _ = rewriter.end();
-    }
+    (handlers, document)
 }
 
 /// The byte position of `chunk` in the HTML.

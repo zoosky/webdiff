@@ -77,6 +77,17 @@ pub enum Error {
         /// The threshold that the caller gave.
         value: f64,
     },
+    /// A template of an HTML page does not render (see
+    /// [`site::Report::content_html`](crate::site::Report::content_html)).
+    /// This is a defect of webdiff, not of the sites.
+    #[cfg(feature = "html")]
+    #[error("the template {name} does not render: {reason}")]
+    Template {
+        /// The name of the template.
+        name: String,
+        /// The error of the template engine.
+        reason: String,
+    },
     /// A crawl cannot start (see
     /// [`Crawler::new`](crate::crawl::Crawler::new)).
     #[cfg(feature = "crawl")]

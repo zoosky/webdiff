@@ -53,11 +53,20 @@
   - Each page of the new site with mojibake is a result, for example `GrÃ¶ÃŸe` in place of `Größe`.
   - The text output has `content` lines and the count `Content: N`. The JSON report has `summary.content` and
     `results.content`, with the diff of each pair.
-  - The content results do not change the exit status.
+  - `--fail-on content` gives exit status 1 for a `changed` pair, or for a page with mojibake that its old page
+    does not have (f0010, step 3).
+  - `--content-diff <FILE>` writes an HTML page for a visual inspection. It marks the removed and the added
+    words of each page pair, and the mojibake of the new site. It loads nothing, so it opens with no network
+    access.
+  - The project file gives the element of the main text of each site in `sites.old.content` and
+    `sites.new.content` (`main_selector` and `exclude`), and the threshold in `content.threshold`.
+    `site.content_diff` gives the file of the page.
 - The library compares the text in its site check (f0010, step 2). `Check::with_selectors` gives the
   selectors of each site, and `Check::with_content_threshold` the threshold. `Report::content` gives the
   results. The class `FailClass::Content` counts the `changed` pairs and the new mojibake.
   `Crawler::with_content` reads the text of each page into `Crawl::content`.
+- The new Cargo feature `html` of the library, on by default, gives `site::Report::content_html`: the content
+  diff page (f0010, step 3). Its template is MiniJinja 3, embedded in the binary.
 - `webdiff site` compares `robots.txt` and the sitemaps of both sites (f0023), as SEO results:
   - A rule of the new `robots.txt` that disallows pages that the old file allows.
   - A URL of the old sitemap that the new sitemap does not list, after the mapping.

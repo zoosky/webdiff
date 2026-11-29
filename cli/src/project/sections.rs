@@ -1,30 +1,39 @@
 //! The readers of the sections of the project file (f0007): `sites`, `map`,
-//! `crawl`, `site`, and `redirects`. Each reader checks the keys and the
-//! types of its section, and gives an error with the position of the node.
+//! `crawl`, `content`, `site`, and `redirects`. Each reader checks the keys
+//! and the types of its section, and gives an error with the position of the
+//! node.
 
 use std::path::PathBuf;
 
 use clap::ValueEnum;
+use webdiff::content::Selectors;
 use webdiff::inventory::MapRule;
 use webdiff::url::Url;
 
+use super::content::read_selectors;
 use super::reader::{Node, Reader};
 use super::{Crawl, RedirectsSection, SiteSection};
 use crate::options::access;
 use crate::options::sub_command::{FailClass, RedirectClass};
 
-/// One site: its `url`, with the credentials of its `basic_auth`, and its
+/// One site: its `url`, with the credentials of its `basic_auth`, its
 /// `crawl` section, which overrides the `crawl` section of the file for this
-/// site (f0008).
-pub(super) fn read_site(reader: &Reader<'_>, node: &Node<'_>) -> Result<(Url, Crawl), String> {
+/// site (f0008), and its `content` section (f0010).
+pub(super) fn read_site(
+    reader: &Reader<'_>,
+    node: &Node<'_>,
+) -> Result<(Url, Crawl, Option<Selectors>), String> {
     let mut url = None;
     let mut auth = None;
     let mut crawl = Crawl::default();
-    for (key, node) in reader.mapping(node, &["url", "basic_auth", "crawl"])? {
+    let mut selectors = None;
+    for (key, node) in reader.mapping(node, &["url", "basic_auth", "crawl", "content"])? {
         if key == "url" {
             url = Some((read_url(reader, &node)?, node));
         } else if key == "crawl" {
             crawl = read_crawl(reader, &node)?;
+        } else if key == "content" {
+            selectors = Some(read_selectors(reader, &node)?);
         } else {
             let mut user = None;
             let mut password = None;
@@ -66,7 +75,7 @@ pub(super) fn read_site(reader: &Reader<'_>, node: &Node<'_>) -> Result<(Url, Cr
                 .as_deref(),
         );
     }
-    Ok((url, crawl))
+    Ok((url, crawl, selectors))
 }
 
 /// An `http` or `https` URL.
@@ -237,7 +246,13 @@ pub(super) fn read_site_section(
     let mut section = SiteSection::default();
     for (key, value) in reader.mapping(
         node,
-        &["strict_trailing_slash", "format", "output", "fail_on"],
+        &[
+            "strict_trailing_slash",
+            "format",
+            "output",
+            "content_diff",
+            "fail_on",
+        ],
     )? {
         match key {
             "strict_trailing_slash" => {
@@ -245,6 +260,7 @@ pub(super) fn read_site_section(
             }
             "format" => section.format = Some(choice(reader, &value)?),
             "output" => section.output = Some(read_output(reader, &value)?),
+            "content_diff" => section.content_diff = Some(read_output(reader, &value)?),
             _ => section.fail_on = Some(fail_on(reader, &value, FailClass::None)?),
         }
     }

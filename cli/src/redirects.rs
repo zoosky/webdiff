@@ -58,7 +58,7 @@ pub struct RedirectArgs<'a> {
 pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     let fail_on = fail_results(args.fail_on)?;
     if let Some(path) = &args.output {
-        check_output_dir(path)?;
+        check_output_dir(path, "--output")?;
     }
     let options = CheckOptions {
         target: args.target.cloned(),

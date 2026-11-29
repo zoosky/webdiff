@@ -6,6 +6,12 @@ sites:
   # The site before the migration.
   old:
     url: https://www.old.example/
+    # The main text of each page, for the comparison of the text. The
+    # default is the `main` element. A redesign changes the markup, so each
+    # site has its own selectors.
+    # content:
+    #   main_selector: "#content"
+    #   exclude: [".cookie-banner"]
   # The site after the migration, for example a staging host.
   new:
     url: https://staging.new.example/
@@ -18,6 +24,8 @@ sites:
     # by key. The old site of a CMS migration has other credentials.
     # crawl:
     #   cookie: ["session=${WEBDIFF_NEW_SESSION}"]
+    # content:
+    #   main_selector: main
 
 # The mapping rules from the old paths to the new paths, in order. The first
 # rule that matches applies. A rule has `prefix` or `regex`, and `to`.
@@ -47,11 +55,15 @@ crawl:
     - /search
     - /cart
 
+# The comparison of the text of each page pair.
+# content:
+#   threshold: 0.95       # A pair with a lower score is `changed`.
 # The options of `webdiff site`.
 site:
-  fail_on: [missing]      # missing, new, seo, or none
+  fail_on: [missing]      # missing, new, seo, content, or none
   # format: json
   # output: webdiff-report.json
+  # content_diff: content-diff.html   # The HTML page of the text changes.
   # strict_trailing_slash: false
 
 # The options of `webdiff redirects`. By default, the old URLs come from a

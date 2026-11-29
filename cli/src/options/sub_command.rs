@@ -52,10 +52,16 @@ pub enum Commands {
         /// Write the result into this file, not to stdout.
         #[clap(long, value_name = "FILE")]
         output: Option<PathBuf>,
+        /// Also write an HTML page into this file. It shows the page pairs
+        /// whose text changed, with the removed and the added words marked,
+        /// and the mojibake of the new site. The page loads nothing, so it
+        /// opens with no network access.
+        #[clap(long, value_name = "FILE")]
+        content_diff: Option<PathBuf>,
         /// The result classes that give exit status 1, separated by commas:
-        /// `missing`, `new`, and `seo` (the SEO metadata). The default is
-        /// `missing`. `none` gives exit status 0 for each complete
-        /// comparison.
+        /// `missing`, `new`, `seo` (the SEO metadata), and `content` (the
+        /// text of the pages). The default is `missing`. `none` gives exit
+        /// status 0 for each complete comparison.
         #[clap(long, value_enum, value_delimiter = ',', value_name = "CLASSES")]
         fail_on: Option<Vec<FailClass>>,
     },
@@ -154,6 +160,9 @@ pub enum FailClass {
     /// A difference of the SEO metadata of a page pair, or a problem of the
     /// SEO metadata of the new site (f0009).
     Seo,
+    /// A page pair whose text changed below the threshold, or a page of the
+    /// new site with mojibake that its old page does not have (f0010).
+    Content,
     /// No class: a complete comparison always gives exit status 0.
     None,
 }
@@ -165,6 +174,7 @@ impl FailClass {
             Self::Missing => "missing",
             Self::New => "new",
             Self::Seo => "seo",
+            Self::Content => "content",
             Self::None => "none",
         }
     }

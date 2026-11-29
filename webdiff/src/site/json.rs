@@ -405,8 +405,9 @@ fn seo_section(seo: &SeoResults) -> Seo {
 }
 
 impl Report {
-    /// The JSON form of `report`.
-    fn new(report: &super::Report) -> Self {
+    /// The JSON form of `report`. The templates of the HTML pages read it
+    /// too.
+    pub(super) fn new(report: &super::Report) -> Self {
         let site = |crawled: &Crawled, pages| Site {
             start: shown(&crawled.start),
             origin: shown(crawled.inventory.origin()),

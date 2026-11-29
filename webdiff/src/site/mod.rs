@@ -35,24 +35,30 @@
 
 #[cfg(feature = "content")]
 pub mod content;
+mod crawled;
 mod files;
+#[cfg(feature = "html")]
+mod html;
 mod json;
+mod notice;
 pub mod seo;
 mod text;
 
-use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
 use url::Url;
 
 use crate::Error;
-use crate::crawl::{self, Crawl, Crawler};
-use crate::inventory::{
-    Comparison, CrawledPage, Inventory, MapRule, Normalizer, TrailingSlash, compare,
-};
-use crate::seo::Metadata;
+use crate::crawl::{self, Crawler};
+use crate::inventory::{Comparison, MapRule, Normalizer, TrailingSlash, compare};
 use crate::utils::{shown, shown_text};
+pub use crawled::Crawled;
+use crawled::crawled;
+#[cfg(feature = "html")]
+pub use html::MAX_PAGE_PAIRS;
+pub use notice::Notice;
+use notice::Notify;
 pub use text::TEXT_LIST_LIMIT;
 
 /// A site of a comparison: its start URL, and the options of its crawl. Each
@@ -130,87 +136,6 @@ pub struct Options {
     /// The result classes that make the comparison fail: a class with an
     /// entry is in [`Report::failing`]. An empty list never fails.
     pub fail_on: Vec<FailClass>,
-}
-
-/// A notice of a comparison: a fact that changes the result, for the user.
-/// [`Check::on_notice`] gives each notice to a callback, at the time that it
-/// occurs.
-#[derive(Clone, Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum Notice {
-    /// A notice of the crawl of the old site or of the new site.
-    #[error("{0}")]
-    Crawl(crawl::Notice),
-    /// The headers of a site are not valid, so its files cannot be read.
-    #[error("the files of {url} cannot be read: {reason}")]
-    FilesUnreadable {
-        /// The start URL of the site, with its password hidden.
-        url: String,
-        /// The reason.
-        reason: String,
-    },
-    /// `robots.txt` gives a 5xx status. RFC 9309 takes this as a disallow
-    /// of each path.
-    #[error("{url} gives HTTP {status}. RFC 9309 takes this as a disallow of each path")]
-    RobotsUnavailable {
-        /// The URL of `robots.txt`, with its password hidden.
-        url: String,
-        /// The status.
-        status: u16,
-    },
-    /// `robots.txt` cannot be read, so the comparison of the `robots.txt`
-    /// files has no effect.
-    #[error("{reason}. The comparison of the robots.txt files has no effect")]
-    RobotsUnreadable {
-        /// Why the file cannot be read.
-        reason: String,
-    },
-    /// The sitemap cannot be read, so the comparison of the sitemaps has no
-    /// effect.
-    #[error("{reason}. The comparison of the sitemaps has no effect")]
-    SitemapUnreadable {
-        /// Why the sitemap cannot be read.
-        reason: String,
-    },
-    /// The sitemap of a site lists URLs, but none on the origin of its
-    /// crawl, for example the URLs of the production host on a staging
-    /// site. So the comparison of the sitemaps has no effect.
-    #[error(
-        "the sitemap of {origin} lists no URL on that origin, so the comparison of the sitemaps has no effect"
-    )]
-    SitemapOffOrigin {
-        /// The origin of the crawl.
-        origin: String,
-    },
-    /// No element matched the main selector on one site or both, for some
-    /// compared page pairs. Their text comes from the whole page, with no
-    /// `header`, `nav`, `footer`, and `aside` (f0010).
-    #[cfg(feature = "content")]
-    #[error(
-        "in {pairs} of {compared} compared page pairs, no element matched the main selector on a site. Their text comes from the whole page, with no header, nav, footer, and aside"
-    )]
-    ContentFallback {
-        /// The number of these pairs.
-        pairs: usize,
-        /// The number of compared pairs.
-        compared: usize,
-    },
-}
-
-/// A callback of the notices of a comparison (see [`Check::on_notice`]).
-type Callback = Arc<dyn Fn(&Notice) + Send + Sync>;
-
-/// The callback of the notices of a comparison, or none.
-#[derive(Clone, Default)]
-struct Notify(Option<Callback>);
-
-impl Notify {
-    /// Gives `notice` to the callback.
-    fn send(&self, notice: Notice) {
-        if let Some(callback) = &self.0 {
-            callback(&notice);
-        }
-    }
 }
 
 /// A comparison of an old site and a new site that is ready to start.
@@ -454,69 +379,6 @@ impl Check {
     }
 }
 
-/// One crawled site of a comparison. Its `Debug` form hides the password
-/// of the start URL, and gives only the number of pages.
-#[non_exhaustive]
-pub struct Crawled {
-    /// The start URL.
-    pub start: Url,
-    /// The inventory of the crawl.
-    pub inventory: Inventory,
-    /// The page limit of the crawl, or `None`.
-    pub limit: Option<u32>,
-    /// The limit, when the crawl stopped at it. Then the comparison is
-    /// partial: a page that the crawl did not reach shows as missing or new.
-    pub limit_reached: Option<u32>,
-    /// The SEO metadata of each page, by the URL where the page is.
-    pub metadata: HashMap<Url, Metadata>,
-}
-
-impl fmt::Debug for Crawled {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Crawled")
-            .field("start", &shown(&self.start))
-            .field("origin", &shown(self.inventory.origin()))
-            .field("pages", &self.inventory.pages().len())
-            .field("limit", &self.limit)
-            .field("limit_reached", &self.limit_reached)
-            .finish_non_exhaustive()
-    }
-}
-
-/// The crawled site of `site`, from its `crawl`.
-///
-/// # Errors
-///
-/// Returns [`Error::NotStarted`] for a crawl that did not start, and
-/// [`Error::NoPage`] for a crawl with no page with a 2xx status on the
-/// origin of the site.
-fn crawled(site: &Site, crawl: Crawl) -> Result<Crawled, Error> {
-    let reason = crawl.failure_reason();
-    let Crawl {
-        pages,
-        not_started,
-        limit_reached,
-        hint,
-        metadata,
-        ..
-    } = crawl;
-    let inventory = Inventory::new(&site.start, pages);
-    if inventory.pages().iter().any(CrawledPage::is_success) {
-        return Ok(Crawled {
-            start: site.start.clone(),
-            inventory,
-            limit: site.options.limit,
-            limit_reached,
-            metadata,
-        });
-    }
-    let url = shown(&site.start);
-    Err(match not_started {
-        Some(reason) => Error::NotStarted { url, reason },
-        None => Error::NoPage { url, reason, hint },
-    })
-}
-
 /// The results of a comparison of two sites. Its `Debug` form gives the
 /// sites and the counts, with no password.
 pub struct Report {
@@ -610,6 +472,22 @@ impl Report {
     /// describes the schema. Each URL hides its password.
     pub fn to_json(&self) -> String {
         json::json(self)
+    }
+
+    /// The content diff page: one self-contained HTML page with the page
+    /// pairs whose text differs, and the mojibake of the new site (f0010).
+    /// It marks the removed and the added words of each changed line. It
+    /// has inline CSS, and it loads nothing. Each URL hides its password.
+    /// Each section has at most [`MAX_PAGE_PAIRS`] pairs, and the JSON report
+    /// has all of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Template`] when the template does not render, which
+    /// is a defect of webdiff.
+    #[cfg(feature = "html")]
+    pub fn content_html(&self) -> Result<String, Error> {
+        html::content(self)
     }
 
     /// The text summary: a header line, the notes about the crawls, one line

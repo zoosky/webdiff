@@ -64,6 +64,7 @@ async fn main() -> ExitCode {
             strict_trailing_slash,
             format,
             output,
+            content_diff,
             fail_on,
         } => {
             let (Some(old), Some(new)) = (
@@ -87,6 +88,17 @@ async fn main() -> ExitCode {
                     return ExitCode::from(2);
                 }
             };
+            let content_diff = match output_of(
+                content_diff.as_ref(),
+                project.site.content_diff.as_ref(),
+                &project,
+            ) {
+                Ok(path) => path,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::from(2);
+                }
+            };
             let placeholder = cli.clone();
             let args = site::SiteArgs {
                 old_options: &placeholder,
@@ -98,6 +110,12 @@ async fn main() -> ExitCode {
                     || project.site.strict_trailing_slash.unwrap_or(false),
                 format: format.or(project.site.format).unwrap_or(Format::Text),
                 output,
+                content_diff,
+                selectors: (
+                    project.old_selectors.clone().unwrap_or_default(),
+                    project.new_selectors.clone().unwrap_or_default(),
+                ),
+                content_threshold: project.content.threshold,
                 fail_on: &fail_on,
             };
             let options = match site_options(

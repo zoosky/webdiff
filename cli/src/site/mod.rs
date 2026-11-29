@@ -1,9 +1,10 @@
 //! The `site` command: the comparison of two sites with the library
-//! ([`webdiff::site`]): the page inventories, the SEO metadata of each page
-//! pair, and the `robots.txt` files and the sitemaps.
+//! ([`webdiff::site`]): the page inventories, the SEO metadata and the text
+//! of each page pair, and the `robots.txt` files and the sitemaps.
 
 use std::path::PathBuf;
 
+use webdiff::content::Selectors;
 use webdiff::inventory::{MapRule, TrailingSlash};
 use webdiff::site::{self, Check, Site};
 use webdiff::url::Url;
@@ -26,6 +27,12 @@ pub struct SiteArgs<'a> {
     pub format: Format,
     /// The output file, or `None` for stdout.
     pub output: Option<PathBuf>,
+    /// The file of the content diff page, or `None` for no page.
+    pub content_diff: Option<PathBuf>,
+    /// The selectors of the main text of the old site and of the new site.
+    pub selectors: (Selectors, Selectors),
+    /// The threshold of a `changed` page pair, or `None` for the default.
+    pub content_threshold: Option<f64>,
     /// The result classes that give exit status 1.
     pub fail_on: &'a [FailClass],
     /// The options of the crawl of the old site (see `Project::cli_for`).
@@ -50,7 +57,10 @@ pub struct SiteArgs<'a> {
 pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     let fail_on = fail_classes(args.fail_on)?;
     if let Some(path) = &args.output {
-        check_output_dir(path)?;
+        check_output_dir(path, "--output")?;
+    }
+    if let Some(path) = &args.content_diff {
+        check_output_dir(path, "--content-diff")?;
     }
     // Each site has its own options. The credentials of the command line
     // are for the new site (f0008).
@@ -71,25 +81,37 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
                 FailClass::Missing => Some(site::FailClass::Missing),
                 FailClass::New => Some(site::FailClass::New),
                 FailClass::Seo => Some(site::FailClass::Seo),
+                FailClass::Content => Some(site::FailClass::Content),
                 FailClass::None => None,
             })
             .collect(),
     };
-    let report = Check::new(
+    let mut check = Check::new(
         site(args.old, args.old_options),
         site(args.new, args.new_options),
         options,
     )
-    .on_notice(crawl::print_site_notice)
-    .run()
-    .await
-    .map_err(|error| crawl::error_message(&error))?;
+    .with_selectors(args.selectors.0.clone(), args.selectors.1.clone())
+    .on_notice(crawl::print_site_notice);
+    if let Some(threshold) = args.content_threshold {
+        check = check.with_content_threshold(threshold);
+    }
+    let report = check
+        .run()
+        .await
+        .map_err(|error| crawl::error_message(&error))?;
 
     let rendered = match args.format {
         Format::Text => report.text(),
         Format::Json => report.to_json(),
     };
     write_result(args.output.as_ref(), &rendered)?;
+    if let Some(path) = &args.content_diff {
+        let page = report
+            .content_html()
+            .map_err(|error| crawl::error_message(&error))?;
+        write_result(Some(path), &page)?;
+    }
 
     for crawled in [report.old_site(), report.new_site()] {
         if let Some(limit) = crawled.limit_reached {
@@ -149,10 +171,10 @@ fn fail_classes(classes: &[FailClass]) -> Result<Vec<FailClass>, String> {
 
 /// Fails before the crawls when the directory of `path` does not exist, so
 /// a long crawl does not end with a result that cannot be written.
-pub(crate) fn check_output_dir(path: &std::path::Path) -> Result<(), String> {
+pub(crate) fn check_output_dir(path: &std::path::Path, option: &str) -> Result<(), String> {
     match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() && !dir.is_dir() => Err(format!(
-            "The directory of --output {} does not exist.",
+            "The directory of {option} {} does not exist.",
             path.display()
         )),
         _ => Ok(()),

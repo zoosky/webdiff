@@ -208,6 +208,28 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// The number from 0 to 1 at `node`, for example `0.95`. A whole
+    /// number 0 or 1 is valid too.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the node is not a number from 0 to 1.
+    pub fn fraction(&self, node: &Node<'a>) -> Result<f64, String> {
+        let value = match node.value {
+            Value::Float(value) => Some(*value),
+            Value::Int(value) => i32::try_from(*value).ok().map(f64::from),
+            _ => None,
+        };
+        value
+            .filter(|value| (0.0..=1.0).contains(value))
+            .ok_or_else(|| {
+                self.error(
+                    &node.path,
+                    &format!("{} must be a number from 0 to 1", describe(&node.path)),
+                )
+            })
+    }
+
     /// The whole number at `node`, from `min` to `max`.
     ///
     /// # Errors

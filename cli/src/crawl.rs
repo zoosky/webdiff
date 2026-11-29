@@ -147,6 +147,10 @@ pub fn print_site_notice(notice: &site::Notice) {
             "webdiff: {} The comparison of the sitemaps has no effect.",
             sentence(reason)
         ),
+        notice @ site::Notice::ContentFallback { .. } => eprintln!(
+            "webdiff: {} Give the element of the main text with `main_selector` in `sites.old.content` and `sites.new.content` of the project file.",
+            sentence(notice)
+        ),
         other => eprintln!("webdiff: {other}."),
     }
 }

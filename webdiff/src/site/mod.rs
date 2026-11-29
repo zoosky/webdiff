@@ -36,6 +36,8 @@
 #[cfg(feature = "content")]
 pub mod content;
 mod files;
+#[cfg(feature = "html")]
+mod html;
 mod json;
 pub mod seo;
 mod text;
@@ -610,6 +612,20 @@ impl Report {
     /// describes the schema. Each URL hides its password.
     pub fn to_json(&self) -> String {
         json::json(self)
+    }
+
+    /// The content diff page: one self-contained HTML page with the page
+    /// pairs whose text differs, and the mojibake of the new site (f0010).
+    /// It marks the removed and the added words of each changed line. It
+    /// has inline CSS, and it loads nothing. Each URL hides its password.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Template`] when the template does not render, which
+    /// is a defect of webdiff.
+    #[cfg(feature = "html")]
+    pub fn content_html(&self) -> Result<String, Error> {
+        html::content(self)
     }
 
     /// The text summary: a header line, the notes about the crawls, one line

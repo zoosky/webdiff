@@ -152,6 +152,41 @@ async fn the_content_check_finds_the_changed_text_and_the_mojibake() {
     );
 }
 
+#[cfg(feature = "html")]
+#[tokio::test]
+async fn the_content_diff_page_marks_the_changed_words() {
+    let old = FixtureServer::start("site-a").expect("start site-a");
+    let new = FixtureServer::start("site-b").expect("start site-b");
+    let report = Check::new(site(&old), site(&new), options(Vec::new()))
+        .run()
+        .await
+        .expect("compare the sites");
+
+    let page = report.content_html().expect("render the page");
+    assert!(page.starts_with("<!doctype html>"), "{page}");
+    // The changed word of the contact page, as removed and as added text.
+    assert!(page.contains("<del>Friday.</del>"), "{page}");
+    assert!(page.contains("<ins>Saturday.</ins>"), "{page}");
+    // The removed paragraph of the about page, with its label.
+    assert!(
+        page.contains(
+            "<td class=\"kind\">removed</td><td class=\"text\"><del>We answer each mail in one day.</del></td>"
+        ),
+        "{page}"
+    );
+    // The mojibake of the FAQ page, marked in its line.
+    assert!(page.contains("Which size (Gr<mark>Ã¶ÃŸ</mark>e)"), "{page}");
+    // The page loads nothing: no script, no style sheet, no image, and no
+    // other resource. A link to a page of a site is no resource.
+    for resource in [
+        "<script", "<link", "<img", "<iframe", " src=", "url(", "@import",
+    ] {
+        assert!(!page.contains(resource), "{resource}: {page}");
+    }
+    // The same text in other markup is no result.
+    assert!(!page.contains("/de/produkte/"), "{page}");
+}
+
 #[cfg(feature = "content")]
 #[tokio::test]
 async fn a_higher_score_than_the_threshold_is_an_edit() {

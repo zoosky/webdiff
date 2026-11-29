@@ -106,7 +106,41 @@ the text from the HTML of each page, so the check sends no extra request.
   tells when the old page has the same mojibake, because then the migration did not cause it.
 
 The JSON report has the diff of each pair. The diff has the changed lines with two lines of context, and it
-marks the removed and added words of each changed line. The content results do not change the exit status.
+marks the removed and added words of each changed line. The content results do not change the exit status by
+default. `--fail-on missing,content` gives exit status 1 for a `changed` pair, or for a page with mojibake that
+its old page does not have.
+
+The project file gives the element of the main text of each site, and the threshold (see
+[Project file](#project-file)):
+
+```yaml
+sites:
+  old:
+    url: https://www.old.example/
+    content:
+      main_selector: "#content"         # The default is `main`.
+      exclude: [".cookie-banner"]       # Elements to remove from the text.
+  new:
+    url: https://www.new.example/
+content:
+  threshold: 0.9                        # The default is 0.95.
+```
+
+A selector can be a type, a class, an ID, or an attribute, and it can use `E F`, `E > F`, `:not`, and
+`:nth-child`. `+`, `~`, and `:has` are not supported. A selector that is not valid is an error with its line
+in the project file.
+
+### Content diff page
+
+`--content-diff <FILE>` also writes an HTML page for a visual inspection of the text changes:
+
+- Each `changed` and `edited` page pair, by score, with its diff. A removed word is struck through on a red
+  background, and an added word is underlined on a green background. Each changed line also has the label
+  `removed` or `added`.
+- Each page of the new site with mojibake, with the broken text marked in its line, and the repaired text.
+
+The page has inline CSS and loads nothing, so it opens with no network access. Each URL hides its password,
+as in the other output. The page writes the text of the sites as text, never as HTML.
 
 ### Mapping rules
 
@@ -145,7 +179,7 @@ Before the comparison, webdiff gives each URL a normal form:
 | 2 | The run failed: an invalid argument, or a site with no reachable page |
 
 `--fail-on` names the result classes that give exit status 1, separated by commas: `missing`, `new`,
-and `seo`. The default is `missing`. `--fail-on none` gives exit status 0 for each complete comparison. With exit
+`seo`, and `content`. The default is `missing`. `--fail-on none` gives exit status 0 for each complete comparison. With exit
 status 1, a line on stderr names the classes and their counts:
 
 ```text
@@ -432,10 +466,11 @@ redirects:
 
 | Key | Content |
 |-----|---------|
-| `sites.old`, `sites.new` | `url`, an optional `basic_auth` with `user` and `password`, and an optional `crawl` with the keys of `crawl`. `site` compares the two sites |
+| `sites.old`, `sites.new` | `url`, an optional `basic_auth` with `user` and `password`, an optional `crawl` with the keys of `crawl`, and an optional `content` with `main_selector` and `exclude` (see [Page content](#page-content)). `site` compares the two sites |
 | `map` | The mapping rules, in order. Each rule has `prefix` or `regex`, and `to`. A regular expression starts with `^` |
 | `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` and `include` (lists of regular expressions), `accept_invalid_certs`, `concurrency`, `user_agent`, `ignore_robots`, `from_sitemap`, `headers` (a mapping of names to values), `cookie` (a list), and `resolve` (a list), as the global options. A value of `headers` or `cookie` can have a placeholder `${NAME}` |
-| `site` | `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `site` |
+| `content` | `threshold`: the score below which a page pair is `changed`, from 0 to 1. The default is 0.95 |
+| `site` | `strict_trailing_slash`, `format`, `output`, `content_diff`, and `fail_on`, as the options of `site`. A path of `output` and `content_diff` is relative to the directory of the project file, and it must stay in it |
 | `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. A `host` on the origin of `sites.new` gets its `basic_auth` |
 
 The `crawl` section of a site, for example `sites.old.crawl`, overrides the `crawl` section for that site, key

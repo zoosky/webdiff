@@ -123,15 +123,15 @@ crates:
 
 | Directory   | Package            | Purpose                                                              |
 |-------------|--------------------|----------------------------------------------------------------------|
-| `webdiff/`  | `webdiff`          | The library: the crawl and its guard (`crawl/`, feature `crawl`), the inventory comparison (`inventory/`), the redirect check and its report (`redirects/`, the list check with feature `crawl`), the SEO metadata (`seo/`, feature `seo`), the main text of a page and its comparison (`content/`, feature `content`), the site comparison and its report (`site/`, features `crawl` and `seo`), HTTP utilities (`utils/`), and the error type (`error.rs`) |
+| `webdiff/`  | `webdiff`          | The library: the crawl and its guard (`crawl/`, feature `crawl`), the inventory comparison (`inventory/`), the redirect check and its report (`redirects/`, the list check with feature `crawl`), the SEO metadata (`seo/`, feature `seo`), the main text of a page and its comparison (`content/`, feature `content`), the site comparison and its report (`site/`, features `crawl` and `seo`, and its HTML templates in `site/templates/`, feature `html`), HTTP utilities (`utils/`), and the error type (`error.rs`) |
 | `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`. It reads the arguments and the project file, crawls and compares with the library, and writes the output |
 | `examples/` | `webdiff_examples` | Internal examples of the library (`crawl`, `site`), `publish = false` |
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
 | `bench/` | `webdiff-bench` | The benchmarks of the CLI and the library across releases, `publish = false`. See [Benchmarks](#benchmarks) |
 
 The `webdiff` crate has the Cargo features `crawl` (the module `webdiff::crawl`), `seo` (the module
-`webdiff::seo`), and `content` (the module `webdiff::content`), all on by default. With `crawl` and `seo`, it
-also has the module `webdiff::site`. Put a new optional
+`webdiff::seo`), `content` (the module `webdiff::content`), and `html` (the HTML pages of `webdiff::site`), all
+on by default. With `crawl` and `seo`, it also has the module `webdiff::site`. Put a new optional
 capability behind a feature (see [Feature gating](#feature-gating)). Each feature combination must compile,
 so the quality gate lints with `--all-features`, with the defaults, with no default features, and with each
 feature alone.

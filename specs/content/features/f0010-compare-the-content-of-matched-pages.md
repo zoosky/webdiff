@@ -1,7 +1,7 @@
 ---
 title: 'F0010: Compare the content of matched pages'
 alias: f0010
-state: in_progress
+state: done
 priority: p3
 complexity: high
 dependencies: [f0004]
@@ -10,14 +10,17 @@ file_refs:
   - webdiff/src/content/
   - webdiff/src/html.rs
   - webdiff/src/site/content.rs
+  - webdiff/src/site/html.rs
+  - webdiff/src/site/templates/content.html.j2
+  - cli/src/project/sections.rs
 related: [f0009, f0012, f0014, f0015]
 uid: 01a21f0e-67be-730d-b328-e93e670a5277
 ---
 
 # F0010: Compare the content of matched pages
 
-**Status:** In Progress. Step 1 (the module `webdiff::content`) is done (PR #42). Step 2 (the site
-check) is done (PR #44).
+**Status:** Done (2026-11-29). Step 1 (the module `webdiff::content`, PR #42), step 2 (the site
+check, PR #44), and step 3 (the CLI and the diff page).
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -260,6 +263,32 @@ The fixture comparison gives 6 `changed` pairs and the mojibake of
 `/faq.html`. The pair of `/de/produkte/` and `/de/products/` has the score
 1, so it is no result.
 
+## Step 3: the CLI and the diff page
+
+- `--fail-on content` gives exit status 1 for a `changed` pair, or for a
+  page with mojibake that its old page does not have.
+- `--content-diff <FILE>`, or `site.content_diff` of the project file,
+  writes the content diff page. A path of the project file must stay in its
+  directory, as `site.output` must.
+- The project file has `sites.old.content` and `sites.new.content`, with
+  `main_selector` and `exclude`, and `content.threshold`. A selector that is
+  not valid, and a threshold outside 0 to 1, are errors with their position
+  in the file.
+- The fallback notice of the CLI names `main_selector` of the project file.
+- The page is `site::Report::content_html`, behind the new Cargo feature
+  `html` (on by default). The feature also turns on `crawl`, `seo`, and
+  `content`, so `content` alone needs no template engine. f0014 can add the
+  other sections of the HTML report to it.
+- The template is MiniJinja 3 (`minijinja` with the features `serde` and
+  `builtins`), embedded with `include_str!`. It reads the JSON report and
+  computes nothing. An undefined value is an error, and a test renders the
+  page of the fixture sites.
+
+The page of the fixture sites marks "Friday." as removed and "Saturday." as
+added, strikes through the removed paragraph of `/about.html`, and marks
+"Ã¶ÃŸ" in the line of `/faq.html`. It has no script, style sheet, image,
+or other resource.
+
 ## Out of scope
 
 - Unicode normalization (NFC). Two texts with the same characters in other
@@ -275,5 +304,5 @@ The fixture comparison gives 6 `changed` pairs and the mojibake of
       that paragraph.
 - [x] A pair with different markup and the same text has the score 1.
 - [x] A fixture page with mojibake is reported.
-- [ ] The content diff page marks the removed and added words, and it opens
+- [x] The content diff page marks the removed and added words, and it opens
       with no network access.

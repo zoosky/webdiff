@@ -27,6 +27,7 @@ mod sections;
 
 use std::path::{Path, PathBuf};
 
+use webdiff::content::Selectors;
 use webdiff::inventory::MapRule;
 use webdiff::url::Url;
 use yqr::fidelity::Path as NodePath;
@@ -34,7 +35,7 @@ use yqr::fidelity::Path as NodePath;
 use crate::options::sub_command::{FailClass, Format, RedirectClass};
 pub use apply::Site;
 use reader::{Node, Reader};
-use sections::{read_crawl, read_redirects, read_rule, read_site, read_site_section};
+use sections::{read_content, read_crawl, read_redirects, read_rule, read_site, read_site_section};
 
 /// The name of the file that `webdiff init` writes with no `--output`.
 /// webdiff reads a project file only with `--config`: the user decided on
@@ -61,6 +62,14 @@ pub struct Project {
     pub old_crawl: Crawl,
     /// The `crawl` section of the new site, `sites.new.crawl`.
     pub new_crawl: Crawl,
+    /// The selectors of the main text of the old site,
+    /// `sites.old.content` (f0010).
+    pub old_selectors: Option<Selectors>,
+    /// The selectors of the main text of the new site,
+    /// `sites.new.content`.
+    pub new_selectors: Option<Selectors>,
+    /// The `content` section: the settings of the content check.
+    pub content: ContentSection,
     /// The mapping rules, in order.
     pub map: Option<Vec<MapRule>>,
     /// The crawl settings.
@@ -113,8 +122,17 @@ pub struct SiteSection {
     pub format: Option<Format>,
     /// `--output`, in the directory of the project file.
     pub output: Option<PathBuf>,
+    /// `--content-diff`, in the directory of the project file.
+    pub content_diff: Option<PathBuf>,
     /// `--fail-on`.
     pub fail_on: Option<Vec<FailClass>>,
+}
+
+/// The `content` section: the settings of the content check (f0010).
+#[derive(Debug, Default)]
+pub struct ContentSection {
+    /// The threshold of a `changed` page pair, from 0 to 1.
+    pub threshold: Option<f64>,
 }
 
 /// The `redirects` section: the options of `webdiff redirects`.
@@ -187,7 +205,11 @@ pub fn load(path: &Path) -> Result<Project, String> {
     // An output path of the file is relative to the directory of the file.
     let dir = path.parent().unwrap_or(Path::new(""));
     project.dir = dir.to_path_buf();
-    for output in [&mut project.site.output, &mut project.redirects.output] {
+    for output in [
+        &mut project.site.output,
+        &mut project.site.content_diff,
+        &mut project.redirects.output,
+    ] {
         if let Some(relative) = output.take() {
             *output = Some(dir.join(relative));
         }
@@ -208,20 +230,26 @@ pub fn load(path: &Path) -> Result<Project, String> {
 /// The project of the root mapping.
 fn read_project(reader: &Reader<'_>, root: &Node<'_>) -> Result<Project, String> {
     let mut project = Project::default();
-    for (key, node) in reader.mapping(root, &["sites", "map", "crawl", "site", "redirects"])? {
+    for (key, node) in reader.mapping(
+        root,
+        &["sites", "map", "crawl", "content", "site", "redirects"],
+    )? {
         match key {
             "sites" => {
                 for (site, node) in reader.mapping(&node, &["old", "new"])? {
-                    let (url, crawl) = read_site(reader, &node)?;
+                    let (url, crawl, selectors) = read_site(reader, &node)?;
                     if site == "old" {
                         project.old = Some(url);
                         project.old_crawl = crawl;
+                        project.old_selectors = selectors;
                     } else {
                         project.new = Some(url);
                         project.new_crawl = crawl;
+                        project.new_selectors = selectors;
                     }
                 }
             }
+            "content" => project.content = read_content(reader, &node)?,
             "map" => {
                 let rules = reader
                     .sequence(&node)?
@@ -364,6 +392,58 @@ mod tests {
             project.redirects.fail_on,
             Some(vec![RedirectClass::Loop, RedirectClass::Broken])
         );
+    }
+
+    #[test]
+    fn the_content_keys_are_read() {
+        let project = load_text(
+            "sites:\n  old:\n    url: https://www.old.example/\n    content:\n      main_selector: \"#content\"\n      exclude: [.cookie-banner, aside]\n\
+             \x20 new:\n    url: https://staging.new.example/\n    content:\n      main_selector: main\n\
+             content:\n  threshold: 0.9\n\
+             site:\n  content_diff: diff.html\n  fail_on: [missing, content]\n",
+        )
+        .unwrap();
+        let old = project.old_selectors.unwrap();
+        assert_eq!(old.main(), "#content");
+        assert_eq!(old.exclude(), [".cookie-banner", "aside"]);
+        assert_eq!(project.new_selectors.unwrap().main(), "main");
+        assert_eq!(project.content.threshold, Some(0.9));
+        assert!(project.site.content_diff.unwrap().ends_with("diff.html"));
+        assert_eq!(
+            project.site.fail_on,
+            Some(vec![FailClass::Missing, FailClass::Content])
+        );
+    }
+
+    #[test]
+    fn a_whole_threshold_is_valid() {
+        let project = load_text("content:\n  threshold: 1\n").unwrap();
+        assert_eq!(project.content.threshold, Some(1.0));
+    }
+
+    #[test]
+    fn a_selector_that_is_not_valid_is_an_error_at_its_position() {
+        let error = load_text(
+            "sites:\n  old:\n    url: https://www.old.example/\n    content:\n      exclude: [aside, \"div[\"]\n",
+        )
+        .unwrap_err();
+        // The position of the list: line 5, column 16.
+        assert!(error.contains("webdiff.yml:5:16:"), "{error}");
+        assert!(
+            error.contains("the selector `div[` is not valid"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_threshold_outside_0_to_1_is_an_error() {
+        for value in ["1.5", "-0.1", "high"] {
+            let error = load_text(&format!("content:\n  threshold: {value}\n")).unwrap_err();
+            assert!(
+                error.contains("`content.threshold` must be a number from 0 to 1"),
+                "{value}: {error}"
+            );
+        }
     }
 
     /// The expansion of the `password` of `text`, with `lookup`.

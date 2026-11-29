@@ -166,9 +166,10 @@ The crawl, the guard, and the sitemap reader moved from `cli/src/` to
 
 ## Step 4: the example
 
-`examples/site.rs` compares two sites through `webdiff::site` in 27 lines.
+`examples/site.rs` compares two sites through `webdiff::site` in 29 lines.
 It takes the old site, the new site, and the mapping rules from the command
-line, writes the text report, and exits with status 1 for a missing page.
+line. It writes the text report. The exit status is 1 for a missing page,
+and 2 for an error.
 The `crawl` example uses `webdiff::crawl` now, so the examples crate has no
 direct `spider` dependency.
 
@@ -177,7 +178,7 @@ direct `spider` dependency.
 - [x] `cli` uses only the public API of `webdiff`. It has no direct `spider`
       dependency (step 2).
 - [x] An example in `examples/` runs a site comparison through the library in
-      less than 30 lines: `examples/site.rs` has 27 lines (step 4).
+      less than 30 lines: `examples/site.rs` has 29 lines (step 4).
 - [x] `#![warn(missing_docs)]` is on, and `cargo doc` gives no warning
       (step 1).
 - [x] The public API has no `utils::log`, and no type or field that no code

@@ -19,10 +19,6 @@ publish = false
 maintenance = { status = "as-is" }
 
 [[example]]
-name = "example"
-path = "example.rs"
-
-[[example]]
 name = "crawl"
 path = "crawl.rs"
 
@@ -34,3 +30,8 @@ path = "site.rs"
 # The crawl and the site comparison of the examples.
 webdiff = { path = "../webdiff" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[dev-dependencies]
+# The tests run the examples against the fixture sites.
+tempfile = "3"
+webdiff-fixture-server = { path = "../fixture-server" }

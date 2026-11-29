@@ -1,11 +1,16 @@
-//! Compares an old site with a new site through the library, as `webdiff site` does.
-//! Usage: `cargo run --example site <OLD> <NEW> [FROM=TO ...]`.
-
+//! Compares two sites through the library, as `webdiff site` does: `site <OLD> <NEW> [FROM=TO ...]`.
+//! The exit status is 1 when the new site misses a page of the old site, and 2 for an error.
+use std::process::ExitCode;
 use webdiff::site::{Check, FailClass, Options, Site};
-use webdiff::url::Url;
-
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> ExitCode {
+    run().await.unwrap_or_else(|error| {
+        eprintln!("webdiff: {error}");
+        ExitCode::from(2)
+    })
+}
+
+async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let (Some(old), Some(new)) = (args.next(), args.next()) else {
         return Err("usage: site <OLD> <NEW> [FROM=TO ...]".into());
@@ -16,12 +21,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         fail_on: vec![FailClass::Missing],
         ..Options::default()
     };
-    let (old, new) = (Site::new(Url::parse(&old)?), Site::new(Url::parse(&new)?));
-    let report = Check::new(old, new, options)
-        .on_notice(|notice| eprintln!("{notice}"))
-        .run()
-        .await?;
+    let (old, new) = (Site::new(old.parse()?), Site::new(new.parse()?));
+    let check = Check::new(old, new, options).on_notice(|notice| eprintln!("{notice}"));
+    let report = check.run().await?;
     print!("{}", report.text());
-    // Exit status 1 when the new site misses a page of the old site.
-    std::process::exit(i32::from(report.failed()));
+    Ok(ExitCode::from(u8::from(report.failed())))
 }

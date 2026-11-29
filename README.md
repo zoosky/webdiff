@@ -42,4 +42,4 @@ commit the check and run it the same way each time. See
 
 ## How to run the examples
 
-    cargo run --example example
+    cargo run --example site https://www.old.example/ https://www.new.example/ /de/produkte/=/de/products/

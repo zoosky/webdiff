@@ -202,7 +202,7 @@ fn from_sitemap_finds_a_page_that_no_link_reaches() {
 }
 
 #[test]
-fn a_concurrency_of_0_is_an_error_and_1_crawls_each_page() {
+fn a_concurrency_below_2_is_an_error_and_2_crawls_each_page() {
     let site = |value: &str| {
         webdiff(&[
             "--concurrency",
@@ -221,13 +221,22 @@ fn a_concurrency_of_0_is_an_error_and_1_crawls_each_page() {
         "{}",
         stderr(&output)
     );
-    // b0020: with 1, spider 2.54.2 can end a run too early, and the crawl
-    // resumes it. So the comparison of the fixture sites is complete.
+    // b0020: with 1, spider 2.54.2 can end a crawl before it requests each
+    // page, so a crawl refuses 1 before it sends a request.
+    let output = site("1");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("--concurrency must be 2 or more for a crawl"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(stderr(&output).contains("spider-rs/spider#460"));
+    // With 2, the comparison of the fixture sites is complete.
     let old = FixtureServer::start("site-a").unwrap();
     let new = FixtureServer::start("site-b").unwrap();
     let output = webdiff(&[
         "--concurrency",
-        "1",
+        "2",
         "site",
         &old.url(),
         &new.url(),
@@ -383,17 +392,10 @@ fn the_project_file_checks_the_concurrency() {
         stderr(&output)
     );
 
-    // 1 is a valid value for a crawl too (b0020). The crawl of the closed
-    // port finds no page.
     let output = run("crawl:\n  concurrency: 1\n");
     assert_eq!(output.status.code(), Some(2));
     assert!(
-        !stderr(&output).contains("--concurrency must be"),
-        "{}",
-        stderr(&output)
-    );
-    assert!(
-        stderr(&output).contains("found no page"),
+        stderr(&output).contains("--concurrency must be 2 or more for a crawl"),
         "{}",
         stderr(&output)
     );

@@ -2,12 +2,11 @@
 title: 'B0020: A crawl with a concurrency limit below 4 loses pages'
 uid: 01a22631-c2dc-7368-acc4-a8ff61db310f
 alias: b0020
-state: resolved
+state: open
 priority: p3
 affects: cli
-fixed_in: 'PR #47'
+fixed_in: ""
 file_refs:
-  - webdiff/src/crawl/resume.rs
   - webdiff/src/crawl/mod.rs
   - webdiff/src/crawl/options.rs
   - webdiff/tests/crawl.rs
@@ -17,7 +16,8 @@ related: [b0013, f0008]
 
 # B0020: A crawl with a concurrency limit below 4 loses pages
 
-**Status:** Resolved (2026-11-29, PR #47)
+**Status:** Open. Since PR #47, a crawl needs 2 or more. A limit of 1 waits
+for a release of `spider` with spider-rs/spider#461.
 **Priority:** P3. `--concurrency` refuses the values that lose pages, so no
 result is wrong. But a small server cannot get a crawl of 1 request at a
 time.
@@ -86,38 +86,41 @@ not requested yet, so `links` is not empty at the check. The losses at a
 limit of 2 in the table of the Problem came from the crawl code before
 f0015, and they did not come back.
 
-## Resolution
+## Status
 
-- The user decided on 2026-11-29: a resume in webdiff, and a report to
-  `spider`.
 - **Upstream.** spider-rs/spider#460 reports the cause.
-  spider-rs/spider#461 fixes the check: when `links` and `set` are empty,
-  the loop moves the links of `stream` back into `links` and starts a new
-  round. Its test crawls a start page with 10 pages that have no links, with
-  a limit of 1. With the fix, the probe found each page at each limit.
-- **webdiff.** `webdiff/src/crawl/resume.rs` resumes the crawl after each run
-  of `spider`:
-  - The crawl collects the links of each page (`with_return_page_links`). It
-    resolves each `href` as `spider` does: with `convert_abs_path` of
-    `spider`, against the URL where the page is. A page with a `<base>`
-    element gives no links.
-  - After the run, the resume keeps the links on a host of the crawl, with
-    the scheme of the crawl, from `get_page_selectors` of `spider`, as
-    `parent_host_match` of `spider` decides. It gives the links that the
-    crawl did not request to a new run (`persist_links`), as
-    `--from-sitemap` does. A run that requests no new URL ends the resume.
-  - Each link passes the checks of `spider` again: `robots.txt`, the
-    patterns of `--exclude` and of the guard, `--include`, the depth, and the
-    limit.
-- The smallest `--concurrency` of a crawl is 1 now (`MIN_CONCURRENCY`).
-- Tests:
-  - `webdiff/tests/crawl.rs` crawls the site of 10 leaf pages with a limit
-    of 1 (each page, three runs), with a pattern of `exclude` (no request for
-    the pattern, and each page one time), and the generated site of 1,000
-    articles (the URLs at a limit of 1 are those at 16). Without the
-    resume, the first test gives 2 pages.
-  - `cli/tests/crawl_controls.rs` compares the fixture sites with
-    `--concurrency 1`.
-  - The CLI tests that count the requests of a crawl pass with no change, so
-    the resume sends no extra request at the default limit of 16.
-- When a release of `spider` has the fix, the resume can go.
+  spider-rs/spider#461 fixes the check of `crawl_concurrent_raw`: when
+  `links` and `set` are empty, the loop moves the links of `stream` back into
+  `links` and starts a new round. Its test crawls a start page with 10 pages
+  that have no links, with a limit of 1. With the fix, the probe found each
+  page at each limit.
+- **webdiff, PR #47.** The smallest `--concurrency` of a crawl is 2
+  (`MIN_CONCURRENCY`). The loop loses links only when no task runs while
+  links wait in `stream`. With 2 or more permits, a free permit takes the
+  next link of `stream` before the last task ends. The probes agree. A
+  limit of 1 stays refused, and the message names spider-rs/spider#460.
+- **Next step.** When a release of `spider` has the fix, update `spider`,
+  set `MIN_CONCURRENCY` to 1, and add a test with a limit of 1 on the site
+  of 10 leaf pages. Then this bug is resolved.
+
+## A resume in webdiff (not used)
+
+The user first decided on a resume in webdiff: after each run of `spider`,
+give the links that the crawl did not request to a new run. PR #47 had a
+first version. Its review found that it copies the link rules of `spider`
+wrongly in common cases:
+
+- After a start URL that redirects from `http://` to `https://`, `spider`
+  stores the links with the scheme of the redirect target. The resume took
+  the scheme of the start URL, so it could crawl the whole site again over
+  `http`, also at the default limit of 16.
+- `spider` resolves a relative link against the URL that it requested, and
+  a link with an absolute path against the domain of the crawl. The resume
+  used the redirect target of the page, so it could request pages that
+  `spider` does not request.
+- The resume took no links from a page with a `<base>` element, so a site
+  with `<base>` on each page still lost pages at a limit of 1.
+
+The fixture tests cannot show a redirect of the scheme, because the guard
+refuses it on loopback. The user then decided on 2026-11-29 for a minimum
+of 2, and no resume.

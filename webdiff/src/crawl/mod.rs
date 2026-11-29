@@ -35,7 +35,6 @@ mod from_sitemap;
 pub mod guard;
 mod options;
 mod outcome;
-mod resume;
 mod robots;
 pub mod sitemap;
 mod support;
@@ -106,8 +105,6 @@ pub struct Crawler {
     content: Option<Selectors>,
     /// The callback of the notices.
     notify: Notify,
-    /// True with [`Options::tld`], for the scope of the resume.
-    tld: bool,
 }
 
 impl Crawler {
@@ -187,8 +184,6 @@ impl Crawler {
         let mut website = Website::new(&plain);
 
         website.with_tld(options.tld);
-        // The resume of the crawl reads the links of each page (b0020).
-        website.with_return_page_links(true);
         website.with_concurrency_limit(Some(options.concurrency));
         // `configure_http_client_builder` below reads these settings. With no
         // user agent, spider sends a random user agent of a browser.
@@ -299,7 +294,6 @@ impl Crawler {
             #[cfg(feature = "content")]
             content: None,
             notify: Notify::default(),
-            tld: options.tld,
         })
     }
 
@@ -329,7 +323,6 @@ impl Crawler {
             #[cfg(feature = "content")]
             content,
             notify,
-            tld,
         } = self;
         guard.learn().await;
         if let Err(reason) = refuse_links(&mut website, &guard, blacklist) {
@@ -350,8 +343,6 @@ impl Crawler {
 
         let collected = Arc::new(Mutex::new(Crawl::default()));
         let sink = Arc::clone(&collected);
-        let found = resume::Found::default();
-        let links = found.clone();
         // True when the crawl reads the HTML of each page: for the metadata,
         // for the text, or for both.
         #[cfg(any(feature = "seo", feature = "content"))]
@@ -369,7 +360,6 @@ impl Crawler {
             reads
         };
         website.with_on_should_crawl_callback_closure(Some(move |page: &Page| {
-            links.add(page);
             let crawled = crawled_page(page);
             // The HTML of the page, one time for both parsers.
             // `get_html_cow` gives the text in the charset of the page, also
@@ -411,18 +401,13 @@ impl Crawler {
         }));
 
         website.crawl().await;
-        let crawled = || {
-            collected
+        if let Some(sitemap) = &from_sitemap {
+            let crawled = collected
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .pages
-                .len()
-        };
-        // spider can end a run before it requests each link (b0020).
-        resume::resume(&mut website, &found, tld, limit, &crawled).await;
-        if let Some(sitemap) = &from_sitemap {
-            from_sitemap::crawl(&mut website, sitemap, limit, crawled(), &notify, &found).await;
-            resume::resume(&mut website, &found, tld, limit, &crawled).await;
+                .len();
+            from_sitemap::crawl(&mut website, sitemap, limit, crawled, &notify).await;
         }
         robots::report_blocked(&website, &blocked, &notify);
 

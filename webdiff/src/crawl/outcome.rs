@@ -79,7 +79,9 @@ impl Crawl {
 pub enum NotStarted {
     /// [`Options::concurrency`](super::Options::concurrency) is less than
     /// `min`, [`MIN_CONCURRENCY`](super::MIN_CONCURRENCY).
-    #[error("the concurrency must be {min} or more for a crawl")]
+    #[error(
+        "the concurrency must be {min} or more for a crawl. With 1, spider 2.54.2 can end a crawl before it requests each page (spider-rs/spider#460)"
+    )]
     Concurrency {
         /// The smallest concurrency of a crawl.
         min: usize,

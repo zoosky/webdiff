@@ -13,7 +13,8 @@
 - `webdiff site` takes `OLD` and `NEW` from the project file when the command line has none.
 - New crawl controls (f0008), as global options and as keys of the `crawl` section of the project file:
   - `--concurrency <N>` sets the maximum number of requests of each crawl at the same time. The default
-    stays 16, and the smallest value is 1.
+    stays 16. A crawl refuses a value below 2, because a crawl of `spider` 2.54.2 with 1 can lose pages
+    (b0020). The redirect check of `webdiff redirects` accepts 1 or more.
   - `--user-agent <TEXT>` sets the `User-Agent` header. The default is `webdiff/<version>`. Before, the
     crawl sent a random user agent of a browser. A text with a control character is a usage error.
   - `--include <REGEX>` crawls only the URLs that match, and the start URL.
@@ -233,9 +234,8 @@ From the examples:
 
 ### Fixed
 
-- A crawl with a concurrency limit of 1 requests each page (b0020). `spider` 2.54.2 can end a run of the
-  crawl before it requests each link (spider-rs/spider#460). The crawl then resumes with the links that it
-  did not request, so `--concurrency 1` is valid for a crawl too.
+- A crawl accepts `--concurrency 2` and 3 (b0020). Only a limit of 1 can lose pages: `spider` 2.54.2 then
+  ends the crawl after the first page with no new link (spider-rs/spider#460).
 - `cargo test --workspace` gives no warning about unused dependencies of `webdiff-bench` (b0018). The tests
   also run each criterion benchmark one time, in the test mode of criterion.
 - The help of `--delay` has no typo, and the `webdiff` crate has real keywords, no `[badges]` table, and no

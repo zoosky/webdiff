@@ -76,7 +76,7 @@ async fn a_crawl_gives_its_notices_to_the_callback() {
 #[test]
 fn a_crawl_with_a_low_concurrency_does_not_start() {
     let options = Options {
-        concurrency: 0,
+        concurrency: 1,
         ..Options::default()
     };
 
@@ -88,7 +88,7 @@ fn a_crawl_with_a_low_concurrency_does_not_start() {
         Error::NotStarted { url, reason } => {
             // The URL of the error hides the password.
             assert_eq!(url, "https://review:***@staging.example/");
-            assert!(matches!(reason, NotStarted::Concurrency { min: 1 }));
+            assert!(matches!(reason, NotStarted::Concurrency { min: 2 }));
         }
         other => panic!("{other:?}"),
     }
@@ -117,13 +117,15 @@ fn leaves(dir: &std::path::Path) -> FixtureServer {
 }
 
 #[tokio::test]
-async fn a_crawl_with_a_concurrency_limit_of_1_requests_each_page() {
-    // spider 2.54.2 ends the run after the first page with no links, and
-    // the crawl resumes it (b0020, spider-rs/spider#460).
+async fn a_crawl_with_a_concurrency_limit_of_2_requests_each_page() {
+    // With 1, spider 2.54.2 ends the crawl after the first page with no
+    // links, and loses the other links of the batch (b0020,
+    // spider-rs/spider#460). With 2 or more, a task runs while the batch
+    // waits, so no link is lost.
     let dir = tempfile::tempdir().unwrap();
     let server = leaves(dir.path());
     let options = Options {
-        concurrency: 1,
+        concurrency: 2,
         ..Options::default()
     };
 
@@ -143,35 +145,7 @@ async fn a_crawl_with_a_concurrency_limit_of_1_requests_each_page() {
 }
 
 #[tokio::test]
-async fn the_resume_requests_no_url_that_the_crawl_refuses() {
-    let dir = tempfile::tempdir().unwrap();
-    let server = leaves(dir.path());
-    let options = Options {
-        concurrency: 1,
-        exclude: vec!["/p3\\.html".to_owned()],
-        ..Options::default()
-    };
-
-    let crawl = Crawler::new(&server.url_for("/"), &options)
-        .unwrap()
-        .run()
-        .await;
-
-    assert_eq!(crawl.pages.len(), 10);
-    let requested = server.requested_paths();
-    assert!(
-        !requested.iter().any(|path| path == "/p3.html"),
-        "{requested:?}"
-    );
-    // Each page one time: the resume does not request a page again.
-    let mut unique = requested.clone();
-    unique.sort();
-    unique.dedup();
-    assert_eq!(unique.len(), requested.len(), "{requested:?}");
-}
-
-#[tokio::test]
-async fn a_large_crawl_with_a_concurrency_limit_of_1_is_complete() {
+async fn a_large_crawl_with_a_concurrency_limit_of_2_is_complete() {
     use webdiff_fixture_server::generated::{self, OLD};
 
     let dir = tempfile::tempdir().unwrap();
@@ -197,9 +171,9 @@ async fn a_large_crawl_with_a_concurrency_limit_of_1_is_complete() {
         urls
     };
 
-    let one = urls(1).await;
+    let two = urls(2).await;
     let default = urls(16).await;
 
-    assert!(one.len() >= expected.old_pages, "{}", one.len());
-    assert_eq!(one, default);
+    assert!(two.len() >= expected.old_pages, "{}", two.len());
+    assert_eq!(two, default);
 }

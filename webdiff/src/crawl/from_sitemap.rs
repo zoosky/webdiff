@@ -7,7 +7,6 @@ use spider::hashbrown::HashSet;
 use spider::website::Website;
 
 use super::credentials::with_credentials_of;
-use super::resume::Found;
 use super::{Notice, Notify};
 use crate::utils::shown;
 
@@ -40,15 +39,12 @@ pub struct Sitemap {
 ///
 /// A sitemap that cannot be read, or that lists no URL on the origin of the
 /// crawl, gives a notice. Then the crawl keeps the pages of the first run.
-/// The URLs of the run go into `found`, so the resume can request them when
-/// `spider` ends the run too early (b0020).
 pub async fn crawl(
     website: &mut Website,
     sitemap: &Sitemap,
     limit: Option<u32>,
     crawled: usize,
     notify: &Notify,
-    found: &Found,
 ) {
     let remaining = limit.map(|limit| (limit as usize).saturating_sub(crawled));
     if remaining == Some(0) {
@@ -94,7 +90,6 @@ pub async fn crawl(
         // has none, so it needs one more.
         website.with_limit(u32::try_from(remaining + 1).unwrap_or(u32::MAX));
     }
-    found.extend(links.iter().map(|link| link.inner().to_string()));
     website.set_extra_links(links);
     website.persist_links();
     website.crawl().await;

@@ -117,7 +117,7 @@ quality"). It crawls websites and compares two pages or two sites. It is built o
 Development toolchain: Rust 1.100.1, pinned in `rust-toolchain.toml`. rustup selects it for each cargo
 command in the workspace. Do not pass `+<toolchain>` to cargo, except for an MSRV check.
 
-Rust workspace, edition 2024, `rust-version = 1.100`, resolver 3. Resolver 3 prefers dependency versions
+Rust workspace, edition 2024, `rust-version = 1.100.1`, resolver 3. Resolver 3 prefers dependency versions
 that fit `rust-version`. `rust-version` is the minimum supported version, not the development toolchain. The
 crates:
 
@@ -214,7 +214,7 @@ commands. Run the whole gate before each push:
 | `clippy-all-features` | clippy with `--all-features`. Code in `#[cfg(feature = "...")]` compiles only when its feature is on |
 | `test` | `cargo nextest run --workspace` (unit and integration tests), then `cargo test --workspace --doc` (doctests, which nextest does not run) |
 | `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings` |
-| `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names (1.100.0) |
+| `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names (1.100.1) |
 | `specs` | `accent validate` and `accent build` of the specs site |
 
 Each job uses its own cargo target directory when its settings differ (`target/`, `target-all-features/`,

@@ -84,3 +84,10 @@ Delivered in PR #11 on 2026-11-28.
 - `/code-review` of the PR found 1 important problem and 6 nits, all in the
   docs. The PR corrects all of them. The important one: the merge command
   did not make sure that CI passed.
+
+## Later change
+
+On 2026-11-29, the user moved `rust-version` to 1.100.1, the version of the
+development toolchain. So the `msrv` job checks the workspace on Rust
+1.100.1, and a machine needs no second toolchain for it. `cargo update`
+then updated `ipnet` to 2.12.3 and `ua_generator` to 0.5.92.

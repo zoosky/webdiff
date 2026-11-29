@@ -7,7 +7,7 @@ authors = [
 description = "Benchmarks of the webdiff CLI and library across releases."
 license = "MIT"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.100.1"
 publish = false
 
 [dependencies]

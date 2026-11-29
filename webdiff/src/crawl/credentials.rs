@@ -13,12 +13,12 @@
 //! origin of the start URL (see `Guard::with_credentials`). reqwest removes
 //! the header on a redirect to an other host, port, or scheme.
 
+use crate::reqwest::header::{AUTHORIZATION, COOKIE, HeaderMap, HeaderValue};
+use crate::url::Url;
 use base64::Engine;
 use percent_encoding::percent_decode_str;
-use webdiff::reqwest::header::{AUTHORIZATION, COOKIE, HeaderMap, HeaderValue};
-use webdiff::url::Url;
 
-use crate::options::Cli;
+use super::Header;
 
 /// `url` with no user name and no password, and the value of the
 /// `Authorization` header of its credentials. A URL with no credentials,
@@ -53,8 +53,11 @@ pub fn split(url: &str) -> (String, Option<HeaderValue>) {
     (parsed.into(), Some(value))
 }
 
-/// The headers of a crawl or a check, from `--header` and `--cookie`, and
-/// the Basic Auth of a start URL (f0008, b0021).
+/// The headers of a crawl or a check, from [`Options::headers`] and
+/// [`Options::cookies`], and the Basic Auth of a start URL (f0008, b0021).
+///
+/// [`Options::headers`]: super::Options::headers
+/// [`Options::cookies`]: super::Options::cookies
 #[derive(Clone, Debug, Default)]
 pub struct Access {
     /// The headers that go to each request, also to an other origin. The
@@ -82,59 +85,77 @@ impl Access {
     }
 }
 
-/// The headers of `cli`, with `basic`, the Basic Auth of a start URL (see
-/// [`split`]). The cookies of `--cookie` are one `Cookie` header. Each value
-/// is sensitive, so no log shows it.
-///
-/// # Errors
-///
-/// Returns a message for the user when a header name comes two times, or
-/// when the credentials come two times: Basic Auth and an `Authorization`
-/// header, or `--cookie` and a `Cookie` header.
-pub fn access(cli: &Cli, basic: Option<HeaderValue>) -> Result<Access, String> {
-    let mut access = Access::default();
-    for (index, header) in cli.headers.iter().enumerate() {
-        // The default headers of reqwest keep one value for each name, so a
-        // second value would replace the first with no message.
-        if cli.headers[..index]
-            .iter()
-            .any(|other| other.name == header.name)
-        {
-            return Err(format!(
-                "the header `{}` comes two times. Give it one time",
-                header.name
-            ));
+/// Why [`Access::new`] refuses the headers.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum AccessError {
+    /// A header name comes two times. The default headers of reqwest keep
+    /// one value for each name, so a second value would replace the first
+    /// with no message.
+    #[error("the header `{0}` comes two times. Give it one time")]
+    DuplicateHeader(String),
+    /// The start URL has Basic Auth, and an `Authorization` header comes too.
+    #[error(
+        "the start URL has a user name or a password, and an Authorization header comes too. Give the credentials one time"
+    )]
+    TwoAuthorizations,
+    /// The cookies come as cookies and as a `Cookie` header.
+    #[error(
+        "the cookies come as a cookie option and as a Cookie header. Give them in one form only, not both"
+    )]
+    TwoCookies,
+    /// The joined cookies are not a valid header value.
+    #[error("the cookies are not a valid header value")]
+    InvalidCookie,
+}
+
+impl Access {
+    /// The headers of `headers` and `cookies`, with `basic`, the Basic Auth
+    /// of a start URL (see [`split`]). The cookies are one `Cookie` header.
+    /// Each value is sensitive, so no log shows it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AccessError`] when a header name comes two times, or when
+    /// the credentials come two times: Basic Auth and an `Authorization`
+    /// header, or cookies and a `Cookie` header.
+    pub fn new(
+        headers: &[Header],
+        cookies: &[String],
+        basic: Option<HeaderValue>,
+    ) -> Result<Self, AccessError> {
+        let mut access = Self::default();
+        for (index, header) in headers.iter().enumerate() {
+            if headers[..index]
+                .iter()
+                .any(|other| other.name == header.name)
+            {
+                return Err(AccessError::DuplicateHeader(header.name.to_string()));
+            }
+            let map = if header.is_credential() {
+                &mut access.private
+            } else {
+                &mut access.public
+            };
+            map.append(header.name.clone(), header.value.clone());
         }
-        let map = if header.is_credential() {
-            &mut access.private
-        } else {
-            &mut access.public
-        };
-        map.append(header.name.clone(), header.value.clone());
-    }
-    if let Some(basic) = basic {
-        if access.private.contains_key(AUTHORIZATION) {
-            return Err(
-                "the start URL has a user name or a password, and an Authorization header comes too. Give the credentials one time"
-                    .to_owned(),
-            );
+        if let Some(basic) = basic {
+            if access.private.contains_key(AUTHORIZATION) {
+                return Err(AccessError::TwoAuthorizations);
+            }
+            access.private.insert(AUTHORIZATION, basic);
         }
-        access.private.insert(AUTHORIZATION, basic);
-    }
-    if !cli.cookies.is_empty() {
-        if access.private.contains_key(COOKIE) {
-            return Err(
-                "the cookies come as a cookie option and as a Cookie header. Give them in one form only, not both"
-                    .to_owned(),
-            );
+        if !cookies.is_empty() {
+            if access.private.contains_key(COOKIE) {
+                return Err(AccessError::TwoCookies);
+            }
+            let mut cookie = HeaderValue::from_str(&cookies.join("; "))
+                .map_err(|_| AccessError::InvalidCookie)?;
+            cookie.set_sensitive(true);
+            access.private.insert(COOKIE, cookie);
         }
-        // `parse_cookie` checked each cookie, so the joined text is valid.
-        let mut cookie = HeaderValue::from_str(&cli.cookies.join("; "))
-            .map_err(|_| "the cookies are not a valid header value".to_owned())?;
-        cookie.set_sensitive(true);
-        access.private.insert(COOKIE, cookie);
+        Ok(access)
     }
-    Ok(access)
 }
 
 /// Gives `url` the user name and the password of `from`, when `url` has

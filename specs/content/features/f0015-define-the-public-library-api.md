@@ -10,6 +10,8 @@ file_refs:
   - webdiff/src/lib.rs
   - webdiff/src/error.rs
   - webdiff/src/utils/mod.rs
+  - webdiff/src/crawl/mod.rs
+  - cli/src/crawl.rs
   - cli/Cargo.toml
 related: [f0004, f0006, b0008, f0016]
 uid: 01a21f0e-67c1-7776-a8de-50263ba43201
@@ -17,8 +19,8 @@ uid: 01a21f0e-67c1-7776-a8de-50263ba43201
 
 # F0015: Define the public library API
 
-**Status:** In progress. Step 1, the hygiene, is done (PR #34). Steps 2 to 4
-are open.
+**Status:** In progress. Step 1, the hygiene, is done (PR #34). Step 2, the
+crawl of the library, is done. Steps 3 and 4 are open.
 **Priority:** P2
 **Dependencies:** f0003
 
@@ -87,10 +89,31 @@ The user decided on 2026-11-29:
   needs only the inventory comparison disables it with
   `default-features = false`.
 
+## Step 2: the crawl of the library
+
+The crawl, the guard, and the sitemap reader moved from `cli/src/` to
+`webdiff::crawl`, behind the feature `crawl`:
+
+- `Crawler::new(url, &Options)` and `Crawler::run` replace `crawl::prepare`
+  and `crawl::crawl` of the CLI. `Options` has the crawl settings, so the
+  library does not know the command line.
+- The library prints nothing (AGENTS.md rule 9). A notice of a crawl goes
+  to the callback of `Crawler::on_notice`, at the time that it occurs. A
+  `Crawl-delay` notice comes before the first page, so a callback can show
+  it before a slow crawl.
+- A crawl that cannot start is `Error::NotStarted` with a `NotStarted`
+  reason. The reasons name the fields of `Options`. `cli/src/crawl.rs` gives
+  the same messages as before, with the names of the options of the command
+  line.
+- `crawl::guard`, `crawl::sitemap`, and `crawl::credentials` are public,
+  because the redirect check and the file check of the CLI use them. Step 3
+  moves these checks into the library. Then step 3 decides which of these
+  modules stay public.
+
 ## Acceptance criteria
 
-- [ ] `cli` uses only the public API of `webdiff`. It has no direct `spider`
-      dependency.
+- [x] `cli` uses only the public API of `webdiff`. It has no direct `spider`
+      dependency (step 2).
 - [ ] An example in `examples/` runs a site comparison through the library in
       less than 30 lines.
 - [x] `#![warn(missing_docs)]` is on, and `cargo doc` gives no warning

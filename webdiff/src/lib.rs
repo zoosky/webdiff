@@ -9,12 +9,16 @@
 //!   matched, missing, and new.
 //! - The fetch of one page ([`utils::fetch_page_html_raw`]).
 //! - The check of the redirects of old URLs ([`redirects`]).
+//! - The crawl of a site, with a guard against requests to internal
+//!   services (`crawl`, with the Cargo feature `crawl`, on by default).
 //! - The SEO metadata of a page, and the comparison of a page pair
 //!   (`seo`, with the Cargo feature `seo`).
 
 /// The fetch of one page ([`utils::fetch_page_html_raw`]).
 pub mod utils;
 
+#[cfg(feature = "crawl")]
+pub mod crawl;
 mod error;
 pub mod inventory;
 
@@ -33,6 +37,12 @@ pub use reqwest;
 /// With this re-export, a user of webdiff can name it with no own `url`
 /// dependency.
 pub use url;
+
+/// The regular expression crate. The [`crawl`] API takes its `RegexSet`
+/// for the patterns of the URLs that a crawl or a check does not request.
+/// With this re-export, a user of webdiff can make one with no own `regex`
+/// dependency.
+pub use regex;
 
 pub use error::{Error, Result};
 

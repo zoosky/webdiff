@@ -38,8 +38,25 @@ serde_json = { version = "1", optional = true }
 # The HTML5 entities of a page, for example `&eacute;`. spider has the crate
 # in the tree already.
 quick-xml = { version = "0.41", optional = true, features = ["escape-html"] }
+# The crawler of the module `webdiff::crawl` (the feature `crawl`).
+# `headers` keeps the response headers of each page, for the content type.
+# `dns_cache` gives the DNS cache that the guard of the crawl wraps (b0014).
+# `regex` makes the blacklist of spider a set of regular expressions, for the
+# links that the crawl must not follow (b0019).
+spider = { version = "2", optional = true, features = ["headers", "dns_cache", "regex"] }
+# The proxy matcher of reqwest, so the guard of the crawl knows the proxy
+# hosts (b0014), and its URI type.
+hyper-util = { version = "0.1", optional = true, features = ["client-proxy", "client-proxy-system"] }
+http = { version = "1", optional = true }
+# The Basic Auth header of a start URL with credentials (b0021).
+base64 = { version = "0.23", optional = true }
 
 [features]
+default = ["crawl"]
+# The module `webdiff::crawl`: the crawl of a site with the guard against
+# requests to internal services, and the reader of a sitemap. Turn it off
+# with `default-features = false` for the inventory comparison only.
+crawl = ["dep:spider", "dep:hyper-util", "dep:http", "dep:base64"]
 # The module `webdiff::seo`: the SEO metadata of a page, and the comparison
 # of an old page with its new page.
 seo = ["dep:lol_html", "dep:serde_json", "dep:quick-xml"]

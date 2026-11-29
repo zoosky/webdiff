@@ -10,6 +10,8 @@ use regex::RegexSet;
 use webdiff::inventory::{CrawledPage, Inventory, Normalizer};
 use webdiff::url::Url;
 
+use webdiff::crawl::sitemap::{self, Fetch};
+
 use crate::crawl::{self, shown};
 use crate::options::Cli;
 
@@ -74,8 +76,8 @@ pub async fn old_urls(
         Source::File(path) => from_file(path)?,
         Source::Sitemap(url) => {
             let cli = options(url);
-            let (_, basic) = crate::crawl::credentials::split(url.as_str());
-            let mut access = crate::crawl::credentials::access(cli, basic)
+            let (_, basic) = webdiff::crawl::credentials::split(url.as_str());
+            let mut access = crawl::access(cli, basic)
                 .map_err(|reason| format!("The redirect check cannot start: {reason}."))?;
             // The URL of the sitemap has the credentials, and reqwest sends
             // them. The header is for the check of the conflict.
@@ -89,8 +91,10 @@ pub async fn old_urls(
             // `sites.old.crawl.exclude`.
             let exclude = RegexSet::new(&cli.exclude)
                 .map_err(|error| format!("The patterns of --exclude are not valid: {error}."))?;
-            crate::sitemap::urls(url, url, &crate::sitemap::Fetch::of(cli, access), &exclude)
-                .await?
+            let fetch = Fetch::of(&crawl::options(cli), access);
+            sitemap::urls(url, url, &fetch, &exclude)
+                .await
+                .map_err(|error| crawl::sentence(&error))?
         }
         Source::Crawl(url) => from_crawl(url, options(url)).await?,
     };
@@ -147,7 +151,7 @@ fn from_file(path: &PathBuf) -> Result<Vec<Url>, String> {
 async fn from_crawl(start: &Url, cli: &Cli) -> Result<Vec<Url>, String> {
     let crawler = crawl::prepare(start.as_str(), cli)?;
     let crawl = crawl::crawl(crawler).await;
-    let message = crawl.failure_message(&shown(start));
+    let message = crawl::failure_message(&crawl, &shown(start));
     let inventory = Inventory::new(start, crawl.pages);
     let pages: Vec<Url> = inventory
         .pages()

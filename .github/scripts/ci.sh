@@ -161,8 +161,10 @@ job_clippy() {
     cargo clippy --workspace --all-targets -- -D warnings || return 1
     # The CLI turns on the feature `seo` of the library, and the workspace
     # build unifies the features. So the library alone shows that it builds
-    # with its default features.
-    cargo clippy -p webdiff --all-targets -- -D warnings
+    # with its default features, and with none: a user of the inventory
+    # comparison only turns off the feature `crawl`.
+    cargo clippy -p webdiff --all-targets -- -D warnings || return 1
+    cargo clippy -p webdiff --all-targets --no-default-features -- -D warnings
 }
 
 job_clippy_all_features() {

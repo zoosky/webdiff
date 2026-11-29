@@ -1,26 +1,28 @@
-//! The second run of a crawl with `--from-sitemap` (f0008): the crawl also
+//! The second run of a crawl with `from_sitemap` (f0008): the crawl also
 //! requests the URLs of `/sitemap.xml` that no link reaches.
 
+use crate::url::Url;
 use spider::CaseInsensitiveString;
 use spider::hashbrown::HashSet;
 use spider::website::Website;
-use webdiff::url::Url;
 
 use super::credentials::with_credentials_of;
-use super::shown;
+use super::{Notice, Notify};
+use crate::utils::shown;
 
-/// The settings of `--from-sitemap` for one crawl.
+/// The settings of [`Options::from_sitemap`](super::Options::from_sitemap)
+/// for one crawl.
 pub struct Sitemap {
     /// The start URL, in the form that spider stores, with the credentials
     /// that the user gave.
     pub start: Url,
-    /// The patterns of `--exclude`.
+    /// The patterns of [`Options::exclude`](super::Options::exclude).
     pub exclude: regex::RegexSet,
     /// The settings of the client of the sitemap reader.
-    pub fetch: crate::sitemap::Fetch,
+    pub fetch: crate::crawl::sitemap::Fetch,
 }
 
-/// The second run of a crawl with `--from-sitemap`: `website` crawls the
+/// The second run of a crawl with `from_sitemap`: `website` crawls the
 /// URLs of the sitemap that the first run did not reach, and the links of
 /// their pages. So the crawl finds the pages that no link reaches. `crawled`
 /// is the number of pages of the first run.
@@ -31,14 +33,19 @@ pub struct Sitemap {
 ///
 /// The run uses the chained crawl of `spider` (`persist_links`): it keeps
 /// the visited URLs, and it does not request the start URL again. Each URL
-/// passes the checks of `spider`, so `robots.txt`, `--exclude`, `--include`,
-/// `--depth`, and the guard apply. With `--limit`, the two runs together
+/// passes the checks of `spider`, so `robots.txt`, `exclude`, `include`,
+/// `depth`, and the guard apply. With a `limit`, the two runs together
 /// request no more pages than the limit.
 ///
 /// A sitemap that cannot be read, or that lists no URL on the origin of the
-/// crawl, gives a message on stderr. Then the crawl keeps the pages of the
-/// first run.
-pub async fn crawl(website: &mut Website, sitemap: &Sitemap, limit: Option<u32>, crawled: usize) {
+/// crawl, gives a notice. Then the crawl keeps the pages of the first run.
+pub async fn crawl(
+    website: &mut Website,
+    sitemap: &Sitemap,
+    limit: Option<u32>,
+    crawled: usize,
+    notify: &Notify,
+) {
     let remaining = limit.map(|limit| (limit as usize).saturating_sub(crawled));
     if remaining == Some(0) {
         return;
@@ -49,24 +56,28 @@ pub async fn crawl(website: &mut Website, sitemap: &Sitemap, limit: Option<u32>,
     };
     // The guard of the sitemap has the start URL of the user as its start, so
     // the landed origin gets no trust of its own.
-    let urls =
-        match crate::sitemap::urls(&location, &sitemap.start, &sitemap.fetch, &sitemap.exclude)
-            .await
-        {
-            Ok(urls) => urls,
-            Err(message) => {
-                eprintln!("webdiff: {message} The crawl uses no URL of the sitemap.");
-                return;
-            }
-        };
+    let urls = match crate::crawl::sitemap::urls(
+        &location,
+        &sitemap.start,
+        &sitemap.fetch,
+        &sitemap.exclude,
+    )
+    .await
+    {
+        Ok(urls) => urls,
+        Err(error) => {
+            notify.send(Notice::SitemapUnreadable(error));
+            return;
+        }
+    };
     let listed = urls.len();
     let (links, other_origins) = links(urls, &base, &website.get_links());
     if listed > 0 && other_origins == listed {
-        eprintln!(
-            "webdiff: the sitemap {} lists no URL on {}, so the crawl uses none of its {listed} URLs.",
-            shown(&location),
-            base.origin().ascii_serialization()
-        );
+        notify.send(Notice::SitemapOffOrigin {
+            sitemap: shown(&location),
+            origin: base.origin().ascii_serialization(),
+            listed,
+        });
     }
     // With no extra links, `spider` would crawl the start URL again.
     if links.is_empty() {

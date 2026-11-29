@@ -57,7 +57,8 @@ cargo doc-md -p spider -p reqwest
   manifest".
 - `--workspace` documents only the library crates `webdiff` and
   `webdiff-fixture-server`, and their normal dependencies. It skips the
-  binary crates and the dev-dependencies, so it does not document `spider`.
+  binary crates and the dev-dependencies, so it does not document `yqr`,
+  the YAML reader of the CLI.
 - Do not use `--include-private` for a dependency. It adds the private
   items, and the files do not mark them. Code that calls a private item does
   not compile.
@@ -104,7 +105,7 @@ cargo doc-md -p spider -p reqwest
 
 | Crate | Purpose in webdiff | Folder |
 |-------|--------------------|--------|
-| `spider` | The crawler of the CLI and the examples | `target/doc-md/spider/` |
+| `spider` | The crawler of `webdiff::crawl` and of the examples | `target/doc-md/spider/` |
 | `reqwest` | The HTTP client of the library | `target/doc-md/reqwest/` |
 | `tokio` | The async runtime | `target/doc-md/tokio/` |
 | `url` | The URL type of `webdiff::inventory` | `target/doc-md/url/` |

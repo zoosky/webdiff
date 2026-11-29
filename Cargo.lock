@@ -612,18 +612,13 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 name = "cli"
 version = "0.1.0"
 dependencies = [
- "base64 0.23.1",
  "clap",
  "env_logger",
  "futures-util",
- "http",
- "hyper-util",
  "percent-encoding",
- "proptest",
  "regex",
  "serde",
  "serde_json",
- "spider",
  "tempfile",
  "tokio",
  "webdiff",
@@ -4572,7 +4567,10 @@ dependencies = [
 name = "webdiff"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
+ "http",
+ "hyper-util",
  "lol_html",
  "percent-encoding",
  "proptest",
@@ -4580,6 +4578,7 @@ dependencies = [
  "regex",
  "reqwest 0.13.5",
  "serde_json",
+ "spider",
  "tempfile",
  "thiserror",
  "tokio",

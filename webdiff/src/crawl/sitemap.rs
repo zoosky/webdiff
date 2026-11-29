@@ -1,50 +1,63 @@
-//! The reader of a sitemap: the URLs of `sitemap.xml`, for the source of
-//! `webdiff redirects --from` (f0005) and for `--from-sitemap` (f0008).
-
-use std::time::Duration;
+//! The reader of a sitemap and of `robots.txt`, with the guard of the crawl:
+//! the URLs of `sitemap.xml`, for the source of `webdiff redirects --from`
+//! (f0005), for [`Options::from_sitemap`] (f0008), and for the comparison of
+//! the files of two sites (f0023).
+//!
+//! # Example
+//!
+//! ```no_run
+//! use webdiff::crawl::Options;
+//! use webdiff::crawl::credentials::Access;
+//! use webdiff::crawl::sitemap::{self, Fetch};
+//! use webdiff::url::Url;
+//!
+//! # async fn run() -> webdiff::Result<()> {
+//! let start = Url::parse("https://www.example.com/").unwrap();
+//! let url = start.join("/sitemap.xml").unwrap();
+//! let fetch = Fetch::of(&Options::default(), Access::default());
+//! let urls = sitemap::urls(&url, &start, &fetch, &webdiff::regex::RegexSet::empty()).await?;
+//! println!("{} URLs", urls.len());
+//! # Ok(())
+//! # }
+//! ```
 
 use regex::RegexSet;
-use webdiff::reqwest::ClientBuilder;
-use webdiff::url::Url;
-use webdiff::utils::fetch_page_html_raw;
+use reqwest::ClientBuilder;
+use url::Url;
 
-use crate::crawl::credentials::Access;
-use crate::crawl::shown;
-use crate::guard;
-use crate::options::Cli;
-use crate::options::access::Resolve;
+use super::credentials::{Access, with_credentials_of};
+use super::{Options, Resolve, guard};
+use crate::Error;
+use crate::utils::{DEFAULT_TIMEOUT, fetch_page_html_raw, shown};
 
-/// The settings of the client of the sitemap reader: the global options of
-/// the requests.
+/// The settings of the client of the sitemap reader: the options of the
+/// requests.
 #[derive(Clone, Debug)]
 pub struct Fetch {
-    /// True for `--accept-invalid-certs`.
+    /// True to accept a TLS certificate that is not valid.
     pub accept_invalid_certs: bool,
     /// The `User-Agent` header.
     pub user_agent: String,
-    /// The headers of `--header` and `--cookie`.
+    /// The headers of each request.
     pub access: Access,
-    /// The addresses of `--resolve`.
+    /// The addresses that replace the DNS answers of their hosts.
     pub resolve: Vec<Resolve>,
 }
 
 impl Fetch {
-    /// The settings of `cli`, with the headers of `access`.
-    pub fn of(cli: &Cli, access: Access) -> Self {
+    /// The settings of `options`, with the headers of `access`.
+    pub fn of(options: &Options, access: Access) -> Self {
         Self {
-            accept_invalid_certs: cli.accept_invalid_certs,
-            user_agent: crate::crawl::user_agent(cli).to_owned(),
+            accept_invalid_certs: options.accept_invalid_certs,
+            user_agent: options.user_agent.clone(),
             access,
-            resolve: cli.resolve.clone(),
+            resolve: options.resolve.clone(),
         }
     }
 }
 
 /// The largest number of sitemaps that a sitemap index can give.
-const SITEMAP_LIMIT: usize = 50;
-
-/// The time limit of the fetch of one sitemap.
-const TIMEOUT: Duration = Duration::from_secs(30);
+pub const SITEMAP_LIMIT: usize = 50;
 
 /// The URLs of the sitemap at `url`. A sitemap index gives the URLs of its
 /// sitemaps, for one level and at most [`SITEMAP_LIMIT`] sitemaps.
@@ -55,19 +68,26 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// a crawl landed. The guard decides about such a `url` as about a
 /// redirect, so it gets no trust of its own. A sitemap of an index is a URL
 /// of the site, and the guard decides about it in the same way. So a sitemap
-/// on an internal service of an other host is an error.
+/// on an internal service of an other host is an error. `user` has the
+/// patterns of [`Options::exclude`]: the guard refuses a redirect to a URL
+/// that matches one.
+///
+/// # Errors
+///
+/// Returns [`Error::Sitemap`] when the guard refuses `url` or a sitemap of
+/// the index, when a request fails, or for a status other than 2xx.
 pub async fn urls(
     url: &Url,
     start: &Url,
     fetch: &Fetch,
     user: &RegexSet,
-) -> Result<Vec<Url>, String> {
+) -> Result<Vec<Url>, Error> {
     match listing(url, start, fetch, user).await? {
         Listing::Urls(urls) => Ok(urls),
-        Listing::NotFound(status) => Err(format!(
-            "The sitemap {} cannot be read: HTTP {status}.",
-            shown(url)
-        )),
+        Listing::NotFound(status) => Err(Error::Sitemap {
+            url: shown(url),
+            reason: format!("HTTP {status}"),
+        }),
     }
 }
 
@@ -89,8 +109,11 @@ pub async fn listing(
     start: &Url,
     fetch: &Fetch,
     user: &RegexSet,
-) -> Result<Listing, String> {
-    let fail = |reason: String| format!("The sitemap {} cannot be read: {reason}.", shown(url));
+) -> Result<Listing, Error> {
+    let fail = |reason: String| Error::Sitemap {
+        url: shown(url),
+        reason,
+    };
     let (client, guard) = client(url, start, fetch, user).await.map_err(&fail)?;
     let document = match file_with(&client, url).await.map_err(&fail)? {
         File::Text(text) => text,
@@ -105,14 +128,13 @@ pub async fn listing(
         // A sitemap of the index on the origin of `url` gets its
         // credentials, for a staging site behind Basic Auth.
         if sitemap.origin() == url.origin() {
-            crate::crawl::credentials::with_credentials_of(&mut sitemap, url);
+            with_credentials_of(&mut sitemap, url);
         }
         guard.check_redirect(&sitemap, 1).map_err(|reason| {
-            format!(
-                "The sitemap index {} lists {}, and the guard refuses it: {reason}.",
-                shown(url),
+            fail(format!(
+                "the index lists {}, and the guard refuses it: {reason}",
                 shown(&sitemap)
-            )
+            ))
         })?;
         let document = fetch_sitemap(&client, &sitemap).await?;
         urls.extend(locations(&document));
@@ -137,15 +159,13 @@ pub enum File {
 ///
 /// # Errors
 ///
-/// Returns a message for the user when the guard refuses `url`, when the
+/// Returns [`Error::RobotsTxt`] when the guard refuses `url`, when the
 /// request fails, or for a status other than 2xx, 4xx, and 5xx.
-pub async fn robots(
-    url: &Url,
-    start: &Url,
-    fetch: &Fetch,
-    user: &RegexSet,
-) -> Result<File, String> {
-    let fail = |reason: String| format!("The file {} cannot be read: {reason}.", shown(url));
+pub async fn robots(url: &Url, start: &Url, fetch: &Fetch, user: &RegexSet) -> Result<File, Error> {
+    let fail = |reason: String| Error::RobotsTxt {
+        url: shown(url),
+        reason,
+    };
     let (client, _guard) = client(url, start, fetch, user).await.map_err(&fail)?;
     file_with(&client, url).await.map_err(&fail)
 }
@@ -156,7 +176,7 @@ pub async fn robots(
 /// # Errors
 ///
 /// Returns the reason when the request fails, or for an other status.
-async fn file_with(client: &webdiff::Client, url: &Url) -> Result<File, String> {
+async fn file_with(client: &crate::Client, url: &Url) -> Result<File, String> {
     // The report has the cause, for example a timeout.
     let page = fetch_page_html_raw(url.as_str(), client)
         .await
@@ -185,12 +205,12 @@ async fn client(
     start: &Url,
     fetch: &Fetch,
     user: &RegexSet,
-) -> Result<(webdiff::Client, guard::Guard), String> {
+) -> Result<(crate::Client, guard::Guard), String> {
     let builder = ClientBuilder::new()
         .danger_accept_invalid_certs(fetch.accept_invalid_certs)
         .user_agent(&fetch.user_agent)
         .default_headers(fetch.access.all())
-        .timeout(TIMEOUT);
+        .timeout(DEFAULT_TIMEOUT);
     let (builder, guard) = guard::apply(
         builder,
         start,
@@ -219,8 +239,11 @@ async fn client(
 }
 
 /// The text of the sitemap at `url`.
-async fn fetch_sitemap(client: &webdiff::Client, url: &Url) -> Result<String, String> {
-    let fail = |reason: String| format!("The sitemap {} cannot be read: {reason}.", shown(url));
+async fn fetch_sitemap(client: &crate::Client, url: &Url) -> Result<String, Error> {
+    let fail = |reason: String| Error::Sitemap {
+        url: shown(url),
+        reason,
+    };
     let page = fetch_page_html_raw(url.as_str(), client)
         .await
         .map_err(|error| fail(error.report()))?;
@@ -276,8 +299,8 @@ mod tests {
         let url = Url::parse("http://93.184.215.15/sitemap.xml").unwrap();
         let mut access = Access::default();
         access.private.insert(
-            webdiff::reqwest::header::COOKIE,
-            webdiff::reqwest::header::HeaderValue::from_static("session=abc"),
+            crate::reqwest::header::COOKIE,
+            crate::reqwest::header::HeaderValue::from_static("session=abc"),
         );
         let fetch = Fetch {
             accept_invalid_certs: false,
@@ -288,7 +311,8 @@ mod tests {
 
         let error = urls(&url, &start, &fetch, &RegexSet::empty())
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .to_string();
 
         assert!(error.contains("does not leave its origin"), "{error}");
     }
@@ -309,7 +333,8 @@ mod tests {
         };
         let error = urls(&url, &start, &fetch, &RegexSet::empty())
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .to_string();
 
         assert!(error.contains("the guard refuses it"), "{error}");
     }

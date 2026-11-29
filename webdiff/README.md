@@ -26,6 +26,26 @@ assert_eq!(result.matched.len(), 2);
 assert!(result.missing.is_empty() && result.new.is_empty());
 ```
 
+The `crawl` module (the Cargo feature `crawl`, on by default) crawls a site, with a guard against requests to
+internal services. A page of a site cannot send the crawl to a cloud metadata service, for example. The crawl
+obeys `robots.txt` by default.
+
+```rust
+use webdiff::crawl::{Crawler, Options};
+
+async fn pages() -> webdiff::Result<usize> {
+    let options = Options {
+        limit: Some(100),
+        ..Options::default()
+    };
+    let crawl = Crawler::new("https://www.example.com/", &options)?
+        .on_notice(|notice| eprintln!("{notice}"))
+        .run()
+        .await;
+    Ok(crawl.pages.len())
+}
+```
+
 The `seo` module (the Cargo feature `seo`) reads the SEO metadata of a page, and compares an old page with
 its new page: the title, the meta description, the meta robots value, the canonical and `hreflang` links,
 the first `<h1>`, the Open Graph fields, and the JSON-LD types.

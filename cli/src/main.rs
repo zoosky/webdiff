@@ -1,5 +1,4 @@
 mod crawl;
-mod guard;
 pub mod options;
 mod output;
 mod page;
@@ -7,7 +6,6 @@ mod project;
 mod redirects;
 mod report;
 mod site;
-mod sitemap;
 
 use clap::Parser;
 use options::sub_command::{FailClass, Format, RedirectClass};
@@ -309,7 +307,9 @@ fn site_options(
         }
         options.push(cli);
     }
-    if options.iter().any(|cli| !cli.resolve.is_empty()) && !guard::proxy_hosts().is_empty() {
+    if options.iter().any(|cli| !cli.resolve.is_empty())
+        && !webdiff::crawl::guard::proxy_hosts().is_empty()
+    {
         eprintln!(
             "webdiff: a proxy is set, and a proxy resolves the host names itself. So --resolve has no effect for the requests through the proxy."
         );

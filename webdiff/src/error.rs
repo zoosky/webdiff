@@ -57,6 +57,35 @@ pub enum Error {
         /// The size limit, in bytes.
         limit: usize,
     },
+    /// A crawl cannot start (see
+    /// [`Crawler::new`](crate::crawl::Crawler::new)).
+    #[cfg(feature = "crawl")]
+    #[error("the crawl of {url} cannot start: {reason}")]
+    NotStarted {
+        /// The start URL, with its password hidden.
+        url: String,
+        /// The reason.
+        reason: crate::crawl::NotStarted,
+    },
+    /// A sitemap cannot be read (see [`crate::crawl::sitemap`]).
+    #[cfg(feature = "crawl")]
+    #[error("the sitemap {url} cannot be read: {reason}")]
+    Sitemap {
+        /// The URL of the sitemap, with its password hidden.
+        url: String,
+        /// The reason, for example `HTTP 500`.
+        reason: String,
+    },
+    /// A `robots.txt` cannot be read (see
+    /// [`sitemap::robots`](crate::crawl::sitemap::robots)).
+    #[cfg(feature = "crawl")]
+    #[error("the file {url} cannot be read: {reason}")]
+    RobotsTxt {
+        /// The URL of the file, with its password hidden.
+        url: String,
+        /// The reason, for example a refusal of the guard.
+        reason: String,
+    },
     /// A mapping rule is not valid (see
     /// [`MapRule`](crate::inventory::MapRule)).
     #[error(transparent)]

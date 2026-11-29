@@ -8,7 +8,7 @@ complexity: low
 dependencies: [f0008]
 acceptance: []
 file_refs:
-  - cli/src/crawl/robots.rs
+  - webdiff/src/crawl/robots.rs
   - cli/src/site.rs
 related: [f0006, f0008]
 ---
@@ -29,7 +29,7 @@ With the default `--fail-on missing`, the check fails, although the page can
 exist on the new site.
 
 f0008 gives a message on stderr with the number of disallowed URLs of each
-crawl (`cli/src/crawl/robots.rs`), but the report does not say which pages
+crawl (`webdiff/src/crawl/robots.rs`), but the report does not say which pages
 are concerned. The review of PR #27 found this.
 
 ## Proposal

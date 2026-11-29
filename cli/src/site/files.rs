@@ -16,9 +16,11 @@ use webdiff::seo::robots::Robots;
 use webdiff::url::Url;
 
 use super::seo::SiteProblem;
-use crate::crawl::{self, credentials, shown};
+use webdiff::crawl::credentials;
+use webdiff::crawl::sitemap::{self, Fetch, File, Listing};
+
+use crate::crawl::{self, shown};
 use crate::options::Cli;
-use crate::sitemap::{self, Fetch, File, Listing};
 
 /// The sitemap of one site.
 #[derive(Default)]
@@ -55,7 +57,7 @@ pub async fn read(start: &Url, origin: &Url, options: &Cli) -> Files {
     if base.origin() == start.origin() {
         credentials::with_credentials_of(&mut base, start);
     }
-    let access = match credentials::access(options, None) {
+    let access = match crawl::access(options, None) {
         Ok(access) => access,
         Err(reason) => {
             eprintln!(
@@ -65,7 +67,7 @@ pub async fn read(start: &Url, origin: &Url, options: &Cli) -> Files {
             return Files::default();
         }
     };
-    let fetch = Fetch::of(options, access);
+    let fetch = Fetch::of(&crawl::options(options), access);
     let exclude = RegexSet::new(&options.exclude).unwrap_or_else(|_| RegexSet::empty());
     let (Ok(robots_url), Ok(sitemap_url)) = (base.join("/robots.txt"), base.join("/sitemap.xml"))
     else {
@@ -85,16 +87,22 @@ pub async fn read(start: &Url, origin: &Url, options: &Cli) -> Files {
             );
             Some(Robots::disallow_all())
         }
-        Err(message) => {
-            eprintln!("webdiff: {message} The comparison of the robots.txt files has no effect.");
+        Err(error) => {
+            eprintln!(
+                "webdiff: {} The comparison of the robots.txt files has no effect.",
+                crawl::sentence(&error)
+            );
             None
         }
     };
     let sitemap = match sitemap {
         Ok(Listing::Urls(urls)) => Sitemap::Urls(urls),
         Ok(Listing::NotFound(status)) => Sitemap::NotFound(status),
-        Err(message) => {
-            eprintln!("webdiff: {message} The comparison of the sitemaps has no effect.");
+        Err(error) => {
+            eprintln!(
+                "webdiff: {} The comparison of the sitemaps has no effect.",
+                crawl::sentence(&error)
+            );
             Sitemap::Unknown
         }
     };

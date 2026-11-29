@@ -70,6 +70,6 @@ Step 4 of f0015 (PR #39) fixed each part of the problem:
   the exit statuses, and the rule to crawl only sites that you may test.
 - `examples/tests/examples.rs` runs both examples against the fixture sites.
 
-PR #39 did not update this record. The pull request of this record moves
+PR #39 did not update this record. PR #40 records the fix, and it moves
 the rule about the sites to the top of `examples/README.md`, so it applies
 to both examples.

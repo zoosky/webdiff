@@ -100,9 +100,12 @@ and it compares:
 
 - their page inventories,
 - the SEO metadata of each page pair,
+- the main text of each page pair, and the mojibake of the new site (with the feature `content`),
 - their `robots.txt` files and their sitemaps.
 
-The report gives JSON or text, as `webdiff site` writes them.
+The report gives JSON or text, as `webdiff site` writes them. `Check::with_selectors` gives the selectors of
+the main text of each site, and `Check::with_content_threshold` the score below which a pair is `changed`
+(default 0.95).
 
 ```rust
 use webdiff::site::{Check, FailClass, Options, Site};

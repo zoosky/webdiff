@@ -47,6 +47,8 @@ use spider::website::Website;
 use url::Url;
 
 use crate::Error;
+#[cfg(feature = "content")]
+use crate::content::{Selectors, Text};
 use crate::inventory::CrawledPage;
 #[cfg(feature = "seo")]
 use crate::seo::Metadata;
@@ -95,6 +97,10 @@ pub struct Crawler {
     /// True when the crawl reads the SEO metadata of each page.
     #[cfg(feature = "seo")]
     metadata: bool,
+    /// The selectors of the main text of each page, or `None` when the crawl
+    /// does not read the text.
+    #[cfg(feature = "content")]
+    content: Option<Selectors>,
     /// The callback of the notices.
     notify: Notify,
 }
@@ -128,6 +134,15 @@ impl Crawler {
     #[cfg(feature = "seo")]
     pub fn with_metadata(mut self) -> Self {
         self.metadata = true;
+        self
+    }
+
+    /// Makes the crawl read the main text of each HTML page with a 2xx
+    /// status, with `selectors`, from the HTML that it has already, with no
+    /// extra request (f0010). The text is in [`Crawl::content`].
+    #[cfg(feature = "content")]
+    pub fn with_content(mut self, selectors: Selectors) -> Self {
+        self.content = Some(selectors);
         self
     }
 
@@ -274,6 +289,8 @@ impl Crawler {
             credentials: access.has_credentials(),
             #[cfg(feature = "seo")]
             metadata: false,
+            #[cfg(feature = "content")]
+            content: None,
             notify: Notify::default(),
         })
     }
@@ -301,6 +318,8 @@ impl Crawler {
             credentials,
             #[cfg(feature = "seo")]
             metadata,
+            #[cfg(feature = "content")]
+            content,
             notify,
         } = self;
         guard.learn().await;
@@ -322,26 +341,45 @@ impl Crawler {
 
         let collected = Arc::new(Mutex::new(Crawl::default()));
         let sink = Arc::clone(&collected);
+        // True when the crawl reads the HTML of each page: for the metadata,
+        // for the text, or for both.
+        #[cfg(any(feature = "seo", feature = "content"))]
+        let reads_html = {
+            #[cfg_attr(not(all(feature = "seo", feature = "content")), allow(unused_mut))]
+            let mut reads = false;
+            #[cfg(feature = "seo")]
+            {
+                reads |= metadata;
+            }
+            #[cfg(feature = "content")]
+            {
+                reads |= content.is_some();
+            }
+            reads
+        };
         website.with_on_should_crawl_callback_closure(Some(move |page: &Page| {
             let crawled = crawled_page(page);
-            // The parse runs before the lock, so it does not block the other
-            // crawl tasks. `get_html_cow` gives the text in the charset of
-            // the page, also for a page that is not UTF-8.
-            #[cfg(feature = "seo")]
-            let fields = crawled
+            // The HTML of the page, one time for both parsers.
+            // `get_html_cow` gives the text in the charset of the page, also
+            // for a page that is not UTF-8, so it can decode the whole page.
+            #[cfg(any(feature = "seo", feature = "content"))]
+            let html = crawled
                 .as_ref()
-                .filter(|crawled| {
-                    metadata
-                        && crawled.is_success()
-                        && crawled
-                            .content_type
-                            .as_deref()
-                            .is_some_and(|kind| kind.to_ascii_lowercase().contains("html"))
-                })
-                .map(|crawled| {
-                    let location = crawled.location().clone();
-                    let fields = Metadata::parse(page.get_html_cow().as_bytes(), &location);
-                    (location, fields)
+                .filter(|crawled| reads_html && crawled.is_success() && is_html(crawled))
+                .map(|crawled| (crawled.location().clone(), page.get_html_cow()));
+            // The parses run before the lock, so they do not block the other
+            // crawl tasks.
+            #[cfg(feature = "seo")]
+            let fields = html.as_ref().filter(|_| metadata).map(|(location, html)| {
+                (location.clone(), Metadata::parse(html.as_bytes(), location))
+            });
+            // The main text of the page (f0010).
+            #[cfg(feature = "content")]
+            let text = html
+                .as_ref()
+                .zip(content.as_ref())
+                .map(|((location, html), selectors)| {
+                    (location.clone(), Text::extract(html.as_bytes(), selectors))
                 });
             let mut crawl = sink.lock().unwrap_or_else(PoisonError::into_inner);
             if crawl.first_error.is_none() {
@@ -350,6 +388,10 @@ impl Crawler {
             #[cfg(feature = "seo")]
             if let Some((location, fields)) = fields {
                 crawl.metadata.insert(location, fields);
+            }
+            #[cfg(feature = "content")]
+            if let Some((location, text)) = text {
+                crawl.content.insert(location, text);
             }
             crawl.pages.extend(crawled);
             // True: follow the links of the page.
@@ -421,6 +463,16 @@ fn refuse_links(
     let blacklist: Vec<CompactString> = patterns.into_iter().map(CompactString::from).collect();
     website.with_blacklist_url(Some(blacklist));
     Ok(())
+}
+
+/// True when the content type of `crawled` is HTML, so the crawl reads its
+/// metadata and its text.
+#[cfg(any(feature = "seo", feature = "content"))]
+fn is_html(crawled: &CrawledPage) -> bool {
+    crawled
+        .content_type
+        .as_deref()
+        .is_some_and(|kind| kind.to_ascii_lowercase().contains("html"))
 }
 
 /// The crawled page of a `spider` page, or `None` when its URL is not

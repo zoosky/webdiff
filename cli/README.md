@@ -30,8 +30,8 @@ A page is a response with a 2xx status. A broken link (for example a 404) is not
 page on an other host, for example the target of a link that redirects to another site, is not part of the
 comparison. The output says how many of these pages the comparison ignores.
 
-The text output (`--format text`, the default) has one line for each missing page, each new page, and each
-SEO result, and the counts. It lists the first 20 entries of each class, and says how many other entries
+The text output (`--format text`, the default) has one line for each missing page, each new page, each SEO
+result, and each content result, and the counts. It lists the first 20 entries of each class, and says how many other entries
 there are:
 
 ```text
@@ -39,7 +39,8 @@ Compared 9 pages of https://www.old.example/ with 9 pages of https://www.new.exa
 missing  https://www.old.example/team.html -> https://www.new.example/team.html (not found in the crawl)
 new      https://www.new.example/blog/
 seo      https://www.old.example/about.html -> https://www.new.example/about.html: title changed from "About us" to "About Example Shop"
-Matched: 8. Missing: 1. New: 1. SEO: 1.
+content  https://www.old.example/about.html -> https://www.new.example/about.html: the text changed, score 0.81 (1 removed line)
+Matched: 8. Missing: 1. New: 1. SEO: 1. Content: 1.
 ```
 
 `--format json` writes the full JSON report (see [JSON report](#json-report)). `--output <FILE>` writes the
@@ -85,6 +86,27 @@ and the comparison names the rule.
 
 The SEO results do not change the exit status by default. `--fail-on missing,seo` gives exit status 1 for an
 SEO result too.
+
+### Page content
+
+A page can exist on the new site and still have lost content: a paragraph, the rows of a table, or its special
+characters. So `webdiff site` also compares the main text of each matched page pair (f0010). The crawl reads
+the text from the HTML of each page, so the check sends no extra request.
+
+- The text comes from the `main` element of each page. It has one line for each block element, for example a
+  paragraph, a list item, or a table cell.
+- The text has no `script`, `style`, embedded content, menus, or hidden elements.
+- A page with no `main` element gives the text of the whole page, with no `header`, `nav`, `footer`, and
+  `aside`. A line on stderr gives the number of these page pairs.
+- The score compares the words of the two texts, from 0 to 1. The same text in other markup has the score 1,
+  so a redesign alone gives no result.
+- A pair with a score below 0.95 is `changed`. A pair with a score from 0.95 to 1 (not 1) is `edited`. The
+  text output lists the changed pairs with their score, and the count of the edited pairs.
+- A page of the new site with mojibake is a result, for example `GrÃ¶ÃŸe` in place of `Größe`. The result
+  tells when the old page has the same mojibake, because then the migration did not cause it.
+
+The JSON report has the diff of each pair. The diff has the changed lines with two lines of context, and it
+marks the removed and added words of each changed line. The content results do not change the exit status.
 
 ### Mapping rules
 
@@ -149,13 +171,17 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `command` | `site` |
 | `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, `other_hosts` (the crawled URLs on other hosts, which the comparison ignores), `limit` (the page limit of its crawl, or `null`), and `limit_reached` (`true` when the crawl stopped at `--limit`) |
 | `options` | `rules` (the mapping rules in the form `FROM=TO`, in order), `trailing_slash` (`ignore` or `keep`), and `limit` (the page limit of both crawls, or `null` when there is none or when each site has its own limit) |
-| `summary` | The counts `matched`, `missing`, `new`, and `seo` |
+| `summary` | The counts `matched`, `missing`, `new`, `seo`, and `content` (the `changed` pairs, and the pages with mojibake that their old page does not have) |
 | `fail_on` | The classes of `--fail-on`. `--fail-on none` gives `[]` |
 | `failed` | `true` when the exit status is 1 |
 | `results.matched` | `old`, `new` (the URL on the new site that matched the expected URL), and `redirect` (the final URL when `new` redirects, else `null`) |
 | `results.missing` | `old`, `expected` (the expected URL on the new site), and `status` (its HTTP status, or `null` when the crawl did not find it) |
 | `results.new` | `url` |
 | `results.seo` | One list for each field of the SEO metadata (`title`, `description`, `robots`, `canonical`, `hreflang`, `h1`, `og_title`, `og_description`, `og_image`, and `json_ld`), also an empty list. Each entry has `old`, `new`, `change` (`changed`, `missing_on_new`, or `new_on_new`), `old_value`, and `new_value` |
+| `results.content` | `threshold` (the score below which a pair is `changed`), `compared` (the pairs with a text on both sides), and `fallback` (the pairs whose text comes from the whole page) |
+| `results.content.changed`, `results.content.edited` | The pairs whose words differ, by score: `old`, `new`, `score` (from 0 to 1), `old_source` and `new_source` (`main` or `body`), `truncated` (`true` when a text was longer than 512 KiB), and `diff` |
+| `diff` of a pair | `truncated` (`true` when the diff had more than 200 lines), and `hunks`: lists of lines, each with `kind` (`same`, `removed`, or `added`), `old_line` and `new_line` (from 1, or `null`), and `spans`. A span has `text` and `changed` (`true` for removed or added text) |
+| `results.content.mojibake` | The pages of the new site with mojibake: `url`, `on_old_page` (`true` when each finding is also on an old page of the page), and `findings`. A finding has `kind` (`encoding` or `replacement`), `line`, `text` (the broken text), `repaired` (or `null`), and `before` and `after` (the context) |
 | `results.seo.checks` | The problems of the new site: `check` (`canonical_other_host`, `noindex`, `duplicate_title`, `robots_disallow`, `sitemap_missing`, `sitemap_broken`, or `no_sitemap`), `pages` (URLs of the new site), and `detail` (the canonical link, the meta robots value, the title, the rule of `robots.txt`, the old URL of `sitemap_missing`, or the HTTP status) |
 
 The lists are sorted by URL. Each URL hides its password (`***`), as in the text output.

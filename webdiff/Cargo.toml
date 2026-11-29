@@ -58,8 +58,9 @@ http = { version = "1", optional = true }
 # The Basic Auth header of a start URL with credentials (b0021).
 base64 = { version = "0.23", optional = true }
 # `join!` runs the crawls of two sites at the same time. `fs` reads the file
-# of the old URLs of a redirect check.
-tokio = { version = "1", optional = true, features = ["macros", "fs"] }
+# of the old URLs of a redirect check. `rt` gives `spawn_blocking`, for the
+# comparison of the texts of a site check (f0010).
+tokio = { version = "1", optional = true, features = ["macros", "fs", "rt"] }
 # `buffered` runs the redirect checks of a list at the same time, in their
 # order.
 futures-util = { version = "0.3", optional = true, default-features = false, features = ["alloc"] }

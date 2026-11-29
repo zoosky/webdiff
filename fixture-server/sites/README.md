@@ -23,6 +23,8 @@ agree.
 | New page | none | `/blog/` |
 | Changed title | `/about.html`: "About us" | `/about.html`: "About Example Shop" (the `<h1>` stays "About us") |
 | Changed paragraph | `/contact.html`: "Call us from Monday to Friday." | "Call us from Monday to Saturday." |
+| Removed paragraph | `/about.html`: "We answer each mail in one day." | `/about.html`: none |
+| Other markup, same text | `/de/produkte/`: `main`, `h1`, `p` | `/de/products/`: more wrappers, classes, and a `span`, with the same text |
 | Broken link | none | `/news/2024.html` links to `/news/2023.html`, which gives 404 |
 | Link to the old host | none | `/legal.html` links to `http://old.example/legal.html` |
 | Mojibake | `/faq.html`: "Größe" | `/faq.html`: "GrÃ¶ÃŸe" |

@@ -69,6 +69,14 @@ pub enum Error {
         /// The error of the parser.
         reason: String,
     },
+    /// The threshold of the content check is not from 0 to 1 (see
+    /// [`site::Check::with_content_threshold`](crate::site::Check::with_content_threshold)).
+    #[cfg(all(feature = "crawl", feature = "seo", feature = "content"))]
+    #[error("the threshold of the content check must be from 0 to 1, not {value}")]
+    Threshold {
+        /// The threshold that the caller gave.
+        value: f64,
+    },
     /// A crawl cannot start (see
     /// [`Crawler::new`](crate::crawl::Crawler::new)).
     #[cfg(feature = "crawl")]

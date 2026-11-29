@@ -11,7 +11,7 @@ pub const TEXT_LIST_LIMIT: usize = 20;
 
 /// The text summary of `report`: a header line, the notes about the crawls,
 /// one line for each of the first [`TEXT_LIST_LIMIT`] missing pages, new
-/// pages, and SEO results, and the counts.
+/// pages, SEO results, and content results, and the counts.
 pub(super) fn text(report: &Report) -> String {
     let comparison = &report.comparison;
     // A write to a String does not fail.
@@ -45,7 +45,9 @@ pub(super) fn text(report: &Report) -> String {
     }
     more(&mut out, comparison.new.len(), "new page");
     super::seo::text(&mut out, &report.seo);
-    let _ = writeln!(
+    #[cfg(feature = "content")]
+    super::content::text(&mut out, &report.content);
+    let _ = write!(
         out,
         "Matched: {}. Missing: {}. New: {}. SEO: {}.",
         comparison.matched.len(),
@@ -53,6 +55,9 @@ pub(super) fn text(report: &Report) -> String {
         comparison.new.len(),
         report.seo.count()
     );
+    #[cfg(feature = "content")]
+    let _ = write!(out, " Content: {}.", report.content.count());
+    out.push('\n');
     out
 }
 
@@ -103,6 +108,16 @@ fn entries(count: usize, noun: &str) -> String {
         format!("1 {noun}")
     } else {
         format!("{count} {noun}s")
+    }
+}
+
+/// "1 page pair" or "N page pairs".
+#[cfg(feature = "content")]
+pub(super) fn pairs(count: usize) -> String {
+    if count == 1 {
+        "1 page pair".to_owned()
+    } else {
+        format!("{count} page pairs")
     }
 }
 

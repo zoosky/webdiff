@@ -7,6 +7,8 @@
 //! - their page inventories ([`crate::inventory`]): the matched, missing,
 //!   and new pages,
 //! - the SEO metadata of each matched page pair ([`crate::seo`]),
+//! - the main text of each matched page pair, and the mojibake of the new
+//!   site ([`crate::content`], with the feature `content`),
 //! - their `robots.txt` files and their sitemaps.
 //!
 //! The [`Report`] has the results, as JSON ([`Report::to_json`]) or as text
@@ -31,6 +33,8 @@
 //! # }
 //! ```
 
+#[cfg(feature = "content")]
+pub mod content;
 mod files;
 mod json;
 pub mod seo;
@@ -93,15 +97,23 @@ pub enum FailClass {
     /// An SEO result: a difference of a page pair, or a problem of the new
     /// site.
     Seo,
+    /// A content result: a page pair whose text changed below the threshold,
+    /// or a page of the new site with mojibake that its old page does not
+    /// have (f0010).
+    #[cfg(feature = "content")]
+    Content,
 }
 
 impl FailClass {
-    /// The name of the class in the report: `missing`, `new`, or `seo`.
+    /// The name of the class in the report: `missing`, `new`, `seo`, or
+    /// `content`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Missing => "missing",
             Self::New => "new",
             Self::Seo => "seo",
+            #[cfg(feature = "content")]
+            Self::Content => "content",
         }
     }
 }
@@ -170,6 +182,19 @@ pub enum Notice {
         /// The origin of the crawl.
         origin: String,
     },
+    /// No element matched the main selector on one site or both, for some
+    /// compared page pairs. Their text comes from the whole page, with no
+    /// `header`, `nav`, `footer`, and `aside` (f0010).
+    #[cfg(feature = "content")]
+    #[error(
+        "in {pairs} of {compared} compared page pairs, no element matched the main selector on a site. Their text comes from the whole page, with no header, nav, footer, and aside"
+    )]
+    ContentFallback {
+        /// The number of these pairs.
+        pairs: usize,
+        /// The number of compared pairs.
+        compared: usize,
+    },
 }
 
 /// A callback of the notices of a comparison (see [`Check::on_notice`]).
@@ -198,17 +223,73 @@ pub struct Check {
     options: Options,
     /// The callback of the notices.
     notify: Notify,
+    /// The settings of the content check (f0010).
+    #[cfg(feature = "content")]
+    content: ContentSettings,
+}
+
+/// The settings of the content check of a comparison (f0010).
+#[cfg(feature = "content")]
+#[derive(Clone, Debug)]
+struct ContentSettings {
+    /// The selectors of the main text of the old site.
+    old: crate::content::Selectors,
+    /// The selectors of the main text of the new site.
+    new: crate::content::Selectors,
+    /// The threshold of a `changed` pair.
+    threshold: f64,
+}
+
+#[cfg(feature = "content")]
+impl Default for ContentSettings {
+    fn default() -> Self {
+        Self {
+            old: crate::content::Selectors::default(),
+            new: crate::content::Selectors::default(),
+            threshold: content::DEFAULT_THRESHOLD,
+        }
+    }
 }
 
 impl Check {
-    /// The comparison of `old` with `new`, with `options`.
+    /// The comparison of `old` with `new`, with `options`. With the feature
+    /// `content`, the main text of each page is in its `main` element, and
+    /// the threshold of a `changed` pair is 0.95. [`Check::with_selectors`]
+    /// and [`Check::with_content_threshold`] change them.
     pub fn new(old: Site, new: Site, options: Options) -> Self {
         Self {
             old,
             new,
             options,
             notify: Notify::default(),
+            #[cfg(feature = "content")]
+            content: ContentSettings::default(),
         }
+    }
+
+    /// The selectors of the main text of the pages of the old site and of
+    /// the new site (f0010). Each site has its own, because a redesign
+    /// changes the markup.
+    #[cfg(feature = "content")]
+    pub fn with_selectors(
+        mut self,
+        old: crate::content::Selectors,
+        new: crate::content::Selectors,
+    ) -> Self {
+        self.content.old = old;
+        self.content.new = new;
+        self
+    }
+
+    /// The threshold of a `changed` page pair, from 0 to 1: a pair whose text
+    /// has a lower score is `changed`, and a pair with this score or a higher
+    /// one, below 1, is `edited` (f0010). The default is
+    /// [`content::DEFAULT_THRESHOLD`], 0.95. [`Check::run`] refuses a value
+    /// outside 0 to 1.
+    #[cfg(feature = "content")]
+    pub fn with_content_threshold(mut self, threshold: f64) -> Self {
+        self.content.threshold = threshold;
+        self
     }
 
     /// Gives each notice of the comparison to `callback`, at the time that
@@ -229,13 +310,17 @@ impl Check {
     /// [`Error::NotStarted`] when a crawl cannot start, and
     /// [`Error::NoPage`] when a crawl finds no page with a 2xx status on the
     /// origin of its site. Then the site cannot be reached, and a comparison
-    /// would report each page of the other site as missing or new.
+    /// would report each page of the other site as missing or new. With the
+    /// feature `content`, returns [`Error::Threshold`] before a request when
+    /// the threshold of [`Check::with_content_threshold`] is not from 0 to 1.
     pub async fn run(self) -> Result<Report, Error> {
         let Self {
             old,
             new,
             options,
             notify,
+            #[cfg(feature = "content")]
+                content: settings,
         } = self;
         for site in [&old, &new] {
             if !matches!(site.start.scheme(), "http" | "https") || !site.start.has_host() {
@@ -244,6 +329,12 @@ impl Check {
                 });
             }
         }
+        #[cfg(feature = "content")]
+        if !(0.0..=1.0).contains(&settings.threshold) {
+            return Err(Error::Threshold {
+                value: settings.threshold,
+            });
+        }
         let prepare = |site: &Site| -> Result<Crawler, Error> {
             let notify = notify.clone();
             Ok(Crawler::new(site.start.as_str(), &site.options)?
@@ -251,7 +342,20 @@ impl Check {
                 .on_notice(move |notice| notify.send(Notice::Crawl(notice.clone()))))
         };
         let (old_crawler, new_crawler) = (prepare(&old)?, prepare(&new)?);
-        let (old_crawl, new_crawl) = tokio::join!(old_crawler.run(), new_crawler.run());
+        #[cfg(feature = "content")]
+        let (old_crawler, new_crawler) = (
+            old_crawler.with_content(settings.old.clone()),
+            new_crawler.with_content(settings.new.clone()),
+        );
+        #[cfg_attr(not(feature = "content"), allow(unused_mut))]
+        let (mut old_crawl, mut new_crawl) = tokio::join!(old_crawler.run(), new_crawler.run());
+        // The texts of the pages are only for the content results, so the
+        // report does not keep them.
+        #[cfg(feature = "content")]
+        let texts = (
+            std::mem::take(&mut old_crawl.content),
+            std::mem::take(&mut new_crawl.content),
+        );
         let old_site = crawled(&old, old_crawl)?;
         let new_site = crawled(&new, new_crawl)?;
 
@@ -304,12 +408,32 @@ impl Check {
             &notify,
         ));
         seo.sort();
+        #[cfg(feature = "content")]
+        let content = {
+            let results = content::run(
+                &comparison,
+                texts,
+                new_site.inventory.origin().clone(),
+                settings.threshold,
+                normalizer,
+            )
+            .await;
+            if results.fallback > 0 {
+                notify.send(Notice::ContentFallback {
+                    pairs: results.fallback,
+                    compared: results.compared,
+                });
+            }
+            results
+        };
 
         let mut report = Report {
             old: old_site,
             new: new_site,
             comparison,
             seo,
+            #[cfg(feature = "content")]
+            content,
             rules: options.rules,
             trailing_slash: options.trailing_slash,
             fail_on: Vec::new(),
@@ -404,6 +528,9 @@ pub struct Report {
     comparison: Comparison,
     /// The SEO results.
     seo: seo::Results,
+    /// The content results (f0010).
+    #[cfg(feature = "content")]
+    content: content::Results,
     /// The mapping rules.
     rules: Vec<MapRule>,
     /// The rule for a trailing slash.
@@ -450,12 +577,21 @@ impl Report {
         &self.seo
     }
 
+    /// The content results: the page pairs whose text differs, and the
+    /// pages of the new site with mojibake (f0010).
+    #[cfg(feature = "content")]
+    pub fn content(&self) -> &content::Results {
+        &self.content
+    }
+
     /// The number of entries of `class`.
     pub fn count(&self, class: FailClass) -> usize {
         match class {
             FailClass::Missing => self.comparison.missing.len(),
             FailClass::New => self.comparison.new.len(),
             FailClass::Seo => self.seo.count(),
+            #[cfg(feature = "content")]
+            FailClass::Content => self.content.count(),
         }
     }
 

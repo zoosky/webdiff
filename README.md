@@ -12,7 +12,8 @@ Web Diff (`webdiff`) is a tool for website migration, redesign verification.
 ## Compare the pages of an old site and a new site
 
 `webdiff site` crawls two sites at the same time. For each page of the old site, it finds the URL of that page
-on the new site. Then it prints the missing pages, the new pages, and the differences of the SEO metadata:
+on the new site. Then it prints the missing pages, the new pages, and the differences of the SEO metadata
+and of the text of each page:
 
 ```console
 $ webdiff site https://www.old.example/ https://www.new.example/ --map /de/produkte/=/de/products/
@@ -20,7 +21,8 @@ Compared 9 pages of https://www.old.example/ with 9 pages of https://www.new.exa
 missing  https://www.old.example/team.html -> https://www.new.example/team.html (not found in the crawl)
 new      https://www.new.example/blog/
 seo      https://www.old.example/about.html -> https://www.new.example/about.html: title changed from "About us" to "About Example Shop"
-Matched: 8. Missing: 1. New: 1. SEO: 1.
+content  https://www.old.example/about.html -> https://www.new.example/about.html: the text changed, score 0.81 (1 removed line)
+Matched: 8. Missing: 1. New: 1. SEO: 1. Content: 1.
 ```
 
 A missing page gives exit status 1, so a CI job fails. `--format json` writes the full report. See

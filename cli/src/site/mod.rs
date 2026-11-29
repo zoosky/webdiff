@@ -110,6 +110,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
                     site::FailClass::Missing => "missing page".to_owned(),
                     site::FailClass::New => "new page".to_owned(),
                     site::FailClass::Seo => "SEO result".to_owned(),
+                    site::FailClass::Content => "content result".to_owned(),
                     other => format!("{} result", other.name()),
                 };
                 entries(report.count(*class), &noun)

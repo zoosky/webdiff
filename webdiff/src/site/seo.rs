@@ -265,7 +265,7 @@ pub(super) fn text(out: &mut String, results: &Results) {
 /// page, so a control character or a character that changes the direction
 /// of the text has its escape form, for example `\u{1b}`. So a page cannot
 /// send an escape sequence to the terminal, or show text in an other order.
-fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     quoted_with(text, Some(80))
 }
 

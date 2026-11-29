@@ -1,13 +1,15 @@
 ---
 title: 'F0015: Define the public library API'
 alias: f0015
-state: proposed
+state: in_progress
 priority: high
 complexity: high
 dependencies: [f0003]
 acceptance: []
 file_refs:
   - webdiff/src/lib.rs
+  - webdiff/src/error.rs
+  - webdiff/src/utils/mod.rs
   - cli/Cargo.toml
 related: [f0004, f0006, b0008, f0016]
 uid: 01a21f0e-67c1-7776-a8de-50263ba43201
@@ -15,7 +17,8 @@ uid: 01a21f0e-67c1-7776-a8de-50263ba43201
 
 # F0015: Define the public library API
 
-**Status:** Proposed
+**Status:** In progress. Step 1, the hygiene, is done (PR #34). Steps 2 to 4
+are open.
 **Priority:** P2
 **Dependencies:** f0003
 
@@ -68,6 +71,17 @@ so another tool cannot use the crawl of webdiff.
 The user decided on 2026-11-29:
 
 - f0023 comes before f0015.
+- f0015 has four steps, each a pull request:
+  1. Hygiene: `#![warn(missing_docs)]`, one `webdiff::Error`, a default
+     timeout for each request, and no dead `Configuration`.
+  2. The crawl and the guard move into `webdiff::crawl`, behind the feature
+     `crawl`.
+  3. The checks of `site` and `redirects`, and the report, move into the
+     library.
+  4. An example in `examples/` of less than 30 lines.
+
+  The release of 0.2.0 (the tag, and the publish to crates.io) stays a step
+  of the user.
 - The crawl of the library is behind a Cargo feature `crawl` that is on by
   default. So `webdiff = "0.2"` can crawl with no extra setting. A user who
   needs only the inventory comparison disables it with
@@ -79,8 +93,11 @@ The user decided on 2026-11-29:
       dependency.
 - [ ] An example in `examples/` runs a site comparison through the library in
       less than 30 lines.
-- [ ] `#![warn(missing_docs)]` is on, and `cargo doc` gives no warning.
-- [ ] The public API has no `utils::log`, and no type or field that no code
-      sets, for example `PageResponse::error_for_status`.
-- [ ] Each request of the library has a default timeout, and the caller can
-      change it.
+- [x] `#![warn(missing_docs)]` is on, and `cargo doc` gives no warning
+      (step 1).
+- [x] The public API has no `utils::log`, and no type or field that no code
+      sets, for example `PageResponse::error_for_status`. Step 1 removed
+      `Configuration`.
+- [x] Each request of the library has a default timeout, and the caller can
+      change it: `utils::DEFAULT_TIMEOUT`, `fetch_page_html_raw_with`, and
+      `redirects::Options::timeout` (step 1).

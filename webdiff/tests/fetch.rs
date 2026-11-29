@@ -1,7 +1,10 @@
 //! Tests of `fetch_page_html_raw` against the fixture sites.
 
+use std::time::Duration;
+
 use webdiff::Client;
-use webdiff::utils::{FetchError, fetch_page_html_raw};
+use webdiff::Error;
+use webdiff::utils::{Limits, fetch_page_html_raw, fetch_page_html_raw_with};
 use webdiff_fixture_server::FixtureServer;
 
 #[tokio::test]
@@ -97,7 +100,7 @@ async fn a_failed_request_is_an_error_with_no_password() {
         .await
         .expect_err("the server sends no response");
 
-    assert!(matches!(error, FetchError::Request { .. }), "{error:?}");
+    assert!(matches!(error, Error::Request { .. }), "{error:?}");
     let message = error.to_string();
     assert!(
         message.contains(&format!("http://ci:***@{addr}/")),
@@ -161,10 +164,7 @@ async fn a_url_with_an_other_scheme_is_an_error() {
         let error = fetch_page_html_raw(url, &Client::new())
             .await
             .expect_err("not an http URL");
-        assert!(
-            matches!(error, FetchError::NotHttp { .. }),
-            "{url}: {error:?}"
-        );
+        assert!(matches!(error, Error::NotHttp { .. }), "{url}: {error:?}");
     }
 }
 
@@ -178,7 +178,7 @@ async fn a_body_that_stops_in_the_middle_is_an_error() {
         .await
         .expect_err("the body is not complete");
 
-    assert!(matches!(error, FetchError::Body { .. }), "{error:?}");
+    assert!(matches!(error, Error::Body { .. }), "{error:?}");
 }
 
 #[tokio::test]
@@ -187,5 +187,44 @@ async fn a_url_that_is_not_valid_is_an_error() {
         .await
         .expect_err("the URL is not valid");
 
-    assert!(matches!(error, FetchError::Url { .. }), "{error:?}");
+    assert!(matches!(error, Error::Url { .. }), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_request_over_its_time_limit_is_an_error() {
+    // /slow.html answers after 400 ms.
+    let site = FixtureServer::start("site-b").expect("start site-b");
+    let url = site.url_for("/slow.html");
+
+    let limits = Limits {
+        timeout: Some(Duration::from_millis(100)),
+        ..Limits::default()
+    };
+    let error = fetch_page_html_raw_with(&url, &Client::new(), limits)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::Request { .. }), "{error:?}");
+
+    // The default time limit of 30 s lets the page arrive.
+    let page = fetch_page_html_raw(&url, &Client::new()).await.unwrap();
+    assert_eq!(page.status_code, 200);
+}
+
+#[tokio::test]
+async fn a_body_over_the_size_limit_is_an_error() {
+    let site = FixtureServer::start("site-a").expect("start site-a");
+    let url = site.url_for("/about.html");
+    let limits = Limits {
+        max_bytes: Some(10),
+        ..Limits::default()
+    };
+
+    let error = fetch_page_html_raw_with(&url, &Client::new(), limits)
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, Error::TooLarge { limit: 10, .. }),
+        "{error:?}"
+    );
 }

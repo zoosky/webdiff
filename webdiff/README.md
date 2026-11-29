@@ -55,3 +55,10 @@ let robots = Robots::parse("User-agent: *\nDisallow: /private/\n");
 assert!(!robots.allows("webdiff/0.1", "/private/a.html"));
 assert_eq!(robots.decision("webdiff/0.1", "/private/a.html").unwrap().line(), "Disallow: /private/");
 ```
+
+Each function of the library that can fail returns `webdiff::Result`, with the error type `webdiff::Error`.
+`Error::report` gives the message with each cause.
+
+Each request of the library has a time limit of 30 seconds by default (`webdiff::utils::DEFAULT_TIMEOUT`).
+The limit replaces a timeout of the client of the caller. `utils::Limits` and `redirects::Options::timeout`
+change it, and `Limits` also has the size limit of a body (64 MiB by default).

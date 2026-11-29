@@ -157,9 +157,10 @@ pub async fn robots(
 ///
 /// Returns the reason when the request fails, or for an other status.
 async fn file_with(client: &webdiff::Client, url: &Url) -> Result<File, String> {
+    // The report has the cause, for example a timeout.
     let page = fetch_page_html_raw(url.as_str(), client)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| error.report())?;
     match (page.status_code.as_u16(), page.content) {
         (200..=299, Some(content)) => {
             Ok(File::Text(String::from_utf8_lossy(&content).into_owned()))
@@ -222,7 +223,7 @@ async fn fetch_sitemap(client: &webdiff::Client, url: &Url) -> Result<String, St
     let fail = |reason: String| format!("The sitemap {} cannot be read: {reason}.", shown(url));
     let page = fetch_page_html_raw(url.as_str(), client)
         .await
-        .map_err(|error| fail(error.to_string()))?;
+        .map_err(|error| fail(error.report()))?;
     let Some(content) = page.content else {
         return Err(fail(format!("HTTP {}", page.status_code)));
     };

@@ -104,6 +104,7 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
         max_steps,
         normalizer,
         origin_headers: access.private.clone(),
+        timeout: Some(TIMEOUT),
     };
 
     // A URL that matches --exclude gets no request.

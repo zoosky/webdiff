@@ -1,7 +1,42 @@
-use crate::Client;
+use std::time::Duration;
+
+use crate::{Client, Error};
 use bytes::{BufMut, BytesMut};
 use reqwest::{StatusCode, Url};
 use tokio_stream::StreamExt;
+
+/// The time limit of each request of the library, when the caller gives
+/// none: 30 seconds. A server that does not answer stops the request at this
+/// limit. The limit replaces a timeout of the client of the caller: reqwest
+/// has no way to read it. [`Limits`] changes it, also to the timeout of the
+/// client.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The size limit of the body of a page, when the caller gives none: 64 MiB.
+/// A sitemap can have 50 MB, and a larger body can only use up the memory.
+pub const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
+
+/// The limits of the fetch of one page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// The time limit, from the start of the connection to the end of the
+    /// body. `None` uses the timeout of the client, which has none by
+    /// default. The default is [`DEFAULT_TIMEOUT`].
+    pub timeout: Option<Duration>,
+    /// The size limit of the body of a success response. A larger body is
+    /// [`Error::TooLarge`]. `None` reads each body to its end. The default is
+    /// [`DEFAULT_MAX_BYTES`].
+    pub max_bytes: Option<usize>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            timeout: Some(DEFAULT_TIMEOUT),
+            max_bytes: Some(DEFAULT_MAX_BYTES),
+        }
+    }
+}
 
 /// The response of a web page.
 #[derive(Debug)]
@@ -15,50 +50,6 @@ pub struct PageResponse {
     /// status, also for an error status. `None` when the final URL is the
     /// requested URL, also after redirects that lead back to it.
     pub final_url: Option<String>,
-}
-
-/// The error of [`fetch_page_html_raw`].
-///
-/// Each message has the requested URL with its password hidden (`***`).
-/// The cause is in [`std::error::Error::source`], for a report of the whole
-/// chain.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum FetchError {
-    /// The URL is not a valid absolute URL.
-    #[error("the URL `{url}` is not valid")]
-    Url {
-        /// The URL that the caller gave, with its password hidden.
-        url: String,
-        /// The error of the URL parser.
-        source: url::ParseError,
-    },
-    /// The URL is valid, but it is not an `http` or `https` URL with a host,
-    /// for example `mailto:a@example.com` or `ftp://example.com/`.
-    #[error("the URL `{url}` is not an http or https URL with a host")]
-    NotHttp {
-        /// The URL that the caller gave, with its password hidden.
-        url: String,
-    },
-    /// The request failed before a response: DNS, connection, TLS, timeout,
-    /// or too many redirects.
-    #[error("the request for {url} failed")]
-    Request {
-        /// The requested URL, with its password hidden.
-        url: String,
-        /// The error of reqwest.
-        source: reqwest::Error,
-    },
-    /// The response started, but its body could not be read. For example,
-    /// the server closed the connection, or the compressed body was not
-    /// valid.
-    #[error("the body of {url} could not be read")]
-    Body {
-        /// The requested URL, with its password hidden.
-        url: String,
-        /// The error of reqwest.
-        source: reqwest::Error,
-    },
 }
 
 /// The largest part of the body of an error status that the fetch reads and
@@ -82,7 +73,7 @@ const ERROR_BODY_LIMIT: usize = 64 * 1024;
 /// use webdiff::Client;
 /// use webdiff::utils::fetch_page_html_raw;
 ///
-/// # async fn run() -> Result<(), webdiff::utils::FetchError> {
+/// # async fn run() -> Result<(), webdiff::Error> {
 /// let page = fetch_page_html_raw("https://www.example.com/", &Client::new()).await?;
 /// println!("{} {:?}", page.status_code, page.final_url);
 /// # Ok(())
@@ -91,28 +82,44 @@ const ERROR_BODY_LIMIT: usize = 64 * 1024;
 ///
 /// # Errors
 ///
-/// See [`FetchError`]. An error status, for example 404, is not an error:
-/// the result has the status.
-pub async fn fetch_page_html_raw(
+/// See [`Error`]: the variants `Url`, `NotHttp`, `Request`, `Body`, and
+/// `TooLarge`. An error status, for example 404, is not an error: the result
+/// has the status. The fetch has the default [`Limits`]: the time limit
+/// replaces a timeout of `client`.
+pub async fn fetch_page_html_raw(target_url: &str, client: &Client) -> Result<PageResponse, Error> {
+    fetch_page_html_raw_with(target_url, client, Limits::default()).await
+}
+
+/// [`fetch_page_html_raw`] with the limits `limits`. For example,
+/// `Limits { timeout: None, ..Limits::default() }` uses the timeout of
+/// `client`.
+///
+/// # Errors
+///
+/// The errors of [`fetch_page_html_raw`]. The time limit gives
+/// [`Error::Request`] before the response, and [`Error::Body`] while the
+/// body is read. A body over the size limit is [`Error::TooLarge`].
+pub async fn fetch_page_html_raw_with(
     target_url: &str,
     client: &Client,
-) -> Result<PageResponse, FetchError> {
+    limits: Limits,
+) -> Result<PageResponse, Error> {
     let shown = hide_password(target_url);
-    let requested = Url::parse(target_url).map_err(|source| FetchError::Url {
+    let requested = Url::parse(target_url).map_err(|source| Error::Url {
         url: shown.clone(),
         source,
     })?;
     if !matches!(requested.scheme(), "http" | "https") || !requested.has_host() {
-        return Err(FetchError::NotHttp { url: shown });
+        return Err(Error::NotHttp { url: shown });
     }
-    let response = client
-        .get(requested.clone())
-        .send()
-        .await
-        .map_err(|source| FetchError::Request {
-            url: shown.clone(),
-            source,
-        })?;
+    let mut request = client.get(requested.clone());
+    if let Some(timeout) = limits.timeout {
+        request = request.timeout(timeout);
+    }
+    let response = request.send().await.map_err(|source| Error::Request {
+        url: shown.clone(),
+        source,
+    })?;
     let status_code = response.status();
     let final_url = redirected(&requested, response.url());
     let mut stream = response.bytes_stream();
@@ -137,10 +144,19 @@ pub async fn fetch_page_html_raw(
 
     let mut data = BytesMut::new();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|source| FetchError::Body {
+        let chunk = chunk.map_err(|source| Error::Body {
             url: shown.clone(),
             source,
         })?;
+        if limits
+            .max_bytes
+            .is_some_and(|limit| data.len() + chunk.len() > limit)
+        {
+            return Err(Error::TooLarge {
+                url: shown,
+                limit: limits.max_bytes.unwrap_or_default(),
+            });
+        }
         data.put(chunk);
     }
     Ok(PageResponse {

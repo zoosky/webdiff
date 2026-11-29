@@ -168,7 +168,7 @@ fn trim_prefix(prefix: &str) -> String {
 }
 
 impl FromStr for MapRule {
-    type Err = RuleError;
+    type Err = crate::Error;
 
     /// Reads a rule in the form `FROM=TO`. See [`MapRule`].
     ///
@@ -176,38 +176,43 @@ impl FromStr for MapRule {
     ///
     /// See [`RuleError`].
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let (from, to) = text
-            .split_once('=')
-            .ok_or_else(|| RuleError::NoSeparator(text.to_owned()))?;
-        if !is_path(to) {
-            return Err(RuleError::NotAPath(text.to_owned()));
-        }
-        let kind = if from.starts_with('/') {
-            if !to.starts_with('/') {
-                return Err(RuleError::RelativeTarget(text.to_owned()));
-            }
-            Kind::Prefix {
-                from: trim_prefix(&decode(from)),
-                to: trim_prefix(&decode(to)),
-            }
-        } else if from.starts_with('^') {
-            let pattern = Regex::new(from).map_err(|source| RuleError::Regex {
-                rule: text.to_owned(),
-                source,
-            })?;
-            check_references(text, &pattern, to)?;
-            Kind::Regex {
-                pattern,
-                replacement: to.to_owned(),
-            }
-        } else {
-            return Err(RuleError::UnknownKind(text.to_owned()));
-        };
-        Ok(Self {
-            text: text.to_owned(),
-            kind,
-        })
+        parse_rule(text).map_err(crate::Error::Rule)
     }
+}
+
+/// The parse of [`MapRule::from_str`], with the error of the rule.
+fn parse_rule(text: &str) -> Result<MapRule, RuleError> {
+    let (from, to) = text
+        .split_once('=')
+        .ok_or_else(|| RuleError::NoSeparator(text.to_owned()))?;
+    if !is_path(to) {
+        return Err(RuleError::NotAPath(text.to_owned()));
+    }
+    let kind = if from.starts_with('/') {
+        if !to.starts_with('/') {
+            return Err(RuleError::RelativeTarget(text.to_owned()));
+        }
+        Kind::Prefix {
+            from: trim_prefix(&decode(from)),
+            to: trim_prefix(&decode(to)),
+        }
+    } else if from.starts_with('^') {
+        let pattern = Regex::new(from).map_err(|source| RuleError::Regex {
+            rule: text.to_owned(),
+            source,
+        })?;
+        check_references(text, &pattern, to)?;
+        Kind::Regex {
+            pattern,
+            replacement: to.to_owned(),
+        }
+    } else {
+        return Err(RuleError::UnknownKind(text.to_owned()));
+    };
+    Ok(MapRule {
+        text: text.to_owned(),
+        kind,
+    })
 }
 
 /// A piece of TO of a regex rule, as `Regex::replace` reads it.
@@ -534,19 +539,19 @@ mod tests {
     fn invalid_rules_are_refused() {
         assert!(matches!(
             "/de/produkte/".parse::<MapRule>(),
-            Err(RuleError::NoSeparator(_))
+            Err(crate::Error::Rule(RuleError::NoSeparator(_)))
         ));
         assert!(matches!(
             "de/produkte/=/de/products/".parse::<MapRule>(),
-            Err(RuleError::UnknownKind(_))
+            Err(crate::Error::Rule(RuleError::UnknownKind(_)))
         ));
         assert!(matches!(
             "/de/produkte/=de/products/".parse::<MapRule>(),
-            Err(RuleError::RelativeTarget(_))
+            Err(crate::Error::Rule(RuleError::RelativeTarget(_)))
         ));
         assert!(matches!(
             "^/(unclosed=/x".parse::<MapRule>(),
-            Err(RuleError::Regex { .. })
+            Err(crate::Error::Rule(RuleError::Regex { .. }))
         ));
     }
 
@@ -554,16 +559,16 @@ mod tests {
     fn a_reference_to_a_group_that_does_not_exist_is_refused() {
         // The rows of the table in b0015.
         assert!(matches!(
-            r"^/a/(.*)$=/b/$2".parse::<MapRule>(),
+            parse_rule(r"^/a/(.*)$=/b/$2"),
             Err(RuleError::UnknownGroup { reference, .. }) if reference == "$2"
         ));
         assert!(matches!(
-            r"^/a/(.*)$=/b/$1x".parse::<MapRule>(),
+            parse_rule(r"^/a/(.*)$=/b/$1x"),
             Err(RuleError::UnclearReference { reference, suggestion, .. })
                 if reference == "$1x" && suggestion == "${1}x"
         ));
         assert!(matches!(
-            r"^/a/(?<id>.*)$=/b/$idd".parse::<MapRule>(),
+            parse_rule(r"^/a/(?<id>.*)$=/b/$idd"),
             Err(RuleError::UnclearReference { suggestion, .. }) if suggestion == "${id}d"
         ));
         assert_eq!(
@@ -573,7 +578,7 @@ mod tests {
 
         // A name with `_` is one name too, and no prefix of `$zz` is a group.
         assert!(matches!(
-            r"^/a/(.*)$=/b/$1_x".parse::<MapRule>(),
+            parse_rule(r"^/a/(.*)$=/b/$1_x"),
             Err(RuleError::UnclearReference { suggestion, .. }) if suggestion == "${1}_x"
         ));
         for text in [
@@ -583,7 +588,10 @@ mod tests {
             r"^/a/(?<id>.*)$=/b/${idd}",
         ] {
             assert!(
-                matches!(text.parse::<MapRule>(), Err(RuleError::UnknownGroup { .. })),
+                matches!(
+                    text.parse::<MapRule>(),
+                    Err(crate::Error::Rule(RuleError::UnknownGroup { .. }))
+                ),
                 "{text}"
             );
         }
@@ -598,14 +606,17 @@ mod tests {
             r"^/a/(.*)$=/b/${ü1x}",
         ] {
             assert!(
-                matches!(text.parse::<MapRule>(), Err(RuleError::UnknownGroup { .. })),
+                matches!(
+                    text.parse::<MapRule>(),
+                    Err(crate::Error::Rule(RuleError::UnknownGroup { .. }))
+                ),
                 "{text}"
             );
         }
         // With no braces, the name has only ASCII letters: `$größe` is the
         // group `gr` and the text `öße`.
         assert!(matches!(
-            r"^/de/(?<größe>.*)$=/de/size/$größe".parse::<MapRule>(),
+            parse_rule(r"^/de/(?<größe>.*)$=/de/size/$größe"),
             Err(RuleError::UnclearReference { reference, suggestion, .. })
                 if reference == "$gr" && suggestion == "${größe}"
         ));
@@ -798,7 +809,10 @@ mod tests {
             "/old=//shop.new.example/",
         ] {
             assert!(
-                matches!(text.parse::<MapRule>(), Err(RuleError::NotAPath(_))),
+                matches!(
+                    text.parse::<MapRule>(),
+                    Err(crate::Error::Rule(RuleError::NotAPath(_)))
+                ),
                 "{text}"
             );
         }
@@ -874,7 +888,7 @@ mod tests {
                 let to = if braced { format!("/b/${{{name}}}") } else { format!("/b/${name}") };
                 let text = format!("{PATTERN}={to}");
                 // The rule parses, or it gives an error of the references.
-                match text.parse::<MapRule>() {
+                match parse_rule(&text) {
                     Ok(_) | Err(RuleError::UnknownGroup { .. } | RuleError::UnclearReference { .. }) => {}
                     Err(other) => prop_assert!(false, "{other}"),
                 }

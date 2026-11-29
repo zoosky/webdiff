@@ -3,6 +3,42 @@
 //!
 //! The parser `lol_html` gives the text of a page as it is in the source, with
 //! its entities. These functions give the text that a browser shows.
+//!
+//! [`rewrite`] runs one parse with the handlers of one parser or more. The
+//! crawl gives it the handlers of the SEO fields and of the main text, so it
+//! parses each page one time (f0024).
+
+use std::borrow::Cow;
+
+use lol_html::{DocumentContentHandlers, ElementContentHandlers, HtmlRewriter, Selector, Settings};
+
+/// The handlers of the elements of a parse: each one with its selector.
+pub(crate) type ElementHandlers = Vec<(Cow<'static, Selector>, ElementContentHandlers<'static>)>;
+
+/// Parses `html` with `elements` and `documents`, and writes no output. The
+/// parser calls the handlers of the elements of a text chunk before the
+/// handlers of the document, in the order of the lists. A parse error stops
+/// the parse, and the handlers keep what they read before it.
+pub(crate) fn rewrite(
+    html: &[u8],
+    elements: ElementHandlers,
+    documents: Vec<DocumentContentHandlers<'static>>,
+) {
+    let mut rewriter = HtmlRewriter::new(
+        Settings {
+            element_content_handlers: elements,
+            document_content_handlers: documents,
+            // The strict mode stops at markup that a rewrite cannot handle
+            // safely. The parse only reads, so it continues.
+            strict: false,
+            ..Settings::new()
+        },
+        |_: &[u8]| {},
+    );
+    if rewriter.write(html).is_ok() {
+        let _ = rewriter.end();
+    }
+}
 
 /// The characters of Windows-1252 at the bytes 0x80 to 0x9F. The five bytes
 /// that Windows-1252 does not define have the C1 control character of

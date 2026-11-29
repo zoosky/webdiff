@@ -5,7 +5,7 @@ alias: b0018
 state: resolved
 priority: p3
 affects: webdiff-bench, the quality gate output
-fixed_in: 'PR #42'
+fixed_in: 'PR #43'
 file_refs:
   - bench/Cargo.toml
 related: [f0019]
@@ -13,7 +13,7 @@ related: [f0019]
 
 # B0018: cargo test warns about unused dependencies of webdiff-bench
 
-**Status:** Resolved (2026-11-29, PR #42)
+**Status:** Resolved (2026-11-29, PR #43)
 **Priority:** P3. The warnings are noise, and a real warning can hide in
 them
 **Affects:** each `cargo test --workspace` and `cargo nextest run

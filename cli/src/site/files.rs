@@ -18,17 +18,32 @@ use webdiff::url::Url;
 use super::seo::SiteProblem;
 use crate::crawl::{self, credentials, shown};
 use crate::options::Cli;
-use crate::sitemap::{self, Fetch};
+use crate::sitemap::{self, Fetch, File, Listing};
 
-/// The files of one site. A file that cannot be read is `None`, and a
-/// message on stderr names it.
+/// The sitemap of one site.
+#[derive(Default)]
+pub enum Sitemap {
+    /// The URLs of the sitemap.
+    Urls(Vec<Url>),
+    /// The 4xx status of the sitemap: the site has none.
+    NotFound(u16),
+    /// The sitemap cannot be read. A message on stderr says why.
+    #[default]
+    Unknown,
+}
+
+/// The files of one site. A file that cannot be read gives a message on
+/// stderr, and its comparison has no effect.
 #[derive(Default)]
 pub struct Files {
-    /// The rules of `robots.txt`. A site with no file (4xx) allows each
-    /// path, so it has empty rules.
+    /// The rules of `robots.txt`, or `None` when the file cannot be read. A
+    /// site with no file (4xx) allows each path, so it has empty rules. A
+    /// 5xx status disallows each path (RFC 9309).
     pub robots: Option<Robots>,
-    /// The URLs of the sitemap.
-    pub sitemap: Option<Vec<Url>>,
+    /// The sitemap.
+    pub sitemap: Sitemap,
+    /// The URL of the sitemap.
+    pub sitemap_url: Option<Url>,
 }
 
 /// The files of the site at `start`, the URL that the user gave. `origin` is
@@ -58,23 +73,36 @@ pub async fn read(start: &Url, origin: &Url, options: &Cli) -> Files {
     };
     let (robots, sitemap) = tokio::join!(
         sitemap::robots(&robots_url, start, &fetch, &exclude),
-        sitemap::urls(&sitemap_url, start, &fetch, &exclude)
+        sitemap::listing(&sitemap_url, start, &fetch, &exclude)
     );
     let robots = match robots {
-        Ok(text) => Some(text.map(|text| Robots::parse(&text)).unwrap_or_default()),
+        Ok(File::Text(text)) => Some(Robots::parse(&text)),
+        Ok(File::NotFound(_)) => Some(Robots::default()),
+        Ok(File::Unavailable(status)) => {
+            eprintln!(
+                "webdiff: {} gives HTTP {status}. RFC 9309 takes this as a disallow of each path.",
+                shown(&robots_url)
+            );
+            Some(Robots::disallow_all())
+        }
         Err(message) => {
             eprintln!("webdiff: {message} The comparison of the robots.txt files has no effect.");
             None
         }
     };
     let sitemap = match sitemap {
-        Ok(urls) => Some(urls),
+        Ok(Listing::Urls(urls)) => Sitemap::Urls(urls),
+        Ok(Listing::NotFound(status)) => Sitemap::NotFound(status),
         Err(message) => {
             eprintln!("webdiff: {message} The comparison of the sitemaps has no effect.");
-            None
+            Sitemap::Unknown
         }
     };
-    Files { robots, sitemap }
+    Files {
+        robots,
+        sitemap,
+        sitemap_url: Some(sitemap_url),
+    }
 }
 
 /// One site for the comparison of the files: its files, its inventory, and
@@ -94,7 +122,10 @@ pub struct Side<'a> {
 ///   URL on the new site the new `robots.txt` disallows, grouped by the rule
 ///   of the new file.
 /// - Each URL of the old sitemap whose URL on the new site the new sitemap
-///   does not list.
+///   does not list. The page of the problem is the URL on the new site, and
+///   the detail is the old URL, so each problem sorts by a URL of the new
+///   site.
+/// - A new site with no sitemap (4xx) when the old site has one.
 /// - Each URL of the new sitemap that the crawl of the new site found with a
 ///   status other than 2xx. A URL that the crawl did not reach is no problem:
 ///   the crawl can stop at its limit.
@@ -140,45 +171,119 @@ pub fn problems(
         }
     }
 
-    if let (Some(old_urls), Some(new_urls)) = (&old.files.sitemap, &new.files.sitemap) {
-        let old_origin = old.inventory.origin().origin();
-        let new_origin = new.inventory.origin().origin();
-        let listed: HashSet<String> = new_urls
-            .iter()
-            .filter(|url| url.origin() == new_origin)
-            .map(|url| normalizer.key(url))
-            .collect();
-        for url in old_urls.iter().filter(|url| url.origin() == old_origin) {
-            let expected = mapper.map(url);
-            if !listed.contains(&normalizer.key(&expected)) {
-                problems.push(SiteProblem {
-                    check: Check::SitemapMissing,
-                    pages: vec![url.clone()],
-                    detail: shown(&expected),
-                });
-            }
+    match (&old.files.sitemap, &new.files.sitemap) {
+        (Sitemap::Urls(old_urls), Sitemap::Urls(new_urls)) => {
+            problems.extend(sitemaps(old, new, old_urls, new_urls, &mapper, normalizer));
         }
-        // The status of each URL of the crawl, also of a URL that redirects.
-        let mut status: HashMap<String, u16> = HashMap::new();
-        for page in new.inventory.pages() {
-            status.insert(normalizer.key(page.location()), page.status);
-            status
-                .entry(normalizer.key(&page.url))
-                .or_insert(page.status);
-        }
-        let mut seen = HashSet::new();
-        for url in new_urls.iter().filter(|url| url.origin() == new_origin) {
-            let key = normalizer.key(url);
-            if let Some(status) = status.get(&key)
-                && !(200..300).contains(status)
-                && seen.insert(key)
-            {
+        // The new site lost its sitemap.
+        (Sitemap::Urls(old_urls), Sitemap::NotFound(status)) if !old_urls.is_empty() => {
+            if let Some(url) = &new.files.sitemap_url {
                 problems.push(SiteProblem {
-                    check: Check::SitemapBroken,
+                    check: Check::NoSitemap,
                     pages: vec![url.clone()],
                     detail: format!("HTTP {status}"),
                 });
             }
+        }
+        _ => {}
+    }
+    problems
+}
+
+/// The problems of the two sitemaps (see [`problems`]).
+///
+/// A sitemap that lists URLs, but none on the origin of its crawl, for
+/// example the URLs of the production host on a staging site, gives a
+/// message and no comparison. An old URL that the old crawl found with an
+/// error status does not count, and an old URL that redirects counts with
+/// its target.
+fn sitemaps(
+    old: &Side<'_>,
+    new: &Side<'_>,
+    old_urls: &[Url],
+    new_urls: &[Url],
+    mapper: &UrlMapper,
+    normalizer: &Normalizer,
+) -> Vec<SiteProblem> {
+    let old_origin = old.inventory.origin().origin();
+    let new_origin = new.inventory.origin().origin();
+    let on = |urls: &[Url], origin: &webdiff::url::Origin| -> Vec<Url> {
+        urls.iter()
+            .filter(|url| url.origin() == *origin)
+            .cloned()
+            .collect()
+    };
+    let (old_on, new_on) = (on(old_urls, &old_origin), on(new_urls, &new_origin));
+    for (urls, on_origin, inventory) in [
+        (old_urls, &old_on, old.inventory),
+        (new_urls, &new_on, new.inventory),
+    ] {
+        if !urls.is_empty() && on_origin.is_empty() {
+            eprintln!(
+                "webdiff: the sitemap of {} lists no URL on that origin, so the comparison of the sitemaps has no effect.",
+                inventory.origin().origin().ascii_serialization()
+            );
+            return Vec::new();
+        }
+    }
+    let mut problems = Vec::new();
+    let listed: HashSet<String> = new_on.iter().map(|url| normalizer.key(url)).collect();
+    // The pages of each crawl, by the normal form of the requested URL.
+    let crawled = |inventory: &Inventory| -> HashMap<String, (u16, Url)> {
+        inventory
+            .pages()
+            .iter()
+            .map(|page| {
+                (
+                    normalizer.key(&page.url),
+                    (page.status, page.location().clone()),
+                )
+            })
+            .collect()
+    };
+    let old_crawl = crawled(old.inventory);
+    let mut seen = HashSet::new();
+    for url in &old_on {
+        if !seen.insert(normalizer.key(url)) {
+            continue;
+        }
+        // An old URL with an error status is no page. An old URL that
+        // redirects counts with its target on the old site.
+        let page = match old_crawl.get(&normalizer.key(url)) {
+            Some((status, _)) if !(200..300).contains(status) => continue,
+            Some((_, location)) if location.origin() != old_origin => continue,
+            Some((_, location)) => location.clone(),
+            None => url.clone(),
+        };
+        let expected = mapper.map(&page);
+        if !listed.contains(&normalizer.key(&expected)) {
+            problems.push(SiteProblem {
+                check: Check::SitemapMissing,
+                pages: vec![expected],
+                detail: shown(url),
+            });
+        }
+    }
+    // The status of each URL of the new crawl, also of a URL that redirects.
+    let mut status: HashMap<String, u16> = HashMap::new();
+    for page in new.inventory.pages() {
+        status.insert(normalizer.key(page.location()), page.status);
+        status
+            .entry(normalizer.key(&page.url))
+            .or_insert(page.status);
+    }
+    let mut seen = HashSet::new();
+    for url in &new_on {
+        let key = normalizer.key(url);
+        if let Some(status) = status.get(&key)
+            && !(200..300).contains(status)
+            && seen.insert(key)
+        {
+            problems.push(SiteProblem {
+                check: Check::SitemapBroken,
+                pages: vec![url.clone()],
+                detail: format!("HTTP {status}"),
+            });
         }
     }
     problems

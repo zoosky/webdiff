@@ -28,9 +28,13 @@ pub struct PairDifference {
 pub struct SiteProblem {
     /// The check.
     pub check: seo::Check,
-    /// The pages of the problem: one page, or each page with the same title.
+    /// The pages of the problem, each a URL of the new site: one page, each
+    /// page with the same title, each page that a rule of `robots.txt`
+    /// disallows, or the sitemap of `no_sitemap`.
     pub pages: Vec<Url>,
-    /// The detail: the canonical link, the meta robots value, or the title.
+    /// The detail: the canonical link, the meta robots value, the title, the
+    /// rule of `robots.txt`, the old URL of `sitemap_missing`, or the HTTP
+    /// status.
     pub detail: String,
 }
 
@@ -231,7 +235,12 @@ pub fn text(out: &mut String, results: &Results) {
                 )
             }
             seo::Check::SitemapMissing => format!(
-                "seo      {}: the new sitemap does not list its page {}",
+                "seo      {}: the new sitemap does not list this page of {} of the old sitemap",
+                pages.join(", "),
+                problem.detail
+            ),
+            seo::Check::NoSitemap => format!(
+                "seo      {}: the new site has no sitemap ({}), and the old site has one",
                 pages.join(", "),
                 problem.detail
             ),

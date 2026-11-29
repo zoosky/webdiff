@@ -134,11 +134,14 @@ pub struct SeoDifference {
 /// A problem of the new site.
 #[derive(Debug, Serialize)]
 pub struct SeoCheck {
-    /// `canonical_other_host`, `noindex`, or `duplicate_title`.
+    /// `canonical_other_host`, `noindex`, `duplicate_title`,
+    /// `robots_disallow`, `sitemap_missing`, `sitemap_broken`, or
+    /// `no_sitemap`.
     pub check: &'static str,
-    /// The pages: one page, or each page with the same title.
+    /// The pages, each a URL of the new site (see `SiteProblem::pages`).
     pub pages: Vec<String>,
-    /// The canonical link, the meta robots value, or the title.
+    /// The canonical link, the meta robots value, the title, the rule of
+    /// `robots.txt`, the old URL of `sitemap_missing`, or the HTTP status.
     pub detail: String,
 }
 

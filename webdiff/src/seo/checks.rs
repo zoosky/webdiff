@@ -24,6 +24,8 @@ pub enum Check {
     SitemapMissing,
     /// A URL of the new sitemap gives no 2xx status in the crawl (f0023).
     SitemapBroken,
+    /// The new site has no sitemap, and the old site has one (f0023).
+    NoSitemap,
 }
 
 impl Check {
@@ -36,6 +38,7 @@ impl Check {
             Check::RobotsDisallow => "robots_disallow",
             Check::SitemapMissing => "sitemap_missing",
             Check::SitemapBroken => "sitemap_broken",
+            Check::NoSitemap => "no_sitemap",
         }
     }
 }

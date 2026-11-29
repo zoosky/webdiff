@@ -43,3 +43,15 @@ let new = Metadata::parse(b"<title>About the shop</title>", &page);
 let differences = seo::compare(&old, &new, |url: &Url| url.clone(), &Normalizer::new());
 assert_eq!(differences[0].field, Field::Title);
 ```
+
+`webdiff::seo::robots` reads a `robots.txt` file as RFC 9309 defines it, and gives the rule that decides about
+a path for a user agent:
+
+```rust
+// Cargo.toml: webdiff = { version = "0.1", features = ["seo"] }
+use webdiff::seo::robots::Robots;
+
+let robots = Robots::parse("User-agent: *\nDisallow: /private/\n");
+assert!(!robots.allows("webdiff/0.1", "/private/a.html"));
+assert_eq!(robots.decision("webdiff/0.1", "/private/a.html").unwrap().line(), "Disallow: /private/");
+```

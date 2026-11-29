@@ -48,6 +48,7 @@
   - A rule of the new `robots.txt` that disallows pages that the old file allows.
   - A URL of the old sitemap that the new sitemap does not list, after the mapping.
   - A URL of the new sitemap that gives no 2xx status in the crawl.
+  - A new site with no sitemap, when the old site has one.
 - `webdiff::seo::robots` reads a `robots.txt` file, as RFC 9309 defines it.
 - The settings of one site (f0008): the old site and the new site of a CMS migration have different
   credentials.

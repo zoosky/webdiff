@@ -71,11 +71,15 @@ It reports these problems, also as SEO results:
 
 - The pages of the old site that the old `robots.txt` allows, and whose URL on the new site the new
   `robots.txt` disallows, grouped by the rule of the new file, for example `Disallow: /`.
-- Each URL of the old sitemap whose URL on the new site the new sitemap does not list.
+- Each URL of the old sitemap whose URL on the new site the new sitemap does not list. An old URL that the old
+  crawl found with an error status does not count, and an old URL that redirects counts with its target.
 - Each URL of the new sitemap that the crawl of the new site found with a status other than 2xx.
+- A new site with no sitemap (4xx), when the old site has one.
 
-The `robots.txt` comparison follows RFC 9309, for the user agent of the crawl. A file that cannot be read
-gives a message on stderr, and its comparison has no effect. With the respect for `robots.txt` (the
+The `robots.txt` comparison follows RFC 9309, for the user agent of the crawl. A rule and a path compare in
+one percent-encoding, and a `robots.txt` with a 5xx status disallows each path. A sitemap that lists no URL
+on the origin of its crawl, for example the production URLs on a staging site, gives no comparison. A file
+that cannot be read gives a message on stderr, and its comparison has no effect. With the respect for `robots.txt` (the
 default), a new site with `Disallow: /` gives an error before the crawl. `--ignore-robots` crawls the site,
 and the comparison names the rule.
 
@@ -152,7 +156,7 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `results.missing` | `old`, `expected` (the expected URL on the new site), and `status` (its HTTP status, or `null` when the crawl did not find it) |
 | `results.new` | `url` |
 | `results.seo` | One list for each field of the SEO metadata (`title`, `description`, `robots`, `canonical`, `hreflang`, `h1`, `og_title`, `og_description`, `og_image`, and `json_ld`), also an empty list. Each entry has `old`, `new`, `change` (`changed`, `missing_on_new`, or `new_on_new`), `old_value`, and `new_value` |
-| `results.seo.checks` | The problems of the new site: `check` (`canonical_other_host`, `noindex`, `duplicate_title`, `robots_disallow`, `sitemap_missing`, or `sitemap_broken`), `pages`, and `detail` (the canonical link, the meta robots value, the title, the rule of `robots.txt`, the expected URL, or the HTTP status) |
+| `results.seo.checks` | The problems of the new site: `check` (`canonical_other_host`, `noindex`, `duplicate_title`, `robots_disallow`, `sitemap_missing`, `sitemap_broken`, or `no_sitemap`), `pages` (URLs of the new site), and `detail` (the canonical link, the meta robots value, the title, the rule of `robots.txt`, the old URL of `sitemap_missing`, or the HTTP status) |
 
 The lists are sorted by URL. Each URL hides its password (`***`), as in the text output.
 

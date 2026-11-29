@@ -28,6 +28,24 @@ fn crawl(server: &FixtureServer, global: &[&str]) -> Output {
     webdiff(&args)
 }
 
+/// `webdiff <global> site OLD NEW --fail-on none`, with OLD and NEW on the
+/// same server: the two crawls of `site`, each with the options of its site.
+fn site_crawl(server: &FixtureServer, global: &[&str]) -> Output {
+    let url = format!("{}/", server.url());
+    let mut args = global.to_vec();
+    args.extend(["site", &url, &url, "--fail-on", "none"]);
+    webdiff(&args)
+}
+
+/// [`paths`] with no `/robots.txt` and no `/sitemap.xml`, which `webdiff
+/// site` reads for the SEO results (f0023).
+fn crawl_paths(server: &FixtureServer) -> Vec<String> {
+    paths(server)
+        .into_iter()
+        .filter(|path| path != "/robots.txt" && path != "/sitemap.xml")
+        .collect()
+}
+
 /// The paths that `server` received, sorted, each one time.
 fn paths(server: &FixtureServer) -> Vec<String> {
     let mut paths = server.requested_paths();
@@ -125,10 +143,10 @@ fn include_crawls_only_the_matching_urls_and_the_start_url() {
         ],
     );
 
-    let output = crawl(&server, &["--ignore-robots", "--include", "/blog/"]);
+    let output = site_crawl(&server, &["--ignore-robots", "--include", "/blog/"]);
 
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(paths(&server), ["/", "/blog/a.html"]);
+    assert_eq!(crawl_paths(&server), ["/", "/blog/a.html"]);
 }
 
 #[test]
@@ -147,10 +165,10 @@ fn exclude_is_the_name_of_blacklist_url() {
         ],
     );
 
-    let output = crawl(&server, &["--ignore-robots", "--exclude", "/shop/"]);
+    let output = site_crawl(&server, &["--ignore-robots", "--exclude", "/shop/"]);
 
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(paths(&server), ["/", "/blog/a.html"]);
+    assert_eq!(crawl_paths(&server), ["/", "/blog/a.html"]);
 }
 
 #[test]
@@ -318,15 +336,15 @@ fn include_keeps_a_start_url_with_no_path() {
         "--ignore-robots",
         "--include",
         "/blog/",
-        "page",
-        "--url1",
+        "site",
         &url,
-        "--url2",
         &url,
+        "--fail-on",
+        "none",
     ]);
 
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(paths(&server), ["/", "/blog/a.html"]);
+    assert_eq!(crawl_paths(&server), ["/", "/blog/a.html"]);
 }
 
 #[test]

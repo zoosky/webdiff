@@ -58,6 +58,19 @@ and to give this comparison its own feature.
 - `sitemap_broken` counts only a URL that the crawl found. The crawl can
   stop at its limit, so a URL that it did not reach is no problem.
 
+The review of PR #33 gave these rules:
+
+- The page of `sitemap_missing` is the URL on the new site, and its detail
+  is the old URL. So each check sorts by a URL of the new site.
+- A sitemap that lists no URL on the origin of its crawl gives no
+  comparison. An old URL with an error status on the old site does not
+  count, and an old URL that redirects counts with its target.
+- A new site with no sitemap (4xx) gives `no_sitemap` when the old site has
+  one. A `robots.txt` with a 5xx status disallows each path (RFC 9309).
+- The parser removes a BOM, takes CR as a line end, matches the product
+  token of a `User-agent` value, and compares a rule and a path in one
+  percent-encoding.
+
 ## Acceptance criteria
 
 - [x] A `Disallow: /` of the new site only is reported (with

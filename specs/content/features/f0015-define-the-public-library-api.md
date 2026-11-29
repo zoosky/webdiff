@@ -69,8 +69,8 @@ The user decided on 2026-11-29:
 
 - f0023 comes before f0015.
 - The crawl of the library is behind a Cargo feature `crawl` that is on by
-  default. So `webdiff = "0.2"` can crawl out of the box, and a user who
-  needs only the inventory comparison turns it off with
+  default. So `webdiff = "0.2"` can crawl with no extra setting. A user who
+  needs only the inventory comparison disables it with
   `default-features = false`.
 
 ## Acceptance criteria

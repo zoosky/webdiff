@@ -102,21 +102,46 @@ fn matches_from(pattern: &[u8], path: &[u8], anchored: bool) -> bool {
 }
 
 impl Robots {
+    /// The rules of a file that disallows each path for each user agent, as
+    /// `User-agent: *` and `Disallow: /`. RFC 9309 takes them for a
+    /// `robots.txt` that gives a 5xx status.
+    pub fn disallow_all() -> Self {
+        Self {
+            groups: vec![Group {
+                agents: vec!["*".to_owned()],
+                rules: vec![Rule {
+                    allow: false,
+                    pattern: "/".to_owned(),
+                }],
+            }],
+        }
+    }
+
     /// Reads the text of a `robots.txt` file. A line that the parser does
     /// not know, for example `Sitemap:`, has no effect. An empty `Disallow:`
     /// is no rule. The parse reads the first [`MAX_SIZE`] bytes of a larger
     /// file, as RFC 9309 permits.
     pub fn parse(text: &str) -> Self {
-        let mut end = text.len().min(MAX_SIZE);
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        let text = &text[..end];
+        // A file that a Windows editor saved can start with a BOM.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        // The limit cuts at the last line end before it, so no rule loses a
+        // part of its pattern.
+        let text = if text.len() > MAX_SIZE {
+            let mut end = MAX_SIZE;
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            let head = &text[..end];
+            &head[..head.rfind(['\r', '\n']).unwrap_or(0)]
+        } else {
+            text
+        };
         let mut groups: Vec<Group> = Vec::new();
         // True when the last line was a user agent, so a next user agent
         // joins the same group.
         let mut in_agents = false;
-        for line in text.lines() {
+        // RFC 9309 permits CR, LF, and CRLF as a line end.
+        for line in text.split(['\r', '\n']) {
             let line = line.split('#').next().unwrap_or_default().trim();
             let Some((key, value)) = line.split_once(':') else {
                 continue;
@@ -128,7 +153,7 @@ impl Robots {
                         groups.push(Group::default());
                     }
                     if let Some(group) = groups.last_mut() {
-                        group.agents.push(value.to_ascii_lowercase());
+                        group.agents.push(product_token(value));
                     }
                     in_agents = true;
                 }
@@ -140,7 +165,7 @@ impl Robots {
                     if let Some(group) = groups.last_mut() {
                         group.rules.push(Rule {
                             allow: key == "allow",
-                            pattern: value.to_owned(),
+                            pattern: normal_encoding(value),
                         });
                     }
                 }
@@ -158,11 +183,8 @@ impl Robots {
     /// `webdiff` for `webdiff/0.1`, else the groups of `*`. The longest
     /// pattern that matches wins, and `Allow` wins on the same length.
     pub fn decision(&self, user_agent: &str, path: &str) -> Option<&Rule> {
-        let token = user_agent
-            .split(['/', ' '])
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
+        let token = product_token(user_agent);
+        let path = normal_encoding(path);
         let named: Vec<&Group> = self
             .groups
             .iter()
@@ -179,7 +201,7 @@ impl Robots {
         groups
             .into_iter()
             .flat_map(|group| &group.rules)
-            .filter(|rule| rule.matches(path))
+            .filter(|rule| rule.matches(&path))
             .max_by_key(|rule| (rule.pattern.len(), rule.allow))
     }
 
@@ -189,6 +211,56 @@ impl Robots {
         self.decision(user_agent, path)
             .is_none_or(|rule| rule.allow)
     }
+}
+
+/// The product token of a user agent, in lower case: the characters up to
+/// the first one that is not a letter, `_`, or `-`. So `WebDiff/0.1` and
+/// `webdiff` match, as RFC 9309 matches the product tokens. `*` stays `*`.
+fn product_token(agent: &str) -> String {
+    let agent = agent.trim();
+    if agent.starts_with('*') {
+        return "*".to_owned();
+    }
+    agent
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic() || *c == '_' || *c == '-')
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
+/// `text` in one percent-encoding, for the comparison of a pattern with a
+/// path (RFC 9309, section 2.2.2): each byte that is not ASCII as `%XX`, an
+/// encoded unreserved character (a letter, a digit, `-`, `.`, `_`, or `~`)
+/// as the character, and each other `%xx` in upper case. So the rule
+/// `Disallow: /über/` matches the path `/%C3%BCber/`, and `/%7Euser`
+/// matches `/~user`.
+fn normal_encoding(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        let hex = (byte == b'%' && index + 2 < bytes.len())
+            .then(|| std::str::from_utf8(&bytes[index + 1..(index + 3).min(bytes.len())]).ok())
+            .flatten()
+            .filter(|hex| hex.len() == 2)
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        if let Some(value) = hex {
+            if value.is_ascii_alphanumeric() || b"-._~".contains(&value) {
+                out.push(char::from(value));
+            } else {
+                out.push_str(&format!("%{value:02X}"));
+            }
+            index += 3;
+        } else if byte.is_ascii() {
+            out.push(char::from(byte));
+            index += 1;
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+            index += 1;
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -283,6 +355,40 @@ mod tests {
 
         assert!(!robots.allows("webdiff", "/first"));
         assert!(robots.allows("webdiff", "/after-the-limit"));
+    }
+
+    #[test]
+    fn a_bom_cr_line_ends_and_a_version_of_the_agent() {
+        let robots = Robots::parse("\u{feff}User-agent: *\rDisallow: /\r");
+        assert!(!robots.allows("webdiff/0.1", "/a.html"));
+
+        let robots =
+            Robots::parse("User-agent: WebDiff/1.0\nDisallow: /\n\nUser-agent: *\nDisallow:\n");
+        assert!(!robots.allows("webdiff/0.1", "/a.html"));
+        assert!(robots.allows("other/1", "/a.html"));
+    }
+
+    #[test]
+    fn a_rule_and_a_path_compare_in_one_encoding() {
+        let robots = Robots::parse("User-agent: *\nDisallow: /über/\nDisallow: /%7euser\n");
+
+        assert!(!robots.allows("webdiff", "/%C3%BCber/a.html"));
+        assert!(!robots.allows("webdiff", "/%c3%bcber/a.html"));
+        assert!(!robots.allows("webdiff", "/~user/a"));
+        assert!(robots.allows("webdiff", "/uber/a.html"));
+    }
+
+    #[test]
+    fn the_limit_cuts_at_a_line_end() {
+        let mut text = String::from("User-agent: *\n");
+        text.push_str(&"#".repeat(MAX_SIZE - text.len() - 10));
+        text.push_str("\nDisallow: /private-area/\n");
+
+        let robots = Robots::parse(&text);
+
+        // The rule crosses the limit, so it is not in the parse at all.
+        assert!(robots.allows("webdiff", "/privacy.html"));
+        assert!(robots.allows("webdiff", "/private-area/a"));
     }
 
     #[test]

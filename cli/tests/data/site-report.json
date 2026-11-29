@@ -150,13 +150,6 @@
       ],
       "checks": [
         {
-          "check": "sitemap_missing",
-          "pages": [
-            "http://old.test/team.html"
-          ],
-          "detail": "http://new.test/team.html"
-        },
-        {
           "check": "duplicate_title",
           "pages": [
             "http://new.test/",
@@ -184,6 +177,13 @@
             "http://new.test/news/2023.html"
           ],
           "detail": "HTTP 404"
+        },
+        {
+          "check": "sitemap_missing",
+          "pages": [
+            "http://new.test/team.html"
+          ],
+          "detail": "http://old.test/team.html"
         }
       ]
     }

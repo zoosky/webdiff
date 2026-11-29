@@ -269,3 +269,23 @@ fn page_with_a_full_stdout_exits_with_status_2() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("The result cannot be written"), "{stderr}");
 }
+
+#[test]
+fn the_help_of_the_crawl_options_has_no_typo() {
+    let output = webdiff(&["--help"]);
+
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    // b0017: "milli seconds", "seperated", "certficates", and "tlds".
+    for typo in ["milli seconds", "seperated", "certficates", "tlds"] {
+        assert!(!stdout.contains(typo), "{typo}: {stdout}");
+    }
+    // `--help` writes the help of an option on the line after the option.
+    let lines: Vec<&str> = stdout.lines().collect();
+    let option = lines
+        .iter()
+        .position(|line| line.trim_end().ends_with("--delay <MS>"))
+        .expect("the option --delay");
+    let help = lines.get(option + 1).copied().unwrap_or_default();
+    assert!(help.trim_end().ends_with("in milliseconds"), "{help}");
+}

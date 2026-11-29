@@ -196,6 +196,11 @@ From the examples:
 
 ### Fixed
 
+- The help of `--delay` has no typo, and the `webdiff` crate has real keywords, no `[badges]` table, and no
+  category `command-line-utilities` (b0017).
+- The help of `--tld` says what the option does (b0017). The crawl follows the links to each host with the
+  same root domain as the start host: its last two labels. For `www.example.co.uk`, this is each host that
+  ends in `.co.uk`, also of other owners.
 - `examples/README.md` describes what the examples do (b0016): their output, their exit statuses, and the
   rule to crawl only sites that you may test. `.gitignore` ignores the output file of `crawl` in each
   directory, and the file name has only letters, digits, `.`, `-`, and `_`.

@@ -105,7 +105,7 @@ fn reason(reason: &NotStarted) -> String {
         NotStarted::Concurrency { min } => format!(
             "--concurrency must be {min} or more for a crawl. With less, a crawl loses pages (b0020)"
         ),
-        NotStarted::CredentialsWithTld => "credentials do not permit --tld or `crawl.tld` of the project file. The crawl would send them to the other top-level domains. Credentials are a user name or a password in the URL, a cookie, or an Authorization header".to_owned(),
+        NotStarted::CredentialsWithTld => "credentials do not permit --tld or `crawl.tld` of the project file. The crawl would send them to the other hosts of the root domain. Credentials are a user name or a password in the URL, a cookie, or an Authorization header".to_owned(),
         NotStarted::Exclude(error) => format!("the patterns of --exclude are not valid: {error}"),
         NotStarted::StartExcluded { pattern } => {
             format!("its start URL matches the pattern `{pattern}` of --exclude")

@@ -48,8 +48,11 @@ pub async fn crawl(website: &mut Website, sitemap: &Sitemap, limit: Option<u32>,
     let Ok(location) = base.join("/sitemap.xml") else {
         return;
     };
+    // The guard of the sitemap has the start URL of the user as its start, so
+    // the landed origin gets no trust of its own.
     let urls = match crate::sitemap::urls(
         &location,
+        &sitemap.start,
         sitemap.accept_invalid_certs,
         &sitemap.user_agent,
         &sitemap.exclude,

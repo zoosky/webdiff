@@ -20,12 +20,16 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// The URLs of the sitemap at `url`. A sitemap index gives the URLs of its
 /// sitemaps, for one level and at most [`SITEMAP_LIMIT`] sitemaps.
 ///
-/// One client fetches each sitemap. Its guard has `url` as the start, the
-/// URL that the user gave. A sitemap of an index is a URL of the site, so
-/// the guard decides about it as about a redirect: a sitemap on an internal
-/// service of an other host is an error.
+/// One client fetches each sitemap. Its guard has `start` as the start: the
+/// URL that the user gave, which the guard trusts. `url` is the same URL, or
+/// a URL on an other origin, for example the origin where the start page of
+/// a crawl landed. The guard decides about such a `url` as about a
+/// redirect, so it gets no trust of its own. A sitemap of an index is a URL
+/// of the site, and the guard decides about it in the same way. So a sitemap
+/// on an internal service of an other host is an error.
 pub async fn urls(
     url: &Url,
+    start: &Url,
     accept_invalid_certs: bool,
     user_agent: &str,
     user: &RegexSet,
@@ -34,11 +38,21 @@ pub async fn urls(
         .danger_accept_invalid_certs(accept_invalid_certs)
         .user_agent(user_agent)
         .timeout(TIMEOUT);
-    let (builder, guard) = guard::apply(builder, url, None, 10, guard::proxy_hosts(), user.clone());
+    let (builder, guard) =
+        guard::apply(builder, start, None, 10, guard::proxy_hosts(), user.clone());
     let client = builder
         .build()
         .map_err(|error| format!("The sitemap {} cannot be read: {error}.", shown(url)))?;
     guard.learn().await;
+    if url.origin() != start.origin() {
+        guard.check_redirect(url, 1).map_err(|reason| {
+            format!(
+                "The sitemap {} is not on the origin {} of the start URL, and the guard refuses it: {reason}.",
+                shown(url),
+                start.origin().ascii_serialization()
+            )
+        })?;
+    }
 
     let document = fetch_sitemap(&client, url).await?;
     if !document.contains("<sitemapindex") {
@@ -108,6 +122,21 @@ fn locations(document: &str) -> Vec<Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_sitemap_on_an_other_origin_gets_no_trust_of_the_start() {
+        // A public start URL, and a sitemap on an internal address, for
+        // example after a redirect of the start page. The guard refuses the
+        // sitemap before a request.
+        let start = Url::parse("http://93.184.215.14/").unwrap();
+        let url = Url::parse("http://127.0.0.1:9/sitemap.xml").unwrap();
+
+        let error = urls(&url, &start, false, "webdiff-test", &RegexSet::empty())
+            .await
+            .unwrap_err();
+
+        assert!(error.contains("the guard refuses it"), "{error}");
+    }
 
     #[test]
     fn the_locations_of_a_sitemap_are_its_urls() {

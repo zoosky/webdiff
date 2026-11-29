@@ -61,8 +61,14 @@ pub async fn old_urls(
     let urls = match source {
         Source::File(path) => from_file(path)?,
         Source::Sitemap(url) => {
-            crate::sitemap::urls(url, cli.accept_invalid_certs, crawl::user_agent(cli), user)
-                .await?
+            crate::sitemap::urls(
+                url,
+                url,
+                cli.accept_invalid_certs,
+                crawl::user_agent(cli),
+                user,
+            )
+            .await?
         }
         Source::Crawl(url) => from_crawl(url, cli).await?,
     };

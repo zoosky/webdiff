@@ -244,7 +244,7 @@ fn tld_with_a_start_url_with_credentials_is_an_error() {
 
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("does not permit --tld"), "{stderr}");
+    assert!(stderr.contains("do not permit --tld"), "{stderr}");
     assert!(!stderr.contains("fixture"), "{stderr}");
 }
 

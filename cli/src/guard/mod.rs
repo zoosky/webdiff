@@ -50,6 +50,8 @@ use webdiff::url::Url;
 use address::{host_ip, host_key, ip_forms};
 use resolver::GuardedResolver;
 
+use crate::options::access::Resolve as ResolveEntry;
+
 /// Adds the guard to the client of the crawl that starts at `start`: the
 /// redirect policy, and the DNS resolver around the DNS cache of `spider`.
 /// `limit` is the redirect limit of `spider`.
@@ -59,7 +61,9 @@ use resolver::GuardedResolver;
 /// start: its host can be internal, and a redirect to it passes.
 /// `proxy_hosts` are the hosts of the proxies of the client, as
 /// [`proxy_hosts`] gives them. `user` has the patterns of `--exclude`:
-/// the redirect policy refuses a redirect to a URL that matches one. Call
+/// the redirect policy refuses a redirect to a URL that matches one.
+/// `resolve` has the addresses of `--resolve`: they replace the DNS answers
+/// of their hosts, and the resolver checks them as DNS answers. Call
 /// [`Guard::learn`] on the returned guard before the crawl starts.
 pub fn apply(
     builder: ClientBuilder,
@@ -68,16 +72,21 @@ pub fn apply(
     limit: usize,
     proxy_hosts: Vec<String>,
     user: RegexSet,
+    resolve: &[ResolveEntry],
 ) -> (ClientBuilder, Guard) {
-    apply_with(
-        builder,
-        start,
-        target,
-        limit,
-        spider::utils::dns_cache::shared_dns_cache(),
-        proxy_hosts,
-        user,
-    )
+    let inner: Arc<dyn Resolve> = spider::utils::dns_cache::shared_dns_cache();
+    let inner = if resolve.is_empty() {
+        inner
+    } else {
+        Arc::new(resolver::Overrides {
+            inner,
+            hosts: resolve
+                .iter()
+                .map(|entry| (host_key(&entry.host), entry.addresses.clone()))
+                .collect(),
+        })
+    };
+    apply_with(builder, start, target, limit, inner, proxy_hosts, user)
 }
 
 /// [`apply`] with a given inner resolver, for the tests.

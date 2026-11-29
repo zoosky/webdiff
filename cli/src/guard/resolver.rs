@@ -146,6 +146,34 @@ fn pinned_addrs(
 }
 
 /// A resolver that gives fixed addresses for each name, for the tests.
+/// A resolver that gives the addresses of `--resolve` for their hosts, and
+/// asks `inner` for each other host (f0008). It is the inner resolver of
+/// [`GuardedResolver`], so the guard checks its answers as DNS answers: an
+/// internal address is allowed for the start host only. The user decided
+/// on 2026-11-29 that an address applies to each port of its host.
+pub(super) struct Overrides {
+    /// The resolver for the other hosts.
+    pub(super) inner: Arc<dyn Resolve>,
+    /// The addresses of each host, by the [`host_key`] of the host.
+    pub(super) hosts: Vec<(String, Vec<std::net::IpAddr>)>,
+}
+
+impl Resolve for Overrides {
+    fn resolve(&self, name: Name) -> Resolving {
+        let host = host_key(name.as_str());
+        match self.hosts.iter().find(|(key, _)| *key == host) {
+            Some((_, ips)) => {
+                let addrs: Vec<SocketAddr> = ips.iter().map(|ip| SocketAddr::new(*ip, 0)).collect();
+                Box::pin(async move {
+                    let addrs: Addrs = Box::new(addrs.into_iter());
+                    Ok(addrs)
+                })
+            }
+            None => self.inner.resolve(name),
+        }
+    }
+}
+
 #[cfg(test)]
 pub(super) struct Fixed(pub(super) Vec<std::net::IpAddr>);
 
@@ -218,6 +246,36 @@ mod tests {
         // One internal address in the answer is enough.
         let resolver = guarded(&["93.184.215.14", "10.0.0.7"]);
         assert!(lookup(&resolver, "mixed.example").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn an_address_of_resolve_is_checked_as_a_dns_answer() {
+        // The other names resolve to a public address.
+        let overrides = |host: &str, address: &str| Overrides {
+            inner: Arc::new(Fixed(vec![ip("93.184.215.14")])),
+            hosts: vec![(host.to_owned(), vec![ip(address)])],
+        };
+        let resolver = GuardedResolver {
+            inner: Arc::new(overrides("start.example", "10.0.0.5")),
+            ..guarded(&[])
+        };
+        // The start host can be internal.
+        assert_eq!(
+            lookup(&resolver, "start.example").await.unwrap(),
+            [ip("10.0.0.5")]
+        );
+        assert_eq!(
+            lookup(&resolver, "www.new.example").await.unwrap(),
+            [ip("93.184.215.14")]
+        );
+
+        // An internal address for an other host is refused, as a DNS answer.
+        let resolver = GuardedResolver {
+            inner: Arc::new(overrides("other.example", "169.254.169.254")),
+            ..guarded(&[])
+        };
+        let error = lookup(&resolver, "OTHER.example.").await.unwrap_err();
+        assert!(error.contains("resolves to an internal address"), "{error}");
     }
 
     #[tokio::test]

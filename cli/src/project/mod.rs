@@ -90,6 +90,12 @@ pub struct Crawl {
     pub ignore_robots: Option<bool>,
     /// `--from-sitemap`.
     pub from_sitemap: Option<bool>,
+    /// `--header`, one header for each entry of the mapping.
+    pub headers: Option<Vec<crate::options::access::Header>>,
+    /// `--cookie`, one cookie for each item.
+    pub cookie: Option<Vec<String>>,
+    /// `--resolve`, one entry for each item.
+    pub resolve: Option<Vec<crate::options::access::Resolve>>,
 }
 
 /// The `site` section: the options of `webdiff site`.
@@ -152,6 +158,21 @@ impl Project {
         }
         cli.ignore_robots |= self.crawl.ignore_robots.unwrap_or(false);
         cli.from_sitemap |= self.crawl.from_sitemap.unwrap_or(false);
+        if cli.headers.is_empty()
+            && let Some(headers) = &self.crawl.headers
+        {
+            cli.headers.clone_from(headers);
+        }
+        if cli.cookies.is_empty()
+            && let Some(cookies) = &self.crawl.cookie
+        {
+            cli.cookies.clone_from(cookies);
+        }
+        if cli.resolve.is_empty()
+            && let Some(resolve) = &self.crawl.resolve
+        {
+            cli.resolve.clone_from(resolve);
+        }
     }
 }
 

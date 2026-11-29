@@ -10,6 +10,7 @@ use webdiff::url::Url;
 
 use super::reader::{Node, Reader};
 use super::{Crawl, RedirectsSection, SiteSection};
+use crate::options::access;
 use crate::options::sub_command::{FailClass, RedirectClass};
 
 /// One site: its `url`, with the credentials of its `basic_auth`.
@@ -136,6 +137,9 @@ pub(super) fn read_crawl(reader: &Reader<'_>, node: &Node<'_>) -> Result<Crawl, 
         "user_agent",
         "ignore_robots",
         "from_sitemap",
+        "headers",
+        "cookie",
+        "resolve",
     ];
     for (key, value) in reader.mapping(node, &keys)? {
         match key {
@@ -162,6 +166,35 @@ pub(super) fn read_crawl(reader: &Reader<'_>, node: &Node<'_>) -> Result<Crawl, 
             }
             "ignore_robots" => crawl.ignore_robots = Some(reader.boolean(&value)?),
             "from_sitemap" => crawl.from_sitemap = Some(reader.boolean(&value)?),
+            "headers" => {
+                let mut headers = Vec::new();
+                for (name, value) in reader.entries(&value)? {
+                    let text = expand(reader, &value)?;
+                    let header = access::header(name, &text)
+                        .map_err(|reason| reader.error(&value.path, &reason))?;
+                    headers.push(header);
+                }
+                crawl.headers = Some(headers);
+            }
+            "cookie" => {
+                let mut cookies = Vec::new();
+                for item in reader.sequence(&value)? {
+                    let text = expand(reader, &item)?;
+                    access::parse_cookie(&text)
+                        .map_err(|reason| reader.error(&item.path, &reason))?;
+                    cookies.push(text);
+                }
+                crawl.cookie = Some(cookies);
+            }
+            "resolve" => {
+                let mut entries = Vec::new();
+                for item in reader.sequence(&value)? {
+                    let entry = access::parse_resolve(reader.string(&item)?)
+                        .map_err(|reason| reader.error(&item.path, &reason))?;
+                    entries.push(entry);
+                }
+                crawl.resolve = Some(entries);
+            }
             _ => crawl.accept_invalid_certs = Some(reader.boolean(&value)?),
         }
     }

@@ -25,7 +25,7 @@
 
 use std::collections::HashSet;
 
-use reqwest::header::LOCATION;
+use reqwest::header::{HeaderMap, LOCATION};
 use tokio_stream::StreamExt;
 use url::Url;
 
@@ -139,6 +139,12 @@ pub struct Options {
     /// The comparison of the last URL with the expected URL, for example
     /// with or without the trailing slash.
     pub normalizer: Normalizer,
+    /// The headers for each request on the origin of the request URL, for
+    /// example an `Authorization` or a `Cookie` header of a staging site. A
+    /// step on an other origin gets none, as with the user name and the
+    /// password of the request URL. The default is no header. Give a header
+    /// with no credentials to the client instead, as a default header.
+    pub origin_headers: HeaderMap,
 }
 
 impl Default for Options {
@@ -147,6 +153,7 @@ impl Default for Options {
             limit: 2,
             max_steps: 10,
             normalizer: Normalizer::new(),
+            origin_headers: HeaderMap::new(),
         }
     }
 }
@@ -187,7 +194,11 @@ pub async fn check(
     let mut url = request.clone();
     loop {
         visited.insert(url.clone());
-        let response = match client.get(url.clone()).send().await {
+        let mut get = client.get(url.clone());
+        if url.origin() == request.origin() {
+            get = get.headers(options.origin_headers.clone());
+        }
+        let response = match get.send().await {
             Ok(response) => response,
             Err(error) => {
                 chain.steps.push(Step {

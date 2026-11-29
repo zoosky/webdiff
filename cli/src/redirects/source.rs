@@ -64,8 +64,7 @@ pub async fn old_urls(
             crate::sitemap::urls(
                 url,
                 url,
-                cli.accept_invalid_certs,
-                crawl::user_agent(cli),
+                &crate::sitemap::Fetch::of(cli, crate::crawl::credentials::access(cli, None)?),
                 user,
             )
             .await?

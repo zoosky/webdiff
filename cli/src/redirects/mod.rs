@@ -88,10 +88,15 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     let expected = UrlMapper::new(target).with_rules(args.rules.iter().cloned());
     // The check must follow a chain of the limit, and one more redirect.
     let max_steps = MAX_STEPS.max(args.max_redirects.saturating_add(1));
+    // A header with credentials goes only to the requests on the origin of
+    // --host. An other header goes to each step (f0008).
+    let access = crate::crawl::credentials::access(cli, None)
+        .map_err(|reason| format!("The redirect check cannot start: {reason}."))?;
     let options = Options {
         limit: args.max_redirects,
         max_steps,
         normalizer,
+        origin_headers: access.private.clone(),
     };
 
     // A URL that matches --exclude gets no request.
@@ -105,6 +110,7 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     let builder = ClientBuilder::new()
         .danger_accept_invalid_certs(cli.accept_invalid_certs)
         .user_agent(crate::crawl::user_agent(cli))
+        .default_headers(access.public)
         .timeout(TIMEOUT);
     let trusted_target = (target.origin() != args.host.origin()).then_some(target);
     let (builder, guard) = guard::apply(
@@ -114,6 +120,7 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
         max_steps,
         guard::proxy_hosts(),
         user,
+        &cli.resolve,
     );
     let client = builder
         .redirect(Policy::none())

@@ -99,6 +99,26 @@ impl<'a> Reader<'a> {
         node: &Node<'a>,
         keys: &[&str],
     ) -> Result<Vec<(&'a str, Node<'a>)>, String> {
+        let entries = self.entries(node)?;
+        if let Some((key, value)) = entries.iter().find(|(key, _)| !keys.contains(key)) {
+            return Err(format!(
+                "{}: unknown key `{key}` in {}. The keys are: {}",
+                self.position(&value.path, true),
+                describe(&node.path),
+                keys.join(", ")
+            ));
+        }
+        Ok(entries)
+    }
+
+    /// The entries of the mapping at `node`, in their order, with each key,
+    /// for example the header names of `crawl.headers`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the node is not a mapping, or when a key is not
+    /// a string.
+    pub fn entries(&self, node: &Node<'a>) -> Result<Vec<(&'a str, Node<'a>)>, String> {
         // A section with each key in a comment is YAML null, an empty
         // mapping for the reader.
         if matches!(node.value, Value::Null) {
@@ -119,14 +139,6 @@ impl<'a> Reader<'a> {
                 ));
             };
             let path = node.path.child(PathSeg::Key(key.clone()));
-            if !keys.contains(&key.as_str()) {
-                return Err(format!(
-                    "{}: unknown key `{key}` in {}. The keys are: {}",
-                    self.position(&path, true),
-                    describe(&node.path),
-                    keys.join(", ")
-                ));
-            }
             entries.push((key.as_str(), Node { value, path }));
         }
         Ok(entries)

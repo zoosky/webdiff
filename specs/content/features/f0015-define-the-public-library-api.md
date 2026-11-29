@@ -17,8 +17,8 @@ uid: 01a21f0e-67c1-7776-a8de-50263ba43201
 
 # F0015: Define the public library API
 
-**Status:** In progress. Step 1, the hygiene, is done. Steps 2 to 4 are
-open.
+**Status:** In progress. Step 1, the hygiene, is done (PR #34). Steps 2 to 4
+are open.
 **Priority:** P2
 **Dependencies:** f0003
 

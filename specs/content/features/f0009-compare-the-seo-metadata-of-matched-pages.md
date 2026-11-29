@@ -18,7 +18,7 @@ uid: 01a21f0e-67be-730d-b328-e93d96ae6c10
 
 # F0009: Compare the SEO metadata of matched pages
 
-**Status:** Done (2026-11-29)
+**Status:** Done (2026-11-29, PR #32)
 **Priority:** P2
 **Dependencies:** f0004
 

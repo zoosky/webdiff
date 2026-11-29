@@ -196,6 +196,8 @@ From the examples:
 
 ### Fixed
 
+- `cargo test --workspace` gives no warning about unused dependencies of `webdiff-bench` (b0018). The tests
+  also run each criterion benchmark one time, in the test mode of criterion.
 - The help of `--delay` has no typo, and the `webdiff` crate has real keywords, no `[badges]` table, and no
   category `command-line-utilities` (b0017).
 - The help of `--tld` says what the option does (b0017). The crawl follows the links to each host with the

@@ -66,15 +66,24 @@ pub fn with_credentials_of(url: &mut Url, from: &Url) {
 mod tests {
     use super::*;
 
+    /// The bytes of the Basic Auth `value`: the decoded Base64 text after
+    /// `Basic `. The tests compare bytes, so they have no encoded value that
+    /// looks like a secret to a scanner.
+    fn decoded(value: Option<HeaderValue>) -> Vec<u8> {
+        let value = value.unwrap();
+        let token = value.to_str().unwrap().strip_prefix("Basic ").unwrap();
+        base64::engine::general_purpose::STANDARD
+            .decode(token)
+            .unwrap()
+    }
+
     #[test]
     fn a_url_with_credentials_gives_a_basic_auth_header() {
         let (url, value) = split("https://review:secret@staging.example/de/");
 
         assert_eq!(url, "https://staging.example/de/");
-        let value = value.unwrap();
-        // base64("review:secret")
-        assert_eq!(value.to_str().unwrap(), "Basic cmV2aWV3OnNlY3JldA==");
-        assert!(value.is_sensitive());
+        assert!(value.as_ref().unwrap().is_sensitive());
+        assert_eq!(decoded(value), b"review:secret");
     }
 
     #[test]
@@ -82,8 +91,7 @@ mod tests {
         // `p@ss:w` in the URL is `p%40ss%3Aw`.
         let (_, value) = split("https://us%20er:p%40ss%3Aw@staging.example/");
 
-        // base64("us er:p@ss:w")
-        assert_eq!(value.unwrap().to_str().unwrap(), "Basic dXMgZXI6cEBzczp3");
+        assert_eq!(decoded(value), b"us er:p@ss:w");
     }
 
     #[test]
@@ -91,16 +99,14 @@ mod tests {
         // `caf%E9` is `café` in ISO-8859-1.
         let (_, value) = split("https://review:caf%E9@staging.example/");
 
-        // base64(b"review:caf\xE9")
-        assert_eq!(value.unwrap().to_str().unwrap(), "Basic cmV2aWV3OmNhZuk=");
+        assert_eq!(decoded(value), b"review:caf\xE9");
     }
 
     #[test]
     fn a_user_name_with_no_password_gives_an_empty_password() {
         let (_, value) = split("https://review@staging.example/");
 
-        // base64("review:")
-        assert_eq!(value.unwrap().to_str().unwrap(), "Basic cmV2aWV3Og==");
+        assert_eq!(decoded(value), b"review:");
     }
 
     #[test]

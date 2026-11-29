@@ -108,6 +108,8 @@
 - The library checks the redirects of a list of old URLs (f0015): `webdiff::redirects::Check`, with the
   feature `crawl`. `Source` gives the old URLs from a sitemap, a crawl, a text file, or a list. The `Report`
   gives the JSON report of `webdiff redirects`, its text output, and the outcomes of `fail_on` with a chain.
+- The example `site` (`examples/site.rs`) compares two sites through the library in less than 30 lines
+  (f0015).
 - `webdiff::utils::shown` and `shown_text` hide the password of a URL for a message. The crate re-exports
   `regex`, for the patterns of `crawl`.
 
@@ -137,6 +139,8 @@
   sitemap index that lists a URL that the guard refuses gives "The sitemap ... cannot be read: the index
   lists ...". A line of a `--from` file that is not a URL shows only its part after the last `@`, because
   the part before it can be a password.
+- The example `crawl` crawls through `webdiff::crawl`, so it obeys `robots.txt`. A crawl that finds no page is
+  an error with exit status 1. The file name has no password. The examples crate has no `spider` dependency.
 - `webdiff::utils::fetch_page_html_raw` returns `webdiff::Result<PageResponse>` (b0008, f0015). A failed
   request, a URL that is not an `http` or `https` URL, or a body that cannot be read is an error. Before, the
   function gave `200 OK` with no content. An error status, for example 404, is not an error. The message of
@@ -183,8 +187,12 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
   - The re-exports of `CaseInsensitiveString`, `tokio`, `tokio_stream`, and `string_concat`.
     `webdiff::reqwest` and `webdiff::url` stay, because the public API uses their types.
 - Unused dependencies: `minijinja`, `serde-xml-rs`, `strum`, `smallvec`, `compact_str`,
-  `case_insensitive_string`, `string_concat`, and `spider` of `webdiff`, and `serde_json` of the CLI.
-  `tokio` is a dev-dependency of `webdiff` now.
+  `case_insensitive_string`, and `string_concat` of `webdiff`, and `serde_json` of the CLI. `spider` and
+  `tokio` came back with the feature `crawl` (f0015).
+
+From the examples:
+
+- The placeholder example `example`, which printed only "Hello, world!".
 
 ### Fixed
 

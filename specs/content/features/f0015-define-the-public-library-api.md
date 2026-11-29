@@ -1,7 +1,7 @@
 ---
 title: 'F0015: Define the public library API'
 alias: f0015
-state: in_progress
+state: done
 priority: p2
 complexity: high
 dependencies: [f0003]
@@ -17,15 +17,16 @@ file_refs:
   - cli/src/site/mod.rs
   - cli/src/redirects.rs
   - cli/Cargo.toml
+  - examples/site.rs
 related: [f0004, f0006, b0008, f0016]
 uid: 01a21f0e-67c1-7776-a8de-50263ba43201
 ---
 
 # F0015: Define the public library API
 
-**Status:** In progress. Step 1, the hygiene, is done (PR #34). Step 2, the
-crawl of the library, is done (PR #35). Step 3a, the site check, is done
-(PR #36). Step 3b, the redirect check, is done (PR #38). Step 4 is open.
+**Status:** Done. The four steps are in PR #34, PR #35, PR #36, PR #38,
+and PR #39. The release of 0.2.0 stays a step of
+the user.
 **Priority:** P2
 **Dependencies:** f0003
 
@@ -163,12 +164,21 @@ The crawl, the guard, and the sitemap reader moved from `cli/src/` to
 - The CLI keeps the arguments, the output file, the note on stderr, and
   the exit status. It has no serde dependency now.
 
+## Step 4: the example
+
+`examples/site.rs` compares two sites through `webdiff::site` in 29 lines.
+It takes the old site, the new site, and the mapping rules from the command
+line. It writes the text report. The exit status is 1 for a missing page,
+and 2 for an error.
+The `crawl` example uses `webdiff::crawl` now, so the examples crate has no
+direct `spider` dependency.
+
 ## Acceptance criteria
 
 - [x] `cli` uses only the public API of `webdiff`. It has no direct `spider`
       dependency (step 2).
-- [ ] An example in `examples/` runs a site comparison through the library in
-      less than 30 lines.
+- [x] An example in `examples/` runs a site comparison through the library in
+      less than 30 lines: `examples/site.rs` has 29 lines (step 4).
 - [x] `#![warn(missing_docs)]` is on, and `cargo doc` gives no warning
       (step 1).
 - [x] The public API has no `utils::log`, and no type or field that no code

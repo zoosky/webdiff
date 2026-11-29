@@ -160,7 +160,8 @@
   `--ignore-robots` gives the earlier behavior.
 - `--exclude` is the new name of `--blacklist-url` (f0008). `--blacklist-url` stays as an alias.
 - `--user-agent` and `--concurrency` also apply to the requests of `webdiff redirects`.
-- The feature `seo` of the library is on by default (f0015). It adds `serde` for the JSON report.
+- The feature `seo` of the library is on by default (f0015). The feature `crawl` adds `serde` for the JSON
+  reports (b0022).
 - `webdiff site` compares the sites through the library (f0015). Its text output names no option:
   - A crawl that stopped at its limit gives "stopped at its limit of N pages".
   - A long list ends with "The JSON report lists all of them".
@@ -236,6 +237,9 @@ From the examples:
 
 - A crawl accepts `--concurrency 2` and 3 (b0020). Only a limit of 1 can lose pages: `spider` 2.54.2 then
   ends the crawl after the first page with no new link (spider-rs/spider#460).
+- A build of the library with only the feature `seo` gives no warning about an unused `serde` (b0022). The
+  feature no longer turns on `serde`. The library denies the cargo lint `unused_dependencies`, and the
+  quality gate checks each feature alone with it.
 - `cargo test --workspace` gives no warning about unused dependencies of `webdiff-bench` (b0018). The tests
   also run each criterion benchmark one time, in the test mode of criterion.
 - The help of `--delay` has no typo, and the `webdiff` crate has real keywords, no `[badges]` table, and no

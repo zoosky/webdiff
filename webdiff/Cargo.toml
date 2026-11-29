@@ -36,7 +36,9 @@ lol_html = { version = "2", optional = true }
 # site comparison and of a redirect check (features `seo` and `crawl`).
 serde_json = { version = "1", optional = true }
 # The JSON reports of a site comparison (`webdiff::site`) and of a redirect
-# check (`webdiff::redirects::Check`).
+# check (`webdiff::redirects::Check`), and the data of the HTML page of a site
+# comparison (`site::Report::content_html`). Each of them needs the feature
+# `crawl`, which turns serde on (b0022).
 serde = { version = "1", optional = true, features = ["derive"] }
 # The HTML5 entities of a page, for example `&eacute;`. spider has the crate
 # in the tree already.
@@ -88,7 +90,7 @@ crawl = [
 # The module `webdiff::seo`: the SEO metadata of a page, and the comparison
 # of an old page with its new page. With `crawl`, also the module
 # `webdiff::site` and its JSON report.
-seo = ["dep:lol_html", "dep:serde_json", "dep:quick-xml", "dep:serde"]
+seo = ["dep:lol_html", "dep:serde_json", "dep:quick-xml"]
 # The module `webdiff::content`: the main text of a page, the comparison of
 # the text of an old page with its new page, and the check for mojibake
 # (f0010).
@@ -109,3 +111,10 @@ proptest = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt"] }
 webdiff-fixture-server = { path = "../fixture-server" }
+
+# An optional dependency that a feature turns on, but that no code of that
+# feature uses, is an error (b0022). Cargo runs this lint only for the default
+# targets, not with `--lib` or `--all-targets`. So the `clippy` job of the
+# quality gate checks the library with each feature alone, with no target flag.
+[lints.cargo]
+unused_dependencies = "deny"

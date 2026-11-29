@@ -13,7 +13,7 @@ related: [f0008, b0020]
 
 # B0023: The sitemap run of from_sitemap reads the start URL before its redirect
 
-**Status:** Closed (2026-11-30): not a bug in `spider` 2.54.2. A probe
+**Status:** Closed (2026-11-30, PR #51): not a bug in `spider` 2.54.2. A probe
 shows that both runs keep the scope of the start URL
 **Priority:** P2. The trigger is usual in a migration check: a start URL
 with `http://` or the bare domain that redirects to `https://` or `www.`.

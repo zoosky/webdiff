@@ -151,42 +151,12 @@ pub struct Crawler {
 /// [`MIN_CONCURRENCY`]. `Website::build` fails only for a URL that it cannot
 /// parse, and its error value is the `Website` itself, with no detail.
 pub fn prepare(url: &str, cli: &Cli) -> Result<Crawler, String> {
-    prepare_with(url, cli, guard::proxy_hosts(), true)
-}
-
-/// [`prepare`] with no credential header and no cookie: only the headers
-/// with no credentials of `cli`. The old site of `webdiff site` gets them,
-/// because the user decided on 2026-11-29 that the credentials of the
-/// command line are for the new site. Credentials in `url` stay.
-///
-/// # Errors
-///
-/// The errors of [`prepare`].
-pub fn prepare_public(url: &str, cli: &Cli) -> Result<Crawler, String> {
-    prepare_with(url, cli, guard::proxy_hosts(), false)
-}
-
-/// [`prepare`] for the crawl source of `webdiff redirects`. The credential
-/// headers and the cookies of `cli` are for `host`, the host of the redirect
-/// check. So a source on an other origin gets only the headers with no
-/// credentials (see [`credentials::access_public`]).
-///
-/// # Errors
-///
-/// The errors of [`prepare`].
-pub fn prepare_source(url: &str, cli: &Cli, host: &Url) -> Result<Crawler, String> {
-    let on_host = Url::parse(url).is_ok_and(|url| url.origin() == host.origin());
-    prepare_with(url, cli, guard::proxy_hosts(), on_host)
+    prepare_with(url, cli, guard::proxy_hosts())
 }
 
 /// [`prepare`] with given proxy hosts, so a test does not read the proxy
 /// settings of the machine.
-fn prepare_with(
-    url: &str,
-    cli: &Cli,
-    proxy_hosts: Vec<String>,
-    credentials: bool,
-) -> Result<Crawler, String> {
+fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawler, String> {
     if concurrency(cli) < MIN_CONCURRENCY {
         return Err(format!(
             "The crawl of {} cannot start: --concurrency must be {MIN_CONCURRENCY} or more for a crawl. With less, a crawl loses pages (b0020).",
@@ -196,12 +166,8 @@ fn prepare_with(
     // The credentials of the start URL go to the client as a header, not to
     // spider (b0021, see `credentials`).
     let (plain, auth) = credentials::split(url);
-    let access = if credentials {
-        credentials::access(cli, auth)
-            .map_err(|reason| format!("The crawl of {} cannot start: {reason}.", shown_text(url)))?
-    } else {
-        credentials::access_public(cli, auth)
-    };
+    let access = credentials::access(cli, auth)
+        .map_err(|reason| format!("The crawl of {} cannot start: {reason}.", shown_text(url)))?;
     if access.has_credentials() && cli.tld {
         return Err(format!(
             "The crawl of {} cannot start: credentials do not permit --tld or `crawl.tld` of the project file. The crawl would send them to the other top-level domains. Credentials are a user name or a password in the URL, a cookie, or an Authorization header.",
@@ -297,13 +263,9 @@ fn prepare_with(
         }
         // The start URL has the credentials of the user, so the headers of
         // the reader have no Basic Auth.
-        let headers = if credentials {
-            credentials::access(cli, None).map_err(|reason| {
-                format!("The crawl of {} cannot start: {reason}.", shown_text(url))
-            })?
-        } else {
-            credentials::access_public(cli, None)
-        };
+        let headers = credentials::access(cli, None).map_err(|reason| {
+            format!("The crawl of {} cannot start: {reason}.", shown_text(url))
+        })?;
         Some(Sitemap {
             start,
             exclude: user.clone(),
@@ -512,7 +474,7 @@ mod tests {
     #[tokio::test]
     async fn spider_refuses_the_links_of_the_guard() {
         // The start host is internal by its URL, so `learn` needs no lookup.
-        let crawler = prepare_with("http://10.0.0.5/", &cli(false), Vec::new(), true).unwrap();
+        let crawler = prepare_with("http://10.0.0.5/", &cli(false), Vec::new()).unwrap();
         let Crawler {
             mut website, guard, ..
         } = crawler;
@@ -542,7 +504,7 @@ mod tests {
         ] {
             let Crawler {
                 mut website, guard, ..
-            } = prepare_with(start, &cli(false), Vec::new(), true).unwrap();
+            } = prepare_with(start, &cli(false), Vec::new()).unwrap();
             guard.learn().await;
             refuse_links(&mut website, &guard, Vec::new()).unwrap();
             website.configuration.configure_allowlist();
@@ -571,7 +533,7 @@ mod tests {
             let cli = Cli::parse_from(args);
             let Crawler {
                 mut website, guard, ..
-            } = prepare_with("http://93.184.215.14/", &cli, Vec::new(), true).unwrap();
+            } = prepare_with("http://93.184.215.14/", &cli, Vec::new()).unwrap();
             guard.learn().await;
             refuse_links(&mut website, &guard, Vec::new()).unwrap();
             website.configuration.configure_allowlist();
@@ -608,7 +570,7 @@ mod tests {
         .unwrap();
 
         let start = format!("http://127.0.0.1:{port}/");
-        let crawl = crawl(prepare_with(&start, &cli(true), Vec::new(), true).unwrap()).await;
+        let crawl = crawl(prepare_with(&start, &cli(true), Vec::new()).unwrap()).await;
 
         let urls: Vec<&str> = crawl.pages.iter().map(|page| page.url.as_str()).collect();
         assert!(

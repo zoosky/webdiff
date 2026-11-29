@@ -13,13 +13,18 @@ use super::{Crawl, RedirectsSection, SiteSection};
 use crate::options::access;
 use crate::options::sub_command::{FailClass, RedirectClass};
 
-/// One site: its `url`, with the credentials of its `basic_auth`.
-pub(super) fn read_site(reader: &Reader<'_>, node: &Node<'_>) -> Result<Url, String> {
+/// One site: its `url`, with the credentials of its `basic_auth`, and its
+/// `crawl` section, which overrides the `crawl` section of the file for this
+/// site (f0008).
+pub(super) fn read_site(reader: &Reader<'_>, node: &Node<'_>) -> Result<(Url, Crawl), String> {
     let mut url = None;
     let mut auth = None;
-    for (key, node) in reader.mapping(node, &["url", "basic_auth"])? {
+    let mut crawl = Crawl::default();
+    for (key, node) in reader.mapping(node, &["url", "basic_auth", "crawl"])? {
         if key == "url" {
             url = Some((read_url(reader, &node)?, node));
+        } else if key == "crawl" {
+            crawl = read_crawl(reader, &node)?;
         } else {
             let mut user = None;
             let mut password = None;
@@ -61,7 +66,7 @@ pub(super) fn read_site(reader: &Reader<'_>, node: &Node<'_>) -> Result<Url, Str
                 .as_deref(),
         );
     }
-    Ok(url)
+    Ok((url, crawl))
 }
 
 /// An `http` or `https` URL.

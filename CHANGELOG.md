@@ -33,6 +33,12 @@
     old URLs gets no header with credentials and no cookie, unless it is on that origin.
 - `webdiff::redirects::Options` has `origin_headers`: the headers for each request on the origin of the
   request URL.
+- The settings of one site (f0008): the old site and the new site of a CMS migration have different
+  credentials.
+  - `--old-header <NAME: VALUE>` and `--old-cookie <NAME=VALUE>` go only to the old site.
+  - `sites.old.crawl` and `sites.new.crawl` of the project file override `crawl` for that site, key by key.
+  - A header of a higher layer replaces the header with the same name. The credentials of `crawl` go only to
+    the new site.
 - The `webdiff redirects` command checks the redirects of the old URLs (f0005). It sends the path of each
   old URL to `--host`, follows the chain one step at a time, and gives each URL one result: `ok`,
   `wrong_target`, `not_permanent`, `chain_too_long`, `broken`, or `loop`. The old URLs come from a sitemap,

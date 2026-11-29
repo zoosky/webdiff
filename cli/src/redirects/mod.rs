@@ -55,6 +55,9 @@ pub struct RedirectArgs<'a> {
     pub output: Option<PathBuf>,
     /// The results that give exit status 1.
     pub fail_on: &'a [RedirectClass],
+    /// The options of the source of the old URLs, the old site (see
+    /// `Project::cli_for`). The check has the options of the new site.
+    pub source_options: &'a Cli,
 }
 
 /// Checks the redirects of the old URLs, and writes the report to stdout or
@@ -81,7 +84,15 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     let user = RegexSet::new(&cli.exclude)
         .map_err(|error| format!("The patterns of --exclude are not valid: {error}."))?;
     let source = Source::of(args.from);
-    let old_urls = source::old_urls(&source, cli, args.host, &normalizer, &user).await?;
+    let old_urls = source::old_urls(
+        &source,
+        args.source_options,
+        cli,
+        args.host,
+        &normalizer,
+        &user,
+    )
+    .await?;
 
     let target = args.target.unwrap_or(args.host);
     let requests = UrlMapper::new(args.host);

@@ -16,7 +16,7 @@ use std::process::ExitCode;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let mut cli = Cli::parse();
+    let cli = Cli::parse();
 
     if cli.verbose {
         use env_logger::Env;
@@ -37,33 +37,12 @@ async fn main() -> ExitCode {
     let project = match cli.config.clone() {
         Some(path) => match project::load(&path) {
             Ok(project) => {
-                if project.crawl.accept_invalid_certs == Some(true) && !cli.accept_invalid_certs {
-                    eprintln!(
-                        "webdiff: the project file {} disables the check of TLS certificates (crawl.accept_invalid_certs).",
-                        path.display()
-                    );
-                }
-                // A file from an other person can send the requests to an
-                // address of its choice, so the user must see it.
-                if let Some(resolve) = &project.crawl.resolve
-                    && cli.resolve.is_empty()
-                {
-                    for entry in resolve {
-                        let addresses: Vec<String> =
-                            entry.addresses.iter().map(ToString::to_string).collect();
-                        eprintln!(
-                            "webdiff: the project file {} sends the requests for {} to {} (crawl.resolve).",
-                            path.display(),
-                            entry.host,
-                            addresses.join(", ")
-                        );
-                    }
-                }
-                if project.crawl.ignore_robots == Some(true) && !cli.ignore_robots {
-                    eprintln!(
-                        "webdiff: the project file {} disables the respect for robots.txt (crawl.ignore_robots).",
-                        path.display()
-                    );
+                for (key, crawl) in [
+                    ("crawl", &project.crawl),
+                    ("sites.old.crawl", &project.old_crawl),
+                    ("sites.new.crawl", &project.new_crawl),
+                ] {
+                    file_notices(&path, key, crawl, &cli);
                 }
                 project
             }
@@ -74,16 +53,30 @@ async fn main() -> ExitCode {
         },
         None => project::Project::default(),
     };
-    project.apply_crawl(&mut cli);
-    if let Err(message) = check_resolve(&cli.resolve) {
-        eprintln!("{message}");
-        return ExitCode::from(2);
+    // The options of each site (f0008): the command line over the section of
+    // the site, over `crawl`.
+    let one = project.cli_for(None, &cli);
+    let old_cli = project.cli_for(Some(project::Site::Old), &cli);
+    let new_cli = project.cli_for(Some(project::Site::New), &cli);
+    for options in [&one, &old_cli, &new_cli] {
+        if let Err(message) = check_resolve(&options.resolve) {
+            eprintln!("{message}");
+            return ExitCode::from(2);
+        }
     }
 
     // The exit status of f0006: 0 for no result over the thresholds, 1 for
     // a result over them, 2 for a failed run.
     let result = match &command {
-        Commands::Page { url1, url2 } => page::run(&cli, url1, url2).await.map(|()| false),
+        Commands::Page { url1, url2 } => {
+            if !cli.old_headers.is_empty() || !cli.old_cookies.is_empty() {
+                eprintln!(
+                    "--old-header and --old-cookie are for the old site of `webdiff site` and `webdiff redirects`. `webdiff page` has one site: use --header and --cookie."
+                );
+                return ExitCode::from(2);
+            }
+            page::run(&one, url1, url2).await.map(|()| false)
+        }
         Commands::Site {
             old,
             new,
@@ -123,8 +116,10 @@ async fn main() -> ExitCode {
                 format: format.or(project.site.format).unwrap_or(Format::Text),
                 output,
                 fail_on: &fail_on,
+                old_options: &old_cli,
+                new_options: &new_cli,
             };
-            site::run(&cli, &args).await
+            site::run(&one, &args).await
         }
         Commands::Redirects {
             from,
@@ -189,8 +184,9 @@ async fn main() -> ExitCode {
                 format: format.or(section.format).unwrap_or(Format::Text),
                 output,
                 fail_on: &fail_on,
+                source_options: &old_cli,
             };
-            redirects::run(&cli, &args).await
+            redirects::run(&new_cli, &args).await
         }
         Commands::Init { .. } => Ok(false),
     };
@@ -242,6 +238,38 @@ fn with_site_credentials(
         let _ = host.set_password(site.password());
     }
     host
+}
+
+/// The messages on stderr for the settings of the section `key` of the
+/// project file at `path` that the command line does not set. A project
+/// file can come from an other person, so the user must see a setting that
+/// disables a check, or that sends the requests to an address.
+fn file_notices(path: &std::path::Path, key: &str, crawl: &project::Crawl, cli: &options::Cli) {
+    if crawl.accept_invalid_certs == Some(true) && !cli.accept_invalid_certs {
+        eprintln!(
+            "webdiff: the project file {} disables the check of TLS certificates ({key}.accept_invalid_certs).",
+            path.display()
+        );
+    }
+    if let Some(resolve) = &crawl.resolve
+        && cli.resolve.is_empty()
+    {
+        for entry in resolve {
+            let addresses: Vec<String> = entry.addresses.iter().map(ToString::to_string).collect();
+            eprintln!(
+                "webdiff: the project file {} sends the requests for {} to {} ({key}.resolve).",
+                path.display(),
+                entry.host,
+                addresses.join(", ")
+            );
+        }
+    }
+    if crawl.ignore_robots == Some(true) && !cli.ignore_robots {
+        eprintln!(
+            "webdiff: the project file {} disables the respect for robots.txt ({key}.ignore_robots).",
+            path.display()
+        );
+    }
 }
 
 /// Checks the entries of `--resolve`: each host one time. Through a proxy,

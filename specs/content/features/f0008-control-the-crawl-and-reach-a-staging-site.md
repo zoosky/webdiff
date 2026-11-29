@@ -1,12 +1,14 @@
 ---
 title: 'F0008: Control the crawl and reach a staging site'
 alias: f0008
-state: in_progress
+state: done
 priority: high
 complexity: medium
 dependencies: [b0005, f0002]
 acceptance: []
 file_refs:
+  - cli/src/project/apply.rs
+  - cli/tests/site_settings.rs
   - cli/src/options/args.rs
   - cli/src/options/access.rs
   - cli/src/crawl/credentials.rs
@@ -22,9 +24,9 @@ uid: 01a21f0e-67be-730d-b328-e93cc97b81d2
 
 # F0008: Control the crawl and reach a staging site
 
-**Status:** In progress. Step 1, the crawl controls, is done (PR #27).
-Step 2a, the headers, the cookies, and `--resolve`, is done (PR #29). Step
-2b, the settings of one site, is open.
+**Status:** Done (2026-11-29). Step 1, the crawl controls: PR #27. Step 2a,
+the headers, the cookies, and `--resolve`: PR #29. Step 2b, the settings of
+one site: this pull request.
 **Priority:** P2
 **Dependencies:** b0005, f0002
 

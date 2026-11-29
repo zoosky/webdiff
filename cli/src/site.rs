@@ -33,6 +33,10 @@ pub struct SiteArgs<'a> {
     pub output: Option<PathBuf>,
     /// The result classes that give exit status 1.
     pub fail_on: &'a [FailClass],
+    /// The options of the crawl of the old site (see `Project::cli_for`).
+    pub old_options: &'a Cli,
+    /// The options of the crawl of the new site.
+    pub new_options: &'a Cli,
 }
 
 /// One crawled site: its start URL and its inventory.
@@ -60,10 +64,10 @@ pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<bool, String> {
     if let Some(path) = &args.output {
         check_output_dir(path)?;
     }
-    // The credential headers and the cookies are for the new site, often a
-    // staging site. The old site can belong to an other party.
-    let old_site = crawl::prepare_public(args.old.as_str(), cli)?;
-    let new_site = crawl::prepare(args.new.as_str(), cli)?;
+    // Each site has its own options. The credentials of the command line
+    // are for the new site (f0008).
+    let old_site = crawl::prepare(args.old.as_str(), args.old_options)?;
+    let new_site = crawl::prepare(args.new.as_str(), args.new_options)?;
     let (old_crawl, new_crawl) = tokio::join!(crawl::crawl(old_site), crawl::crawl(new_site));
     let old = site(args.old, old_crawl)?;
     let new = site(args.new, new_crawl)?;

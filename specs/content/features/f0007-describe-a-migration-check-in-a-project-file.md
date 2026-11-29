@@ -213,6 +213,7 @@ decision of the user of 2026-11-29):
    `crawl.resolve`, and the settings of one site, `sites.old.crawl` and
    `sites.new.crawl`, which override `crawl` for that site. Done for the
    three keys (step 2a): `crawl.headers` is a mapping of names to values,
-   and `crawl.cookie` and `crawl.resolve` are lists. The settings of one
-   site are open (step 2b).
+   and `crawl.cookie` and `crawl.resolve` are lists. Done for the settings
+   of one site (step 2b): a `crawl` section of a site has each key of
+   `crawl`.
 

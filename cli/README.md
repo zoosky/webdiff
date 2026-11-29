@@ -141,9 +141,9 @@ A staging site often needs a header, a cookie, or an address with no DNS entry:
   an internal address is permitted for a start host only. Through a proxy, the proxy resolves the names, so
   `--resolve` has no effect, and a message on stderr says so.
 - A header name or a host of `--resolve` that comes two times is an error.
-- A cookie of the command line replaces each cookie of the project file, also a `Cookie` header of
-  `crawl.headers`. When the project file sets `crawl.resolve`, a message on stderr names each host and its
-  address.
+- A header of the command line replaces the header with the same name of the project file. A cookie of the
+  command line replaces each cookie of the project file, also a `Cookie` header of `crawl.headers`. When the
+  project file sets `resolve`, a message on stderr names each host and its address.
 
 The crawl of each site sends at most 16 requests at the same time (the default of `--concurrency`), and
 reuses its connections. It follows a
@@ -174,8 +174,16 @@ The crawl follows links with the same rules. It does not follow a link to these 
 
 The global options apply to the crawls of both sites, except the credentials. Put them before `site`, for
 example `webdiff --delay 200 site <OLD> <NEW>`. The old site and the new site of a CMS migration have
-different credentials. So `--cookie` and an `Authorization` or `Cookie` header go only to the new site.
-For the old site, give the credentials in its URL.
+different credentials:
+
+- `--cookie`, and an `Authorization` or `Cookie` header of `--header`, go only to the new site. An other
+  header goes to both sites.
+- `--old-header` and `--old-cookie` go only to the old site. An `--old-header` replaces the `--header` with
+  the same name.
+- The credentials in the URL of a site go to that site.
+
+`webdiff page` has one site, so it refuses `--old-header` and `--old-cookie`. In `webdiff redirects`, the
+source of the old URLs gets the options of the old site, and the check gets those of the new site.
 
 | Option | Effect |
 |--------|--------|
@@ -190,7 +198,9 @@ For the old site, give the credentials in its URL.
 | `--ignore-robots` | The crawl does not read `robots.txt`. Use it only for a site that you operate. See the note below |
 | `--from-sitemap` | The crawl also requests the URLs of `/sitemap.xml` of the start origin, and the links of their pages. So it finds the pages that no link reaches |
 | `-H`, `--header <NAME: VALUE>` | An HTTP header for each request, for example `X-Debug: 1`. Give the option one time for each header. See the note below |
-| `--cookie <NAME=VALUE>` | A cookie for each request. Give the option one time for each cookie. The cookies are one `Cookie` header |
+| `--cookie <NAME=VALUE>` | A cookie for each request to the new site. Give the option one time for each cookie. The cookies are one `Cookie` header |
+| `--old-header <NAME: VALUE>` | An HTTP header for each request to the old site, for example its own token. See the note below |
+| `--old-cookie <NAME=VALUE>` | A cookie for each request to the old site |
 | `--resolve <HOST:PORT:ADDRESS>` | The address of a host with no DNS entry, as in curl, for example `staging.example:443:10.0.0.5`. Give more than one address with commas, and an IPv6 address in brackets |
 | `-a`, `--accept-invalid-certs` | The crawl accepts a TLS certificate that is not valid, for example the self-signed certificate of a staging host |
 
@@ -352,9 +362,27 @@ redirects:
 
 | Key | Content |
 |-----|---------|
-| `sites.old`, `sites.new` | `url`, and an optional `basic_auth` with `user` and `password`. `site` compares the two sites |
+| `sites.old`, `sites.new` | `url`, an optional `basic_auth` with `user` and `password`, and an optional `crawl` with the keys of `crawl`. `site` compares the two sites |
 | `map` | The mapping rules, in order. Each rule has `prefix` or `regex`, and `to`. A regular expression starts with `^` |
 | `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` and `include` (lists of regular expressions), `accept_invalid_certs`, `concurrency`, `user_agent`, `ignore_robots`, `from_sitemap`, `headers` (a mapping of names to values), `cookie` (a list), and `resolve` (a list), as the global options. A value of `headers` or `cookie` can have a placeholder `${NAME}` |
+
+The `crawl` section of a site, for example `sites.old.crawl`, overrides the `crawl` section for that site, key
+by key. A header of it overrides the header with the same name. The credentials of the `crawl` section, a
+cookie or an `Authorization` header, go only to the new site, as those of the command line. So give the
+credentials of the old site in `sites.old.crawl`:
+
+```yaml
+sites:
+  old:
+    url: https://www.old.example/
+    crawl:
+      headers:
+        Authorization: Bearer ${WEBDIFF_OLD_TOKEN}
+  new:
+    url: https://staging.new.example/
+    crawl:
+      cookie: ["session=${WEBDIFF_NEW_SESSION}"]
+```
 | `site` | `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `site` |
 | `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. A `host` on the origin of `sites.new` gets its `basic_auth` |
 

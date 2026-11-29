@@ -300,7 +300,7 @@ async fn a_check_of_a_list_gives_each_outcome_and_the_fail_classes() {
     assert!(
         report
             .text()
-            .starts_with("Checked 2 old URLs of a list of 2 URLs on "),
+            .starts_with("Checked 2 old URLs of the list on "),
         "{}",
         report.text()
     );
@@ -362,4 +362,50 @@ async fn a_source_with_a_bad_line_or_no_url_is_an_error() {
         .await
         .unwrap_err();
     assert!(matches!(error, Error::NoOldUrl { .. }), "{error:?}");
+    assert_eq!(error.to_string(), "the list has no URL");
+}
+
+#[cfg(feature = "crawl")]
+#[tokio::test]
+async fn a_report_shows_no_password_and_refuses_a_bad_target_or_entry() {
+    use webdiff::Error;
+    use webdiff::redirects::{Check, CheckOptions, Source};
+
+    let site = FixtureServer::start("site-b").expect("start site-b");
+    let mut host = Url::parse(&site.url_for("/")).unwrap();
+    host.set_username("review").unwrap();
+    host.set_password(Some("secret-1")).unwrap();
+    let options = CheckOptions {
+        rules: vec!["/de/produkte/=/de/products/".parse().unwrap()],
+        // `ok` does not count as a failure.
+        fail_on: vec![Outcome::Ok],
+        ..CheckOptions::default()
+    };
+
+    let report = Check::new(Source::Urls(old_urls()), host.clone(), options)
+        .run()
+        .await
+        .expect("check the redirects");
+
+    assert!(!report.failed());
+    let text = format!("{:?} {report:?}", report.checked());
+    assert!(text.contains("review:***@"), "{text}");
+    assert!(!text.contains("secret-1"), "{text}");
+
+    let target = CheckOptions {
+        target: Some(Url::parse("file:///srv/").unwrap()),
+        ..CheckOptions::default()
+    };
+    let error = Check::new(Source::Urls(old_urls()), host.clone(), target)
+        .run()
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::NotHttp { .. }), "{error:?}");
+
+    let entry = Source::Urls(vec![Url::parse("data:text/plain,abc").unwrap()]);
+    let error = Check::new(entry, host, CheckOptions::default())
+        .run()
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::NotHttp { .. }), "{error:?}");
 }

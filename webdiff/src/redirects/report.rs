@@ -168,9 +168,14 @@ pub(super) fn text(report: &Report) -> String {
         shown(&report.target)
     );
     if report.skipped > 0 {
+        let verb = if report.skipped == 1 {
+            "it matches"
+        } else {
+            "they match"
+        };
         let _ = writeln!(
             out,
-            "The check sent no request for {}, because they match a pattern of `exclude`.",
+            "The check sent no request for {}, because {verb} a pattern of `exclude`.",
             entries(report.skipped, "old URL")
         );
     }

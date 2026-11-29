@@ -56,8 +56,16 @@ impl Source {
         match self {
             Self::File(path) => path.display().to_string(),
             Self::Sitemap(url) | Self::Crawl(url) => shown(url),
-            Self::Urls(urls) if urls.len() == 1 => "a list of 1 URL".to_owned(),
-            Self::Urls(urls) => format!("a list of {} URLs", urls.len()),
+            Self::Urls(_) => "the list".to_owned(),
+        }
+    }
+
+    /// The source as a noun phrase for a message, with a hidden password:
+    /// `the source urls.txt`, or `the list`.
+    fn phrase(&self) -> String {
+        match self {
+            Self::Urls(_) => self.describe(),
+            _ => format!("the source {}", self.describe()),
         }
     }
 }
@@ -90,8 +98,14 @@ pub(super) async fn old_urls(
         }
     };
     let urls = match source {
-        Source::File(path) => from_file(path)?,
-        Source::Urls(urls) => urls.clone(),
+        Source::File(path) => from_file(path).await?,
+        Source::Urls(urls) => {
+            // A list has the rule of a file: only http and https URLs.
+            if let Some(url) = urls.iter().find(|url| !super::is_http(url)) {
+                return Err(Error::NotHttp { url: shown(url) });
+            }
+            urls.clone()
+        }
         Source::Sitemap(url) => {
             let options = options(url);
             let (_, basic) = credentials::split(url.as_str());
@@ -119,7 +133,7 @@ pub(super) async fn old_urls(
         .collect();
     if unique.is_empty() {
         return Err(Error::NoOldUrl {
-            from: source.describe(),
+            from: source.phrase(),
         });
     }
     Ok(unique)
@@ -127,11 +141,13 @@ pub(super) async fn old_urls(
 
 /// The URLs of a text file: one URL on each line. An empty line and a line
 /// that starts with `#` do not count.
-fn from_file(path: &PathBuf) -> Result<Vec<Url>, Error> {
-    let text = std::fs::read_to_string(path).map_err(|error| Error::UrlFile {
-        path: path.display().to_string(),
-        reason: error.to_string(),
-    })?;
+async fn from_file(path: &PathBuf) -> Result<Vec<Url>, Error> {
+    let text = tokio::fs::read_to_string(path)
+        .await
+        .map_err(|source| Error::UrlFile {
+            path: path.display().to_string(),
+            source,
+        })?;
     // An editor on Windows can write a byte order mark before the text.
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let mut urls = Vec::new();

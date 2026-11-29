@@ -29,6 +29,7 @@
 //! ```
 
 use std::collections::HashSet;
+use std::fmt;
 
 use reqwest::header::{HeaderMap, LOCATION};
 use tokio_stream::StreamExt;
@@ -52,6 +53,12 @@ use run::Notify;
 pub use run::{Check, CheckOptions, Checked, Report};
 #[cfg(feature = "crawl")]
 pub use source::Source;
+
+/// True for an `http` or `https` URL with a host.
+#[cfg(feature = "crawl")]
+fn is_http(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https") && url.has_host()
+}
 
 /// The error of a redirect check that cannot start, with `reason`.
 #[cfg(feature = "crawl")]
@@ -108,8 +115,9 @@ impl Outcome {
     }
 }
 
-/// One request of a redirect chain.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One request of a redirect chain. A URL on the origin of a host with
+/// credentials holds them. The `Debug` form hides the password.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Step {
     /// The requested URL.
     pub url: Url,
@@ -120,8 +128,19 @@ pub struct Step {
     pub location: Option<Url>,
 }
 
-/// The checked redirect chain of one URL.
-#[derive(Debug, Clone)]
+impl fmt::Debug for Step {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Step")
+            .field("url", &crate::utils::shown(&self.url))
+            .field("status", &self.status)
+            .field("location", &self.location.as_ref().map(crate::utils::shown))
+            .finish()
+    }
+}
+
+/// The checked redirect chain of one URL. The request holds the credentials
+/// of the host. The `Debug` form hides the password.
+#[derive(Clone)]
 pub struct Chain {
     /// The first requested URL.
     pub request: Url,
@@ -135,6 +154,18 @@ pub struct Chain {
     /// error of the request, a redirect with no `Location`, or the reason of
     /// the hook.
     pub error: Option<String>,
+}
+
+impl fmt::Debug for Chain {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Chain")
+            .field("request", &crate::utils::shown(&self.request))
+            .field("expected", &crate::utils::shown(&self.expected))
+            .field("steps", &self.steps)
+            .field("outcome", &self.outcome)
+            .field("error", &self.error)
+            .finish()
+    }
 }
 
 impl Chain {

@@ -150,7 +150,7 @@ The crawl, the guard, and the sitemap reader moved from `cli/src/` to
 `webdiff redirects` had, with the feature `crawl`:
 
 - `Check::new(from, host, options).run()` reads the old URLs of a
-  `Source` (a sitemap, a crawl, a text file, or a list), and checks the
+  `Source`: a sitemap, a crawl, a text file, or a list. It checks the
   chain of each one with the guard of the crawl. `CheckOptions` has the
   target, the rules, the redirect limit, `fail_on`, and the crawl options
   of the host and of the source.

@@ -67,8 +67,8 @@ pub enum Error {
         /// The reason.
         reason: crate::crawl::NotStarted,
     },
-    /// A crawl found no page with a 2xx status on the origin of its site:
-    /// the crawl of a site comparison, or of the source of a redirect check.
+    /// A crawl found no page with a 2xx status on the origin of its site. The
+    /// crawl is one of a site comparison, or the source of a redirect check.
     #[cfg(feature = "crawl")]
     #[error(
         "the crawl of {url} found no page: {reason}{}",
@@ -93,12 +93,12 @@ pub enum Error {
     },
     /// The file of the old URLs of a redirect check cannot be read.
     #[cfg(feature = "crawl")]
-    #[error("the file {path} cannot be read: {reason}")]
+    #[error("the file {path} cannot be read: {source}")]
     UrlFile {
         /// The path of the file.
         path: String,
-        /// The reason.
-        reason: String,
+        /// The error of the read, for example `NotFound`.
+        source: std::io::Error,
     },
     /// A line of the file of the old URLs of a redirect check is not an
     /// `http` or `https` URL.
@@ -114,9 +114,10 @@ pub enum Error {
     },
     /// The source of the old URLs of a redirect check has no URL.
     #[cfg(feature = "crawl")]
-    #[error("the source {from} has no URL")]
+    #[error("{from} has no URL")]
     NoOldUrl {
-        /// The source, with its password hidden.
+        /// The source as a noun phrase, with its password hidden, for
+        /// example `the source urls.txt`.
         from: String,
     },
     /// A sitemap cannot be read (see [`crate::crawl::sitemap`]).

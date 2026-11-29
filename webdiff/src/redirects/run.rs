@@ -24,10 +24,12 @@ use crate::utils::{DEFAULT_TIMEOUT, shown};
 /// [`Options::max_steps`]).
 const MAX_STEPS: usize = 10;
 
-/// The options of a redirect check of a list of old URLs.
-#[derive(Clone, Debug)]
+/// The options of a redirect check of a list of old URLs. Its `Debug` form
+/// hides the passwords and the secrets.
+#[derive(Clone)]
 pub struct CheckOptions {
-    /// The origin where each chain must end, or `None` for the host.
+    /// The origin where each chain must end, or `None` for the host. It
+    /// must be an `http` or `https` URL with a host.
     pub target: Option<Url>,
     /// The mapping rules of the old URLs to the target, in order.
     pub rules: Vec<MapRule>,
@@ -38,16 +40,37 @@ pub struct CheckOptions {
     /// the same page.
     pub trailing_slash: TrailingSlash,
     /// The outcomes that make the check fail: an outcome with a chain is in
-    /// [`Report::failing`]. An empty list never fails.
+    /// [`Report::failing`]. An empty list never fails. [`Outcome::Ok`] does
+    /// not count.
     pub fail_on: Vec<Outcome>,
-    /// The options of the requests to the host and the target: the headers,
-    /// the cookies, the patterns of `exclude`, the addresses, the user
-    /// agent, and the concurrency. A header with credentials goes only to
-    /// the origin of the host.
+    /// The options of the requests to the host and the target. The check
+    /// uses these fields:
+    ///
+    /// - `headers` and `cookies`. A header with credentials goes only to the
+    ///   origin of the host.
+    /// - `exclude`, `resolve`, `user_agent`, and `accept_invalid_certs`.
+    /// - `concurrency`: the number of checks at the same time.
+    ///
+    /// The other fields apply only to a crawl source on the origin of the
+    /// host. For example, the checks have no `delay`.
     pub host_options: crawl::Options,
     /// The options of the source of the old URLs, when it is not on the
     /// origin of the host: the options of the old site.
     pub source_options: crawl::Options,
+}
+
+impl fmt::Debug for CheckOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CheckOptions")
+            .field("target", &self.target.as_ref().map(shown))
+            .field("rules", &self.rules)
+            .field("max_redirects", &self.max_redirects)
+            .field("trailing_slash", &self.trailing_slash)
+            .field("fail_on", &self.fail_on)
+            .field("host_options", &self.host_options)
+            .field("source_options", &self.source_options)
+            .finish()
+    }
 }
 
 impl Default for CheckOptions {
@@ -139,11 +162,14 @@ impl Check {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::NotHttp`] when the host is not an `http` or `https`
-    /// URL with a host, and [`Error::RedirectsNotStarted`] when the headers
-    /// or the patterns of `exclude` are not valid. Returns the error of the
-    /// source when it cannot be read or has no URL, for example
-    /// [`Error::Sitemap`], [`Error::UrlLine`], or [`Error::NoOldUrl`].
+    /// - [`Error::NotHttp`]: the host or the target is not an `http` or
+    ///   `https` URL with a host.
+    /// - [`Error::RedirectsNotStarted`]: the headers or the patterns of
+    ///   `exclude` are not valid. The check finds this before it reads the
+    ///   source.
+    /// - The error of the source when it cannot be read or has no URL, for
+    ///   example [`Error::Sitemap`], [`Error::UrlLine`], or
+    ///   [`Error::NoOldUrl`].
     pub async fn run(self) -> Result<Report, Error> {
         let Self {
             from,
@@ -151,23 +177,15 @@ impl Check {
             options,
             notify,
         } = self;
-        if !matches!(host.scheme(), "http" | "https") || !host.has_host() {
-            return Err(Error::NotHttp { url: shown(&host) });
+        let target = options.target.clone().unwrap_or_else(|| host.clone());
+        for url in [&host, &target] {
+            if !super::is_http(url) {
+                return Err(Error::NotHttp { url: shown(url) });
+            }
         }
         let normalizer = Normalizer::new().with_trailing_slash(options.trailing_slash);
         let user = RegexSet::new(&options.host_options.exclude)
             .map_err(|error| super::not_started(NotStarted::Exclude(error)))?;
-        let old_urls = source::old_urls(
-            &from,
-            &options.source_options,
-            &options.host_options,
-            &host,
-            &normalizer,
-            &notify,
-        )
-        .await?;
-
-        let target = options.target.clone().unwrap_or_else(|| host.clone());
         let requests = UrlMapper::new(&host);
         let expected = UrlMapper::new(&target).with_rules(options.rules.iter().cloned());
         // The check must follow a chain of the limit, and one more redirect.
@@ -180,24 +198,14 @@ impl Check {
         let (_, basic) = credentials::split(host.as_str());
         let access = Access::new(&host_options.headers, &host_options.cookies, basic)
             .map_err(|error| super::not_started(error.into()))?;
-        let chain_options = Options {
-            limit: options.max_redirects,
-            max_steps,
-            normalizer,
-            origin_headers: access.private.clone(),
-            timeout: Some(DEFAULT_TIMEOUT),
-        };
-
-        let (skipped, old_urls): (Vec<Url>, Vec<Url>) = old_urls
-            .into_iter()
-            .partition(|old| user.is_match(requests.map(old).as_str()));
+        let origin_headers = access.private.clone();
 
         // The check follows the redirects itself, so the client does not.
         // The guard of the crawl decides about each step. It trusts the host
         // and the target, which the caller named.
         let builder = ClientBuilder::new()
             .danger_accept_invalid_certs(host_options.accept_invalid_certs)
-            .user_agent(&host_options.user_agent)
+            .user_agent(host_options.user_agent.as_str())
             .default_headers(access.public)
             .timeout(DEFAULT_TIMEOUT);
         let trusted_target = (target.origin() != host.origin()).then_some(&target);
@@ -207,13 +215,35 @@ impl Check {
             trusted_target,
             max_steps,
             guard::proxy_hosts(),
-            user,
+            user.clone(),
             &host_options.resolve,
         );
         let client = builder
             .redirect(Policy::none())
             .build()
             .map_err(|error| super::not_started(NotStarted::Client(error)))?;
+
+        // The source comes after each check of the options, because it can
+        // be a crawl of the whole old site.
+        let old_urls = source::old_urls(
+            &from,
+            &options.source_options,
+            host_options,
+            &host,
+            &normalizer,
+            &notify,
+        )
+        .await?;
+        let chain_options = Options {
+            limit: options.max_redirects,
+            max_steps,
+            normalizer,
+            origin_headers,
+            timeout: Some(DEFAULT_TIMEOUT),
+        };
+        let (skipped, old_urls): (Vec<Url>, Vec<Url>) = old_urls
+            .into_iter()
+            .partition(|old| user.is_match(requests.map(old).as_str()));
         guard.learn().await;
         let allow = |next: &Url, chain: usize| {
             guard
@@ -248,7 +278,8 @@ impl Check {
             checked,
         };
         for outcome in options.fail_on {
-            if !report.fail_on.contains(&outcome) {
+            // A correct chain is no failure.
+            if outcome != Outcome::Ok && !report.fail_on.contains(&outcome) {
                 report.fail_on.push(outcome);
             }
         }
@@ -275,14 +306,24 @@ fn with_credentials(mut request: Url, host: &Url) -> Url {
     request
 }
 
-/// One checked old URL.
-#[derive(Clone, Debug)]
+/// One checked old URL. Its chain holds the credentials of the host. The
+/// `Debug` form hides the password.
+#[derive(Clone)]
 #[non_exhaustive]
 pub struct Checked {
     /// The old URL.
     pub old: Url,
     /// Its checked chain.
     pub chain: Chain,
+}
+
+impl fmt::Debug for Checked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Checked")
+            .field("old", &shown(&self.old))
+            .field("chain", &self.chain)
+            .finish()
+    }
 }
 
 /// The results of a redirect check of a list of old URLs.
@@ -323,7 +364,9 @@ impl fmt::Debug for Report {
 }
 
 impl Report {
-    /// The checked old URLs, in their order.
+    /// The checked old URLs, in their order. The URLs of a chain on the
+    /// origin of the host hold its credentials. Give them to the user with
+    /// [`shown`](crate::utils::shown).
     pub fn checked(&self) -> &[Checked] {
         &self.checked
     }

@@ -7,9 +7,36 @@ use tokio_stream::StreamExt;
 
 /// The time limit of each request of the library, when the caller gives
 /// none: 30 seconds. A server that does not answer stops the request at this
-/// limit. The functions with a timeout parameter, for example
-/// [`fetch_page_html_raw_with`], change it.
+/// limit. The limit replaces a timeout of the client of the caller: reqwest
+/// has no way to read it. [`Limits`] changes it, also to the timeout of the
+/// client.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The size limit of the body of a page, when the caller gives none: 64 MiB.
+/// A sitemap can have 50 MB, and a larger body can only use up the memory.
+pub const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
+
+/// The limits of the fetch of one page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// The time limit, from the start of the connection to the end of the
+    /// body. `None` uses the timeout of the client, which has none by
+    /// default. The default is [`DEFAULT_TIMEOUT`].
+    pub timeout: Option<Duration>,
+    /// The size limit of the body of a success response. A larger body is
+    /// [`Error::TooLarge`]. `None` reads each body to its end. The default is
+    /// [`DEFAULT_MAX_BYTES`].
+    pub max_bytes: Option<usize>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            timeout: Some(DEFAULT_TIMEOUT),
+            max_bytes: Some(DEFAULT_MAX_BYTES),
+        }
+    }
+}
 
 /// The response of a web page.
 #[derive(Debug)]
@@ -55,25 +82,27 @@ const ERROR_BODY_LIMIT: usize = 64 * 1024;
 ///
 /// # Errors
 ///
-/// See [`Error`]: the variants `Url`, `NotHttp`, `Request`, and `Body`. An
-/// error status, for example 404, is not an error: the result has the
-/// status. The request has the time limit [`DEFAULT_TIMEOUT`].
+/// See [`Error`]: the variants `Url`, `NotHttp`, `Request`, `Body`, and
+/// `TooLarge`. An error status, for example 404, is not an error: the result
+/// has the status. The fetch has the default [`Limits`]: the time limit
+/// replaces a timeout of `client`.
 pub async fn fetch_page_html_raw(target_url: &str, client: &Client) -> Result<PageResponse, Error> {
-    fetch_page_html_raw_with(target_url, client, Some(DEFAULT_TIMEOUT)).await
+    fetch_page_html_raw_with(target_url, client, Limits::default()).await
 }
 
-/// [`fetch_page_html_raw`] with the time limit `timeout`, from the start of
-/// the connection to the end of the body. `None` uses the timeout of
-/// `client`, which has none by default.
+/// [`fetch_page_html_raw`] with the limits `limits`. For example,
+/// `Limits { timeout: None, ..Limits::default() }` uses the timeout of
+/// `client`.
 ///
 /// # Errors
 ///
-/// The errors of [`fetch_page_html_raw`]. A request over the time limit is
-/// [`Error::Request`].
+/// The errors of [`fetch_page_html_raw`]. The time limit gives
+/// [`Error::Request`] before the response, and [`Error::Body`] while the
+/// body is read. A body over the size limit is [`Error::TooLarge`].
 pub async fn fetch_page_html_raw_with(
     target_url: &str,
     client: &Client,
-    timeout: Option<Duration>,
+    limits: Limits,
 ) -> Result<PageResponse, Error> {
     let shown = hide_password(target_url);
     let requested = Url::parse(target_url).map_err(|source| Error::Url {
@@ -84,7 +113,7 @@ pub async fn fetch_page_html_raw_with(
         return Err(Error::NotHttp { url: shown });
     }
     let mut request = client.get(requested.clone());
-    if let Some(timeout) = timeout {
+    if let Some(timeout) = limits.timeout {
         request = request.timeout(timeout);
     }
     let response = request.send().await.map_err(|source| Error::Request {
@@ -119,6 +148,15 @@ pub async fn fetch_page_html_raw_with(
             url: shown.clone(),
             source,
         })?;
+        if limits
+            .max_bytes
+            .is_some_and(|limit| data.len() + chunk.len() > limit)
+        {
+            return Err(Error::TooLarge {
+                url: shown,
+                limit: limits.max_bytes.unwrap_or_default(),
+            });
+        }
         data.put(chunk);
     }
     Ok(PageResponse {

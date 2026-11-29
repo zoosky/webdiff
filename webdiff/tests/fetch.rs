@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use webdiff::Client;
 use webdiff::Error;
-use webdiff::utils::{fetch_page_html_raw, fetch_page_html_raw_with};
+use webdiff::utils::{Limits, fetch_page_html_raw, fetch_page_html_raw_with};
 use webdiff_fixture_server::FixtureServer;
 
 #[tokio::test]
@@ -196,7 +196,11 @@ async fn a_request_over_its_time_limit_is_an_error() {
     let site = FixtureServer::start("site-b").expect("start site-b");
     let url = site.url_for("/slow.html");
 
-    let error = fetch_page_html_raw_with(&url, &Client::new(), Some(Duration::from_millis(100)))
+    let limits = Limits {
+        timeout: Some(Duration::from_millis(100)),
+        ..Limits::default()
+    };
+    let error = fetch_page_html_raw_with(&url, &Client::new(), limits)
         .await
         .unwrap_err();
     assert!(matches!(error, Error::Request { .. }), "{error:?}");
@@ -204,4 +208,23 @@ async fn a_request_over_its_time_limit_is_an_error() {
     // The default time limit of 30 s lets the page arrive.
     let page = fetch_page_html_raw(&url, &Client::new()).await.unwrap();
     assert_eq!(page.status_code, 200);
+}
+
+#[tokio::test]
+async fn a_body_over_the_size_limit_is_an_error() {
+    let site = FixtureServer::start("site-a").expect("start site-a");
+    let url = site.url_for("/about.html");
+    let limits = Limits {
+        max_bytes: Some(10),
+        ..Limits::default()
+    };
+
+    let error = fetch_page_html_raw_with(&url, &Client::new(), limits)
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, Error::TooLarge { limit: 10, .. }),
+        "{error:?}"
+    );
 }

@@ -214,7 +214,7 @@ pub async fn check(
                     status: None,
                     location: None,
                 });
-                return broken(chain, error_chain(&error));
+                return broken(chain, crate::error::chain(&error));
             }
         };
         let status = response.status();
@@ -329,22 +329,6 @@ async fn drain(response: reqwest::Response) {
             Some(Err(_)) | None => break,
         }
     }
-}
-
-/// The messages of `error` and of each of its sources, for example
-/// "error sending request: connection refused".
-fn error_chain(error: &dyn std::error::Error) -> String {
-    let mut text = error.to_string();
-    let mut source = error.source();
-    while let Some(inner) = source {
-        let message = inner.to_string();
-        if !text.contains(&message) {
-            text.push_str(": ");
-            text.push_str(&message);
-        }
-        source = inner.source();
-    }
-    text
 }
 
 #[cfg(test)]

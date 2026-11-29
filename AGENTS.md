@@ -129,9 +129,9 @@ crates:
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
 | `bench/` | `webdiff-bench` | The benchmarks of the CLI and the library across releases, `publish = false`. See [Benchmarks](#benchmarks) |
 
-The `webdiff` crate has no Cargo features. Put a new optional capability behind a feature (see
-[Feature gating](#feature-gating)). Each feature combination must compile, so the quality gate lints with
-`--all-features` and with the defaults.
+The `webdiff` crate has the Cargo feature `seo` (the module `webdiff::seo`, off by default). Put a new
+optional capability behind a feature (see [Feature gating](#feature-gating)). Each feature combination must
+compile, so the quality gate lints with `--all-features` and with the defaults.
 
 ### Running
 

@@ -104,8 +104,14 @@
   an error hides the password of the URL.
 - The library has one error type, `webdiff::Error`, and `webdiff::Result` (f0015). It has the variants of
   the fetch, and `Error::Rule` for a mapping rule that is not valid.
-- Each request of the library has a time limit of 30 seconds by default (`utils::DEFAULT_TIMEOUT`).
-  `utils::fetch_page_html_raw_with` and `redirects::Options::timeout` change it.
+- Each request of the library has a time limit of 30 seconds by default (`utils::DEFAULT_TIMEOUT`). The
+  limit replaces a timeout of the client of the caller. `utils::fetch_page_html_raw_with` with
+  `utils::Limits`, and `redirects::Options::timeout`, change it.
+- The body of a page has a size limit of 64 MiB by default (`utils::DEFAULT_MAX_BYTES`). A larger body is
+  `Error::TooLarge`.
+- `MapRule::from_str` returns `webdiff::Error`, with the reason in `Error::Rule`. `Error::report` gives the
+  message of an error with each cause, and the CLI uses it for a sitemap or a `robots.txt` that cannot be
+  read.
 - The library has `#![warn(missing_docs)]`, so the quality gate fails for a public item with no doc comment.
 - After an error status, `fetch_page_html_raw` reads the body, so the connection goes back to the pool.
 - The minimum supported Rust version is 1.100.1. Release 0.1.0 declared none. The development toolchain is
@@ -128,7 +134,6 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 - The `cache_chrome_hybrid`, `chrome`, `headers`, and `sitemap` features of the `webdiff` crate. They had no
   implementation.
 - From the `webdiff` crate:
-  - The fields of `Configuration` that no code read. `tld` and `delay` stay.
   - The module `configuration` and its `Configuration` type (f0015). No code read them.
   - `utils::put_hybrid_cache`, an empty function, and `utils::HttpResponse` and `utils::HttpVersion`, which
     only its signature used.

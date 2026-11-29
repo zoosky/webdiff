@@ -229,3 +229,22 @@ async fn a_staging_site_behind_basic_auth_keeps_the_credentials() {
     assert_eq!(statuses(&chain), [Some(301), Some(200)], "{chain:?}");
     assert_eq!(chain.outcome, Outcome::Ok);
 }
+
+#[tokio::test]
+async fn a_step_over_the_time_limit_is_broken() {
+    // /slow.html answers after 400 ms.
+    let site = FixtureServer::start("site-b").expect("start site-b");
+    let options = Options {
+        timeout: Some(std::time::Duration::from_millis(100)),
+        ..Options::default()
+    };
+
+    let chain = check(&site, "/slow.html", "/slow.html", &options).await;
+
+    assert_eq!(chain.outcome, Outcome::Broken, "{chain:?}");
+    let error = chain.error.unwrap_or_default();
+    assert!(
+        error.contains("timed out") || error.contains("timeout"),
+        "{error}"
+    );
+}

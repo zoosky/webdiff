@@ -39,8 +39,8 @@ pub enum Error {
         source: reqwest::Error,
     },
     /// The response started, but its body could not be read. For example,
-    /// the server closed the connection, or the compressed body was not
-    /// valid.
+    /// the server closed the connection, the compressed body was not valid,
+    /// or the time limit expired while the body was read.
     #[error("the body of {url} could not be read")]
     Body {
         /// The requested URL, with its password hidden.
@@ -48,10 +48,47 @@ pub enum Error {
         /// The error of reqwest.
         source: reqwest::Error,
     },
+    /// The body of a success response is larger than the size limit of the
+    /// fetch (see [`Limits`](crate::utils::Limits)).
+    #[error("the body of {url} is larger than {limit} bytes")]
+    TooLarge {
+        /// The requested URL, with its password hidden.
+        url: String,
+        /// The size limit, in bytes.
+        limit: usize,
+    },
     /// A mapping rule is not valid (see
     /// [`MapRule`](crate::inventory::MapRule)).
     #[error(transparent)]
     Rule(#[from] RuleError),
+}
+
+impl Error {
+    /// The message with each cause, for example `the request for
+    /// https://a.example/ failed: operation timed out`. The [`Display`] form
+    /// has only the first message, and [`std::error::Error::source`] the
+    /// causes.
+    ///
+    /// [`Display`]: std::fmt::Display
+    pub fn report(&self) -> String {
+        chain(self)
+    }
+}
+
+/// The message of `error` and of each of its causes, separated by `: `. A
+/// cause whose message is already in the text does not repeat.
+pub(crate) fn chain(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(inner) = source {
+        let message = inner.to_string();
+        if !text.contains(&message) {
+            text.push_str(": ");
+            text.push_str(&message);
+        }
+        source = inner.source();
+    }
+    text
 }
 
 /// A result with the [`Error`] of the library.

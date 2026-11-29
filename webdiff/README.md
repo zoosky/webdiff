@@ -84,13 +84,15 @@ example `Ã¤` in place of `ä`.
 use webdiff::content::{self, Selectors, Text};
 
 // The main text is in the element `#content` of the old site, and in `main` of the new site.
-let old_site = Selectors::new(Some("#content"), &[".cookie-banner"]).unwrap();
+let old_site = Selectors::new("#content").unwrap().with_exclude([".cookie-banner"]).unwrap();
 let old = Text::extract(b"<div id=\"content\"><p>We ship in two days.</p></div>", &old_site);
 let new = Text::extract(b"<main><p>We ship in five days.</p></main>", &Selectors::default());
 
 let comparison = content::compare(&old, &new);
 assert!(comparison.score < 1.0);
-assert_eq!(Text::from_lines(["GrÃ¶ÃŸe"]).mojibake()[0].repaired.as_deref(), Some("Größe"));
+// The mojibake check gives the broken run and its repair.
+let found = &Text::from_lines(["GrÃ¶ÃŸe"]).mojibake()[0];
+assert_eq!((found.text.as_str(), found.repaired.as_deref()), ("Ã¶ÃŸ", Some("öß")));
 ```
 
 The `site` module (the features `crawl` and `seo`) compares an old site with a new site. It crawls both sites,

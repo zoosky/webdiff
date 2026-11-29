@@ -70,9 +70,10 @@ pub const DEFAULT_MAIN: &str = "main";
 /// ```
 /// use webdiff::content::Selectors;
 ///
-/// let selectors = Selectors::new(Some("#content"), &[".cookie-banner"])?;
+/// let selectors = Selectors::new("#content")?.with_exclude([".cookie-banner", "aside"])?;
 /// assert_eq!(selectors.main(), "#content");
-/// assert!(Selectors::new(Some("div["), &[] as &[&str]).is_err());
+/// assert_eq!(selectors.exclude(), [".cookie-banner", "aside"]);
+/// assert!(Selectors::new("div[").is_err());
 /// # Ok::<(), webdiff::Error>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,7 +83,7 @@ pub struct Selectors {
 }
 
 impl Default for Selectors {
-    /// The `main` element, and no excluded elements.
+    /// The `main` element ([`DEFAULT_MAIN`]), and no excluded elements.
     fn default() -> Self {
         Self {
             main: DEFAULT_MAIN.to_owned(),
@@ -92,29 +93,39 @@ impl Default for Selectors {
 }
 
 impl Selectors {
-    /// The selectors of a site: `main` selects the element of the main text,
-    /// or [`DEFAULT_MAIN`] when it is `None`. `exclude` selects the elements
-    /// to remove from the text, for example a cookie banner.
+    /// The selectors of a site whose main text is in the element of the
+    /// selector `main`, with no excluded elements.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Selector`] when `main` is not valid, or when the
+    /// parser does not support it.
+    pub fn new(main: &str) -> Result<Self, Error> {
+        let main = checked(main)?;
+        Ok(Self {
+            main,
+            exclude: Vec::new(),
+        })
+    }
+
+    /// These selectors, with the selectors `exclude` of the elements to
+    /// remove from the text, for example a cookie banner. They replace the
+    /// excluded elements of `self`.
     ///
     /// # Errors
     ///
     /// Returns [`Error::Selector`] for the first selector that is not valid,
     /// or that the parser does not support.
-    pub fn new(main: Option<&str>, exclude: &[impl AsRef<str>]) -> Result<Self, Error> {
-        let main = main.unwrap_or(DEFAULT_MAIN).trim().to_owned();
-        let exclude: Vec<String> = exclude
-            .iter()
-            .map(|selector| selector.as_ref().trim().to_owned())
-            .collect();
-        for selector in std::iter::once(&main).chain(&exclude) {
-            if let Err(error) = selector.parse::<lol_html::Selector>() {
-                return Err(Error::Selector {
-                    selector: selector.clone(),
-                    reason: error.to_string(),
-                });
-            }
-        }
-        Ok(Self { main, exclude })
+    pub fn with_exclude<I, S>(mut self, exclude: I) -> Result<Self, Error>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        self.exclude = exclude
+            .into_iter()
+            .map(|selector| checked(selector.as_ref()))
+            .collect::<Result<_, _>>()?;
+        Ok(self)
     }
 
     /// The selector of the element of the main text.
@@ -125,6 +136,19 @@ impl Selectors {
     /// The selectors of the elements to remove from the text.
     pub fn exclude(&self) -> &[String] {
         &self.exclude
+    }
+}
+
+/// `selector` with no white space at the start and the end, when the parser
+/// accepts it.
+fn checked(selector: &str) -> Result<String, Error> {
+    let selector = selector.trim();
+    match selector.parse::<lol_html::Selector>() {
+        Ok(_) => Ok(selector.to_owned()),
+        Err(error) => Err(Error::Selector {
+            selector: selector.to_owned(),
+            reason: error.to_string(),
+        }),
     }
 }
 

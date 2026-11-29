@@ -2,6 +2,7 @@
 //! ([`compare`]): the similarity score of the words, and the diff of the
 //! lines.
 
+use std::borrow::Cow;
 use std::time::{Duration, Instant};
 
 use similar::{
@@ -25,6 +26,12 @@ const TIME_LIMIT: Duration = Duration::from_secs(1);
 /// The highest score of two texts with different words. A rounded score of
 /// 1 would hide the difference.
 const MAX_DIFFERENT_SCORE: f64 = 0.9999;
+
+/// The characters that a reader does not see, and that the comparison
+/// ignores: the soft hyphen, the zero width space, the word joiner, and the
+/// zero width no-break space (the byte order mark). A redesign often adds
+/// or removes soft hyphens in headings.
+const INVISIBLE: [char; 4] = ['\u{ad}', '\u{200b}', '\u{2060}', '\u{feff}'];
 
 /// The comparison of the text of an old page with the text of its new page.
 #[derive(Clone, Debug, PartialEq)]
@@ -79,10 +86,14 @@ pub struct DiffLine {
     /// The number of the line in the new text, from 1. `None` for a removed
     /// line.
     pub new_line: Option<usize>,
-    /// The text of the line, in parts. In a removed or an added line, the
-    /// changed parts are the removed or added words. When the two versions
-    /// of a line have too little in common, the whole line is one changed
-    /// part.
+    /// The text of the line, in parts, with no invisible characters (see
+    /// [`compare`]). In a removed or an added line, the changed parts are the
+    /// removed or added words:
+    ///
+    /// - A line with no changed part has all its words in the other text,
+    ///   for example in a merged paragraph. Only its line breaks changed.
+    /// - When the old and the new lines of a change have too little in
+    ///   common, each of these lines is one changed part.
     pub spans: Vec<Span>,
 }
 
@@ -122,7 +133,10 @@ pub struct Span {
 /// Compares the text of an old page with the text of its new page: the
 /// score of their words, and the diff of their lines. See [`Comparison`].
 ///
-/// A time limit applies to the diff of a very long or very different text.
+/// The comparison ignores the characters that a reader does not see: the
+/// soft hyphen (U+00AD), the zero width space (U+200B), the word joiner
+/// (U+2060), and the zero width no-break space (U+FEFF). A time limit
+/// applies to the diff of a very long or very different text.
 ///
 /// # Example
 ///
@@ -144,8 +158,9 @@ pub struct Span {
 /// assert_eq!(changed, ["two"]);
 /// ```
 pub fn compare(old: &Text, new: &Text) -> Comparison {
-    let old_words = words(old);
-    let new_words = words(new);
+    let (old, new) = (visible(old), visible(new));
+    let old_words = words(&old);
+    let new_words = words(&new);
     if old_words == new_words {
         return Comparison {
             score: 1.0,
@@ -159,22 +174,36 @@ pub fn compare(old: &Text, new: &Text) -> Comparison {
     let score = ((ratio * 10_000.0).round() / 10_000.0).min(MAX_DIFFERENT_SCORE);
     Comparison {
         score,
-        diff: diff(old, new),
+        diff: diff(&old, &new),
     }
 }
 
-/// The words of `text`, in order.
-fn words(text: &Text) -> Vec<&str> {
+/// The lines of `text` with no invisible character ([`INVISIBLE`]).
+fn visible(text: &Text) -> Vec<Cow<'_, str>> {
     text.lines()
+        .iter()
+        .map(|line| {
+            if line.contains(INVISIBLE) {
+                Cow::Owned(line.chars().filter(|c| !INVISIBLE.contains(c)).collect())
+            } else {
+                Cow::Borrowed(line.as_str())
+            }
+        })
+        .collect()
+}
+
+/// The words of `lines`, in order.
+fn words<'a>(lines: &'a [Cow<'_, str>]) -> Vec<&'a str> {
+    lines
         .iter()
         .flat_map(|line| line.split_whitespace())
         .collect()
 }
 
-/// The diff of the lines of `old` and `new`.
-fn diff(old: &Text, new: &Text) -> Diff {
-    let old_lines: Vec<&str> = old.lines().iter().map(String::as_str).collect();
-    let new_lines: Vec<&str> = new.lines().iter().map(String::as_str).collect();
+/// The diff of the lines `old` and `new`.
+fn diff(old: &[Cow<'_, str>], new: &[Cow<'_, str>]) -> Diff {
+    let old_lines: Vec<&str> = old.iter().map(AsRef::as_ref).collect();
+    let new_lines: Vec<&str> = new.iter().map(AsRef::as_ref).collect();
     let deadline = Instant::now() + TIME_LIMIT;
     let text_diff = TextDiff::configure()
         .algorithm(Algorithm::Patience)
@@ -188,8 +217,34 @@ fn diff(old: &Text, new: &Text) -> Diff {
     for group in text_diff.grouped_ops(CONTEXT_LINES) {
         let mut hunk = Hunk::default();
         for op in &group {
-            for change in
-                text_diff.iter_inline_changes_with_options_deadline(op, options, Some(deadline))
+            let changes: Vec<Change> = text_diff
+                .iter_inline_changes_with_options_deadline(op, options, Some(deadline))
+                .map(|change| Change {
+                    kind: match change.tag() {
+                        ChangeTag::Equal => LineKind::Same,
+                        ChangeTag::Delete => LineKind::Removed,
+                        ChangeTag::Insert => LineKind::Added,
+                    },
+                    old_index: change.old_index(),
+                    new_index: change.new_index(),
+                    parts: change
+                        .iter_strings_lossy()
+                        .map(|(changed, text)| (changed, text.into_owned()))
+                        .collect(),
+                })
+                .collect();
+            // `similar` marks no word of a change when its lines have too
+            // little in common. Then each of its lines changed as a whole.
+            // When it marks words, a line with no marked word only moved.
+            let refined = changes.iter().any(|change| {
+                change.kind != LineKind::Same && change.parts.iter().any(|(changed, _)| *changed)
+            });
+            for Change {
+                kind,
+                old_index,
+                new_index,
+                parts,
+            } in changes
             {
                 if count == MAX_DIFF_LINES {
                     out.truncated = true;
@@ -199,21 +254,11 @@ fn diff(old: &Text, new: &Text) -> Diff {
                     return out;
                 }
                 count += 1;
-                let kind = match change.tag() {
-                    ChangeTag::Equal => LineKind::Same,
-                    ChangeTag::Delete => LineKind::Removed,
-                    ChangeTag::Insert => LineKind::Added,
-                };
                 hunk.lines.push(DiffLine {
                     kind,
-                    old_line: change.old_index().map(|index| index + 1),
-                    new_line: change.new_index().map(|index| index + 1),
-                    spans: spans(
-                        kind,
-                        change
-                            .iter_strings_lossy()
-                            .map(|(changed, text)| (changed, text.into_owned())),
-                    ),
+                    old_line: old_index.map(|index| index + 1),
+                    new_line: new_index.map(|index| index + 1),
+                    spans: spans(kind, parts, refined),
                 });
             }
         }
@@ -222,24 +267,36 @@ fn diff(old: &Text, new: &Text) -> Diff {
     out
 }
 
+/// One line of a change of the diff, before it becomes a [`DiffLine`].
+struct Change {
+    /// The kind of the line.
+    kind: LineKind,
+    /// The index of the line in the old text.
+    old_index: Option<usize>,
+    /// The index of the line in the new text.
+    new_index: Option<usize>,
+    /// The parts of the line, each with true when `similar` marks it.
+    parts: Vec<(bool, String)>,
+}
+
 /// The spans of a line of `kind`, from its parts. Two neighbor parts of the
-/// same kind become one span. In a removed or an added line with no changed
-/// part, the whole line is changed.
-fn spans(kind: LineKind, parts: impl Iterator<Item = (bool, String)>) -> Vec<Span> {
+/// same kind become one span, and a part of only white space is no change.
+/// When the change of the line has no marked word (`refined` is false), a
+/// removed or an added line is one changed span.
+fn spans(kind: LineKind, parts: Vec<(bool, String)>, refined: bool) -> Vec<Span> {
+    if kind != LineKind::Same && !refined {
+        return vec![Span {
+            text: parts.into_iter().map(|(_, text)| text).collect(),
+            changed: true,
+        }];
+    }
     let mut spans: Vec<Span> = Vec::new();
     for (changed, text) in parts {
-        let changed = changed && kind != LineKind::Same;
+        let changed = changed && kind != LineKind::Same && !text.trim().is_empty();
         match spans.last_mut() {
             Some(last) if last.changed == changed => last.text.push_str(&text),
             _ => spans.push(Span { text, changed }),
         }
-    }
-    if kind != LineKind::Same && spans.iter().all(|span| !span.changed) {
-        let text = spans.into_iter().map(|span| span.text).collect();
-        spans = vec![Span {
-            text,
-            changed: true,
-        }];
     }
     spans
 }
@@ -317,6 +374,39 @@ mod tests {
     }
 
     #[test]
+    fn a_merged_paragraph_marks_only_the_new_words() {
+        let old = text(&[
+            "Call us from Monday to Friday.",
+            "Free returns for thirty days.",
+        ]);
+        let new = text(&[
+            "Call us from Monday to Friday. Free returns for thirty days.",
+            "New line",
+        ]);
+        let comparison = compare(&old, &new);
+        let changed: Vec<(LineKind, String)> = comparison
+            .diff
+            .hunks
+            .iter()
+            .flat_map(|hunk| &hunk.lines)
+            .flat_map(|line| {
+                line.spans
+                    .iter()
+                    .filter(|span| span.changed)
+                    .map(|span| (line.kind, span.text.trim().to_owned()))
+            })
+            .collect();
+        assert_eq!(changed, [(LineKind::Added, "New line".to_owned())]);
+    }
+
+    #[test]
+    fn invisible_characters_do_not_count() {
+        let old = text(&["Bundes\u{ad}republik", "Zero\u{200b}width"]);
+        let new = text(&["Bundesrepublik", "Zerowidth"]);
+        assert_eq!(compare(&old, &new).score, 1.0);
+    }
+
+    #[test]
     fn an_empty_new_page_has_the_score_0() {
         let comparison = compare(&text(&["Price list"]), &text(&[]));
         assert_eq!(comparison.score, 0.0);
@@ -364,7 +454,7 @@ mod tests {
             let backward = compare(&b, &a);
             prop_assert!((0.0..=1.0).contains(&forward.score));
             prop_assert_eq!(forward.score, backward.score);
-            prop_assert_eq!(forward.is_same(), words(&a) == words(&b));
+            prop_assert_eq!(forward.is_same(), words(&visible(&a)) == words(&visible(&b)));
         }
 
         #[test]

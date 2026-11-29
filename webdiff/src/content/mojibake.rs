@@ -6,11 +6,18 @@
 //! `Ã¶`. The check does what the tool ftfy does: a run of characters of
 //! Latin-1 or Windows-1252 whose bytes are valid UTF-8 is mojibake.
 //!
-//! Real text can have such a run too. For example, German `ß` and the
-//! closing quote `“` give bytes `DF 93`, which are valid UTF-8 for a
-//! character of the NKo script. So a run counts only when each repaired
-//! character is of a script or a symbol class that a European or an East
-//! Asian site usually has.
+//! Real text can have such a run too. So the check has two rules:
+//!
+//! - Each repaired character must be of a script or a symbol class that a
+//!   European or an East Asian site usually has. German `ß` and the right
+//!   quotation mark `“` give the bytes `DF 93`, which are valid UTF-8 for a
+//!   character of the NKo script. That is no finding.
+//! - A finding whose repaired text is only CJK or Hangul must have two
+//!   characters or more. `é…”` gives the bytes `E9 85 94`, which are valid
+//!   UTF-8 for one CJK character. That is no finding either. CJK text that
+//!   a program broke has many such characters in a row.
+
+use crate::html::WINDOWS_1252;
 
 /// The limit of the findings of one page. A page with more findings has
 /// only its first findings.
@@ -129,7 +136,9 @@ fn encoded(
                 at += text.len();
             }
             None => {
-                if let Some((first, repaired)) = current.take() {
+                if let Some((first, repaired)) = current.take()
+                    && !lone_cjk(&repaired)
+                {
                     found.push(finding(
                         line,
                         index,
@@ -142,9 +151,23 @@ fn encoded(
             }
         }
     }
-    if let Some((first, repaired)) = current {
+    if let Some((first, repaired)) = current
+        && !lone_cjk(&repaired)
+    {
         found.push(finding(line, index, chars, (first, end), Some(repaired)));
     }
+}
+
+/// True when `repaired` is one CJK or Hangul character. Correct European
+/// text gives such a character often, for example `é…”`.
+fn lone_cjk(repaired: &str) -> bool {
+    let mut chars = repaired.chars();
+    matches!((chars.next(), chars.next()), (Some(c), None) if cjk(c))
+}
+
+/// True when `c` is a CJK or Hangul character.
+fn cjk(c: char) -> bool {
+    matches!(u32::from(c), 0x3000..=0x9FFF | 0xAC00..=0xD7AF)
 }
 
 /// The finding of the characters `range` of `line`, with its context.
@@ -173,16 +196,6 @@ fn finding(
     }
 }
 
-/// The characters of Windows-1252 at the bytes 0x80 to 0x9F. The five bytes
-/// that Windows-1252 does not define have the C1 control character of
-/// Latin-1.
-const WINDOWS_1252: [char; 32] = [
-    '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
-    '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{008D}', '\u{017D}', '\u{008F}',
-    '\u{0090}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}',
-    '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{009D}', '\u{017E}', '\u{0178}',
-];
-
 /// The byte of `c` in Latin-1 or in Windows-1252, when it is 0x80 or more.
 fn latin_byte(c: char) -> Option<u8> {
     match u8::try_from(u32::from(c)) {
@@ -206,8 +219,12 @@ fn sequence_length(byte: u8) -> Option<usize> {
 }
 
 /// True when `c` is a usual character of a European or an East Asian site:
-/// a Latin, Greek, or Cyrillic letter, a symbol of Latin-1, typographic
-/// punctuation, a currency sign, a CJK or Hangul character, or an emoji.
+///
+/// - a Latin, Greek, or Cyrillic letter, or a symbol of Latin-1,
+/// - typographic punctuation, a currency sign, or a letterlike symbol,
+/// - a number form, an arrow, a mathematical operator, or a technical sign,
+/// - an enclosed number, a box or a geometric shape, or a dingbat,
+/// - a CJK or Hangul character, a variation selector, or an emoji.
 fn plausible(c: char) -> bool {
     matches!(
         u32::from(c),
@@ -216,9 +233,13 @@ fn plausible(c: char) -> bool {
             | 0x1E00..=0x1EFF
             | 0x2010..=0x205E
             | 0x20A0..=0x20CF
-            | 0x2100..=0x214F
+            | 0x2100..=0x23FF
+            | 0x2460..=0x24FF
+            | 0x2500..=0x27BF
+            | 0x2B00..=0x2BFF
             | 0x3000..=0x9FFF
             | 0xAC00..=0xD7AF
+            | 0xFE00..=0xFE0F
             | 0x1F300..=0x1FAFF
     )
 }
@@ -279,6 +300,47 @@ mod tests {
         ] {
             assert_eq!(findings(line), [], "{line}");
         }
+    }
+
+    #[test]
+    fn broken_symbols_of_the_web_are_found() {
+        for (broken, symbol) in [
+            ("\u{e2}\u{153}\u{201c} Free shipping", "\u{2713}"),
+            ("Read more \u{e2}\u{2020}\u{2019}", "\u{2192}"),
+            ("\u{e2}\u{2030}\u{a5} 18", "\u{2265}"),
+            ("\u{e2}\u{2014}\u{8f} Item", "\u{25cf}"),
+            (
+                "\u{e2}\u{02dc}\u{2026}\u{e2}\u{02dc}\u{2026}",
+                "\u{2605}\u{2605}",
+            ),
+            ("Menu \u{c3}\u{a0} la carte", "\u{e0}"),
+        ] {
+            let found = findings(broken);
+            assert_eq!(found.len(), 1, "{broken}");
+            assert_eq!(found[0].repaired.as_deref(), Some(symbol), "{broken}");
+        }
+    }
+
+    #[test]
+    fn european_text_next_to_punctuation_has_no_mojibake() {
+        for line in [
+            "\u{201c}We met at the caf\u{e9}\u{2026}\u{201d}",
+            "\u{201e}Na j\u{e4}\u{2026}\u{201c}",
+            "\u{201c}I want a caf\u{e9}\u{2014}\u{201d}",
+        ] {
+            assert_eq!(findings(line), [], "{line}");
+        }
+    }
+
+    #[test]
+    fn broken_cjk_text_is_found() {
+        // "日本語" (E6 97 A5, E6 9C AC, E8 AA 9E) read as Windows-1252.
+        let found = findings("\u{e6}\u{2014}\u{a5}\u{e6}\u{153}\u{ac}\u{e8}\u{aa}\u{17e}");
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            found[0].repaired.as_deref(),
+            Some("\u{65e5}\u{672c}\u{8a9e}")
+        );
     }
 
     #[test]

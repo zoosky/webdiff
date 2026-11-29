@@ -78,13 +78,20 @@ because a redesign changes the markup.
   fallback).
 - `exclude`: the selectors of the elements to remove from the text, for
   example a cookie banner.
-- The extraction always removes `script`, `style`, `noscript`, `template`,
-  and `title`.
+- The extraction always removes the text that a reader does not see as
+  text of the page:
+  - code: `script`, `style`, `noscript`, and `template`,
+  - the title of the document: `title`,
+  - the fallback text of embedded content: `video`, `audio`, `iframe`,
+    `canvas`, and `object`,
+  - the options of a menu: `select` and `datalist`,
+  - the hidden elements: `[hidden]`.
 - The `body` fallback also removes `header`, `nav`, `footer`, and `aside`.
   A redesign changes these parts first, and with them each page would be
   different.
-- `Selectors::new` checks each selector, so a selector that is not valid is
-  an error before the crawl, not a panic of the parser. The parser supports
+- `Selectors::new(main)` and `Selectors::with_exclude(exclude)` check each
+  selector. So a selector that is not valid is an error before the crawl,
+  not a panic of the parser. The parser supports
   type, class, ID, and attribute selectors, `E F`, `E > F`, `:not`, and
   `:nth-child`. It does not support `+`, `~`, and `:has`.
 
@@ -93,8 +100,12 @@ because a redesign changes the markup.
 - One line for each block element: `p`, `h1` to `h6`, `li`, `td`, `th`,
   `div`, `br`, and the other block elements. So the line diff has real
   lines.
-- The HTML entities are decoded, and each run of white space is one space.
-  Empty lines are removed.
+- The HTML entities are decoded as a browser decodes them (see Step 1).
+  Each run of white space is one space, and empty lines are removed.
+- A no-break space (U+00A0) stays, because it is the last byte of the
+  mojibake of some letters. For example, `à` gives `Ã` and U+00A0.
+- Each line of a `pre`, `textarea`, or `listing` element is a line of the
+  text.
 - `Text::source` tells whether the text came from the main selector or from
   the `body` fallback.
 - The parse records each text chunk, and each start and end of a block
@@ -102,8 +113,10 @@ because a redesign changes the markup.
   handler for an element that closes implicitly, for example a `p` with no
   `</p>`. So the extraction uses no depth counter, which such an element
   would break.
-- The text of a page is limited to 512 KiB. `Text::truncated` tells when
-  the limit cut the text.
+- The text of a page is limited to 512 KiB. The limit cuts the line that
+  passes it, and `Text::truncated` tells when the limit cut the text.
+- The parse keeps at most 2 MiB of raw text for each page. It does not keep
+  the text of a removed element, for example a large script.
 
 ### The comparison of a pair
 
@@ -113,8 +126,12 @@ because a redesign changes the markup.
   (the diff ratio of `similar`). Two texts with the same words have the score
   1, also when their lines differ. So a pair with other markup and the same
   text is not in the report.
+- The comparison ignores the characters that a reader does not see: the
+  soft hyphen, the zero width space, the word joiner, and U+FEFF.
 - `diff`: the changed lines, in hunks with two lines of context. A changed
-  line has spans, and each span tells whether its words changed.
+  line has spans, and each span tells whether its words changed. A removed
+  line with no changed span has all its words in the new text, for example
+  in a merged paragraph.
 - A deadline limits the time of each diff. The diff has at most 200 lines
   for each pair, and `Diff::truncated` tells when the limit cut it.
 
@@ -189,12 +206,20 @@ does not use it yet.
   dependencies with the features that webdiff uses.
 - The decode of the HTML entities and the collapse of white space moved
   from `seo` to the crate-private module `html`, because `seo` and
-  `content` both use them.
-- The mojibake check counts a run only when each repaired character is a
-  Latin, Greek, or Cyrillic letter, a Latin-1 symbol, typographic
-  punctuation, a currency sign, a CJK or Hangul character, or an emoji.
-  Without this rule, German text such as "Straß“" is a finding: `ß` and
-  `“` give the bytes of a character of the NKo script.
+  `content` both use them. The decode now follows the HTML standard:
+  - A legacy entity needs no semicolon, for example `&copy 2020`. In an
+    attribute, it stays as it is before a letter, a digit, or `=`. So the
+    URL `?a=1&copy=2` keeps its parameter.
+  - A numeric reference needs no semicolon. A reference from 0x80 to 0x9F
+    gives the character of Windows-1252, for example `&#146;` gives `’`.
+  - The reference 0, a surrogate, or a value above 0x10FFFF gives U+FFFD.
+- The mojibake check has two rules against false findings:
+  - Each repaired character must be of a usual class: a Latin, Greek, or
+    Cyrillic letter, a symbol, punctuation, a CJK or Hangul character, or
+    an emoji. German "Straß“" gives the bytes of an NKo character, so it
+    is no finding.
+  - A repaired text of one CJK or Hangul character is no finding. "café…”"
+    gives the bytes of one CJK character.
 - The quality gate lints the library with the feature `content` alone, and
   builds its docs with it.
 

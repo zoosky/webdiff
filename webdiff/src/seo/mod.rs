@@ -36,7 +36,7 @@ use std::cell::{Cell, RefCell};
 use lol_html::{HtmlRewriter, Settings, element, text};
 use url::Url;
 
-use crate::html::{collapse, decode};
+use crate::html::{collapse, decode, decode_attribute};
 
 pub use checks::{Check, Problem, check_page, duplicate_titles};
 pub use compare::{Change, Difference, Field, compare};
@@ -229,17 +229,25 @@ impl Raw {
     /// The metadata of the page at `url`: the text decoded, and the URLs
     /// resolved against the base of the page.
     fn fields(self, url: &Url) -> Metadata {
+        // The title and the `h1` are the text of an element. The other
+        // fields are the values of attributes, with other rules for an
+        // entity with no semicolon.
         let text = |raw: &str| Some(collapse(&decode(raw))).filter(|text| !text.is_empty());
+        let attribute =
+            |raw: &str| Some(collapse(&decode_attribute(raw))).filter(|text| !text.is_empty());
         let base = self
             .base
-            .and_then(|base| url.join(decode(&base).trim()).ok())
+            .and_then(|base| url.join(decode_attribute(&base).trim()).ok())
             .unwrap_or_else(|| url.clone());
-        let join = |raw: &str| base.join(decode(raw).trim()).ok();
+        let join = |raw: &str| base.join(decode_attribute(raw).trim()).ok();
         let mut hreflang: Vec<(String, Url)> = self
             .hreflang
             .iter()
             .filter_map(|(language, href)| {
-                Some((decode(language).trim().to_ascii_lowercase(), join(href)?))
+                Some((
+                    decode_attribute(language).trim().to_ascii_lowercase(),
+                    join(href)?,
+                ))
             })
             .collect();
         hreflang.sort();
@@ -254,13 +262,16 @@ impl Raw {
         types.dedup();
         Metadata {
             title: text(&self.title),
-            description: self.description.as_deref().and_then(text),
-            robots: self.robots.as_deref().and_then(|raw| robots(&decode(raw))),
+            description: self.description.as_deref().and_then(attribute),
+            robots: self
+                .robots
+                .as_deref()
+                .and_then(|raw| robots(&decode_attribute(raw))),
             canonical: self.canonical.as_deref().and_then(join),
             hreflang,
             h1: text(&self.h1),
-            og_title: self.og_title.as_deref().and_then(text),
-            og_description: self.og_description.as_deref().and_then(text),
+            og_title: self.og_title.as_deref().and_then(attribute),
+            og_description: self.og_description.as_deref().and_then(attribute),
             og_image: self.og_image.as_deref().and_then(join),
             json_ld_types: types,
         }

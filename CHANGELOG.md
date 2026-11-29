@@ -108,18 +108,21 @@
 - The library checks the redirects of a list of old URLs (f0015): `webdiff::redirects::Check`, with the
   feature `crawl`. `Source` gives the old URLs from a sitemap, a crawl, a text file, or a list. The `Report`
   gives the JSON report of `webdiff redirects`, its text output, and the outcomes of `fail_on` with a chain.
-- The library compares the text of an old page with its new page (f0010, step 1): the module
+- The library compares the text of an old page with its new page (f0010, step 1). The module is
   `webdiff::content`, with the new Cargo feature `content`, on by default. `webdiff site` does not use it
   yet.
   - `Text::extract(html, &selectors)` reads the main text of a page: one line for each block element, with
-    no `script`, `style`, or excluded elements. `Selectors` give the main element and the excluded elements
-    of a site. With no main element, the text comes from the whole page, with no `header`, `nav`, `footer`,
-    and `aside`.
+    no `script`, `style`, hidden, or excluded elements. `Selectors::new(main)` and `with_exclude` give the
+    main element and the excluded elements of a site. With no main element, the text comes from the whole
+    page, with no `header`, `nav`, `footer`, and `aside`.
   - `content::compare(&old, &new)` gives the similarity score of the words, from 0 to 1, and a line diff
     that marks the changed words. The same text with other markup has the score 1.
   - `Text::mojibake()` finds UTF-8 text that a program read as Latin-1 or Windows-1252, for example
     `GrÃ¶ÃŸe` in place of `Größe`, and the replacement character U+FFFD.
   - A selector that is not valid is `Error::Selector`.
+- The SEO metadata decodes the HTML entities as a browser does (f0010). A legacy entity needs no semicolon,
+  for example `&copy 2020`, but in an attribute it stays before a letter, a digit, or `=`. A numeric
+  reference from `&#128;` to `&#159;` gives the character of Windows-1252, for example `&#146;` gives `’`.
 - `webdiff::utils::shown` and `shown_text` hide the password of a URL for a message. The crate re-exports
   `regex`, for the patterns of `crawl`.
 

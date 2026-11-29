@@ -189,11 +189,44 @@ pub fn text(out: &mut String, results: &Results) {
     more(out, lines.len(), "SEO result");
 }
 
-/// `text` in quotes, shortened to 80 characters.
+/// `text` in quotes, shortened to 80 characters. The text comes from a
+/// page, so a control character or a character that changes the direction
+/// of the text has its escape form, for example `\u{1b}`. So a page cannot
+/// send an escape sequence to the terminal, or show text in an other order.
 fn quoted(text: &str) -> String {
-    let mut short: String = text.chars().take(80).collect();
-    if short.len() < text.len() {
-        short.push_str("...");
+    let mut short = String::new();
+    for (count, c) in text.chars().enumerate() {
+        if count == 80 {
+            short.push_str("...");
+            break;
+        }
+        if c.is_control() || is_bidi(c) {
+            short.extend(c.escape_default());
+        } else {
+            short.push(c);
+        }
     }
     format!("\"{short}\"")
+}
+
+/// True for a character that changes the direction of the text: the marks,
+/// the embeddings, the overrides, and the isolates of Unicode.
+fn is_bidi(c: char) -> bool {
+    matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_control_character_of_a_page_is_escaped() {
+        assert_eq!(quoted("About us"), "\"About us\"");
+        assert_eq!(quoted("a\u{1b}[31mred"), "\"a\\u{1b}[31mred\"");
+        assert_eq!(quoted("a\u{202e}b"), "\"a\\u{202e}b\"");
+        assert_eq!(
+            quoted(&"x".repeat(81)),
+            format!("\"{}...\"", "x".repeat(80))
+        );
+    }
 }

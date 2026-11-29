@@ -68,7 +68,7 @@ cargo doc-md -p spider -p reqwest
 
 - `cargo-doc-md` is installed: `cargo install cargo-doc-md`.
 - The `nightly` toolchain is current. Some crates need a newer Rust than an
-  old nightly has. For example, the workspace members need Rust 1.100, and
+  old nightly has. For example, the workspace members need Rust 1.100.1, and
   nightly 1.99.0 fails with "rustc 1.99.0-nightly is not supported". Update
   it with `rustup update nightly`.
 

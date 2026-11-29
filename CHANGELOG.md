@@ -67,10 +67,10 @@
   function gave `200 OK` with no content. An error status, for example 404, is not an error. The message of
   an error hides the password of the URL.
 - After an error status, `fetch_page_html_raw` reads the body, so the connection goes back to the pool.
-- The minimum supported Rust version is 1.100. Release 0.1.0 declared none. The development toolchain is
+- The minimum supported Rust version is 1.100.1. Release 0.1.0 declared none. The development toolchain is
   Rust 1.100.1.
 - The workspace uses Cargo resolver 3. It prefers dependency versions that fit `rust-version`.
-- The dependencies are at their latest versions for Rust 1.100, for example `spider` 2.54.2, `tokio`
+- The dependencies are at their latest versions for Rust 1.100.1, for example `spider` 2.54.2, `tokio`
   1.54.1, and `reqwest` 0.13.5. The fixture server uses `base64` 0.23.
 
 ### Removed

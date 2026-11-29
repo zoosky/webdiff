@@ -1775,9 +1775,9 @@ dependencies = [
 
 [[package]]
 name = "ipnet"
-version = "2.12.2"
+version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "791930b43c0d5973160d90a8f3894509f2b273430f5c5c73b668636d0287c5c0"
+checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 dependencies = [
  "serde",
 ]
@@ -4298,9 +4298,9 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ua_generator"
-version = "0.5.91"
+version = "0.5.92"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "921237d4e12b3ed93acd02ef1443a07b28cd06dca87925c76bf98a0d4fe94e97"
+checksum = "a0500731022bbbf03358a1d0117cecb2bb07460b8f33bfc1711574d24c31f779"
 dependencies = [
  "dotenvy",
  "fastrand",

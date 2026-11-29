@@ -2,19 +2,21 @@
 title: 'B0017: Typos in the help texts and dead metadata in the manifests'
 uid: 01a221e8-9a75-70a7-85ce-6239b2e1719f
 alias: b0017
-state: open
+state: resolved
 priority: p3
 affects: cli, webdiff crate, webdiff_examples
+fixed_in: 'PR #41'
 file_refs:
   - cli/src/options/args.rs
   - webdiff/Cargo.toml
   - examples/Cargo.toml
+  - cli/tests/page.rs
 related: [b0005, f0016]
 ---
 
 # B0017: Typos in the help texts and dead metadata in the manifests
 
-**Status:** Open
+**Status:** Resolved (2026-11-29, PR #41)
 **Priority:** P3. The typos show in `webdiff --help` and on crates.io
 **Affects:** the help of `webdiff`, and the manifests of `webdiff` and
 `webdiff_examples`
@@ -56,3 +58,16 @@ grep -n "url_ckecker\|\[badges\]" webdiff/Cargo.toml examples/Cargo.toml
   digits, `_`, `-`, and `+`.
 - Remove the two `[badges]` tables. `examples` has `publish = false`, so its
   metadata is not on crates.io at all.
+
+## Resolution
+
+- The fix of b0005 (PR #23) wrote new help texts for `--exclude` and
+  `--accept-invalid-certs`, so "seperated" and "certficates" were gone.
+  PR #41 corrects the help of `--delay`: "The wait between two requests of
+  a crawl, in milliseconds". It also replaces the help of `--tld`, "Allow
+  all tlds for domain.", with a description of what the option does.
+- The keywords of `webdiff` are `crawler`, `website`, `migration`, `seo`,
+  and `redirect`. crates.io permits at most five.
+- The two `[badges]` tables are gone. The examples crate has
+  `publish = false`, so it has no keywords and no categories now.
+- `cli/tests/page.rs` checks that `webdiff --help` has none of the typos.

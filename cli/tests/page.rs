@@ -269,3 +269,16 @@ fn page_with_a_full_stdout_exits_with_status_2() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("The result cannot be written"), "{stderr}");
 }
+
+#[test]
+fn the_help_of_the_crawl_options_has_no_typo() {
+    let output = webdiff(&["--help"]);
+
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    // b0017: "milli seconds", "seperated", "certficates", and "tlds".
+    for typo in ["milli seconds", "seperated", "certficates", "tlds"] {
+        assert!(!stdout.contains(typo), "{typo}: {stdout}");
+    }
+    assert!(stdout.contains("in milliseconds"), "{stdout}");
+}

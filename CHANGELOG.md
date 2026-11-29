@@ -196,6 +196,8 @@ From the examples:
 
 ### Fixed
 
+- The help of `--delay` and `--tld` has no typo, and the `webdiff` crate has real keywords and no `[badges]`
+  table (b0017).
 - `examples/README.md` describes what the examples do (b0016): their output, their exit statuses, and the
   rule to crawl only sites that you may test. `.gitignore` ignores the output file of `crawl` in each
   directory, and the file name has only letters, digits, `.`, `-`, and `_`.

@@ -12,13 +12,14 @@ pub struct Cli {
     /// Build main sub commands
     #[clap(subcommand)]
     pub command: Commands,
-    /// Allow all tlds for domain.
+    /// Also crawl the other top-level domains of the start host, for example
+    /// `example.de` from `example.com`
     #[clap(short, long)]
     pub tld: bool,
     /// Write log messages to stderr. stdout keeps only the result
     #[clap(short, long)]
     pub verbose: bool,
-    /// Polite crawling delay in milli seconds
+    /// The wait between two requests of a crawl, in milliseconds
     #[clap(short = 'D', long, value_name = "MS")]
     pub delay: Option<u64>,
     /// The maximum number of pages that the crawl of each site requests.

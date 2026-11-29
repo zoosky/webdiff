@@ -32,11 +32,12 @@ mod compare;
 pub mod robots;
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
-use lol_html::{HtmlRewriter, Settings, element, text};
+use lol_html::{element, text};
 use url::Url;
 
-use crate::html::{collapse, decode, decode_attribute};
+use crate::html::{ElementHandlers, collapse, decode, decode_attribute, rewrite};
 
 pub use checks::{Check, Problem, check_page, duplicate_titles};
 pub use compare::{Change, Difference, Field, compare};
@@ -77,124 +78,9 @@ impl Metadata {
     /// against `url`. The parse gives no error: a field that cannot be read
     /// is `None`.
     pub fn parse(html: &[u8], url: &Url) -> Self {
-        let raw = RefCell::new(Raw::default());
-        let titles = Cell::new(0_u32);
-        let h1s = Cell::new(0_u32);
-        let in_json_ld = Cell::new(false);
-        let handlers = vec![
-            element!("title", |_| {
-                titles.set(titles.get() + 1);
-                Ok(())
-            }),
-            text!("title", |chunk| {
-                if titles.get() == 1 {
-                    raw.borrow_mut().title.push_str(chunk.as_str());
-                }
-                Ok(())
-            }),
-            element!("h1", |_| {
-                h1s.set(h1s.get() + 1);
-                Ok(())
-            }),
-            text!("h1", |chunk| {
-                if h1s.get() == 1 {
-                    raw.borrow_mut().h1.push_str(chunk.as_str());
-                }
-                Ok(())
-            }),
-            element!("base[href]", |el| {
-                let mut raw = raw.borrow_mut();
-                if raw.base.is_none() {
-                    raw.base = el.get_attribute("href");
-                }
-                Ok(())
-            }),
-            element!("meta[name]", |el| {
-                let name = el.get_attribute("name").unwrap_or_default();
-                let content = el.get_attribute("content");
-                let mut raw = raw.borrow_mut();
-                let slot = match name.trim().to_ascii_lowercase().as_str() {
-                    "description" => &mut raw.description,
-                    "robots" => &mut raw.robots,
-                    _ => return Ok(()),
-                };
-                if slot.is_none() {
-                    *slot = content;
-                }
-                Ok(())
-            }),
-            element!("meta[property]", |el| {
-                let property = el.get_attribute("property").unwrap_or_default();
-                let content = el.get_attribute("content");
-                let mut raw = raw.borrow_mut();
-                let slot = match property.trim().to_ascii_lowercase().as_str() {
-                    "og:title" => &mut raw.og_title,
-                    "og:description" => &mut raw.og_description,
-                    "og:image" => &mut raw.og_image,
-                    _ => return Ok(()),
-                };
-                if slot.is_none() {
-                    *slot = content;
-                }
-                Ok(())
-            }),
-            element!("link[rel]", |el| {
-                let rel = el
-                    .get_attribute("rel")
-                    .unwrap_or_default()
-                    .to_ascii_lowercase();
-                let href = el.get_attribute("href");
-                let mut raw = raw.borrow_mut();
-                let mut tokens = rel.split_ascii_whitespace();
-                if tokens.clone().any(|token| token == "canonical") {
-                    if raw.canonical.is_none() {
-                        raw.canonical = href;
-                    }
-                } else if tokens.any(|token| token == "alternate")
-                    && let (Some(language), Some(href)) = (el.get_attribute("hreflang"), href)
-                {
-                    raw.hreflang.push((language, href));
-                }
-                Ok(())
-            }),
-            element!("script[type]", |el| {
-                let kind = el.get_attribute("type").unwrap_or_default();
-                let json_ld = kind.trim().eq_ignore_ascii_case("application/ld+json");
-                in_json_ld.set(json_ld);
-                if json_ld {
-                    raw.borrow_mut().scripts.push(String::new());
-                }
-                Ok(())
-            }),
-            text!("script[type]", |chunk| {
-                if in_json_ld.get()
-                    && let Some(script) = raw.borrow_mut().scripts.last_mut()
-                {
-                    script.push_str(chunk.as_str());
-                }
-                Ok(())
-            }),
-        ];
-        // The rewriter holds the handlers, and with them the borrows of the
-        // fields, until the end of this block.
-        {
-            let mut rewriter = HtmlRewriter::new(
-                Settings {
-                    element_content_handlers: handlers,
-                    // The strict mode stops at markup that a rewrite cannot
-                    // handle safely. The parse only reads, so it goes on.
-                    strict: false,
-                    ..Settings::new()
-                },
-                |_: &[u8]| {},
-            );
-            // A parse error stops the parse. The fields that the parse read
-            // before stay.
-            if rewriter.write(html).is_ok() {
-                let _ = rewriter.end();
-            }
-        }
-        raw.into_inner().fields(url)
+        let parser = MetadataParser::new();
+        rewrite(html, parser.handlers(), Vec::new());
+        parser.finish(url)
     }
 
     /// True when the meta robots value forbids the index: `noindex` or
@@ -205,6 +91,172 @@ impl Metadata {
                 .split(|c: char| c == ',' || c.is_whitespace())
                 .any(|token| token == "noindex" || token == "none")
         })
+    }
+}
+
+/// The parser of the SEO fields of a page: the handlers of the HTML parser,
+/// and the state that they fill. [`Metadata::parse`] runs the handlers
+/// alone. The crawl runs them with the handlers of the main text, so it
+/// parses each page one time (f0024).
+pub(crate) struct MetadataParser {
+    /// The state that the handlers fill.
+    state: Rc<ParseState>,
+}
+
+/// The state of a parse of the SEO fields.
+#[derive(Default)]
+struct ParseState {
+    /// The fields as the parse reads them.
+    raw: RefCell<Raw>,
+    /// The number of `title` elements so far. Only the first one counts.
+    titles: Cell<u32>,
+    /// The number of `h1` elements so far. Only the first one counts.
+    h1s: Cell<u32>,
+    /// True in a JSON-LD script.
+    in_json_ld: Cell<bool>,
+}
+
+impl MetadataParser {
+    /// A parser with no field read.
+    pub(crate) fn new() -> Self {
+        Self {
+            state: Rc::default(),
+        }
+    }
+
+    /// The handlers of the parse. They fill the state of this parser.
+    pub(crate) fn handlers(&self) -> ElementHandlers {
+        let state = || Rc::clone(&self.state);
+        vec![
+            element!("title", {
+                let s = state();
+                move |_| {
+                    s.titles.set(s.titles.get() + 1);
+                    Ok(())
+                }
+            }),
+            text!("title", {
+                let s = state();
+                move |chunk| {
+                    if s.titles.get() == 1 {
+                        s.raw.borrow_mut().title.push_str(chunk.as_str());
+                    }
+                    Ok(())
+                }
+            }),
+            element!("h1", {
+                let s = state();
+                move |_| {
+                    s.h1s.set(s.h1s.get() + 1);
+                    Ok(())
+                }
+            }),
+            text!("h1", {
+                let s = state();
+                move |chunk| {
+                    if s.h1s.get() == 1 {
+                        s.raw.borrow_mut().h1.push_str(chunk.as_str());
+                    }
+                    Ok(())
+                }
+            }),
+            element!("base[href]", {
+                let s = state();
+                move |el| {
+                    let mut raw = s.raw.borrow_mut();
+                    if raw.base.is_none() {
+                        raw.base = el.get_attribute("href");
+                    }
+                    Ok(())
+                }
+            }),
+            element!("meta[name]", {
+                let s = state();
+                move |el| {
+                    let name = el.get_attribute("name").unwrap_or_default();
+                    let content = el.get_attribute("content");
+                    let mut raw = s.raw.borrow_mut();
+                    let slot = match name.trim().to_ascii_lowercase().as_str() {
+                        "description" => &mut raw.description,
+                        "robots" => &mut raw.robots,
+                        _ => return Ok(()),
+                    };
+                    if slot.is_none() {
+                        *slot = content;
+                    }
+                    Ok(())
+                }
+            }),
+            element!("meta[property]", {
+                let s = state();
+                move |el| {
+                    let property = el.get_attribute("property").unwrap_or_default();
+                    let content = el.get_attribute("content");
+                    let mut raw = s.raw.borrow_mut();
+                    let slot = match property.trim().to_ascii_lowercase().as_str() {
+                        "og:title" => &mut raw.og_title,
+                        "og:description" => &mut raw.og_description,
+                        "og:image" => &mut raw.og_image,
+                        _ => return Ok(()),
+                    };
+                    if slot.is_none() {
+                        *slot = content;
+                    }
+                    Ok(())
+                }
+            }),
+            element!("link[rel]", {
+                let s = state();
+                move |el| {
+                    let rel = el
+                        .get_attribute("rel")
+                        .unwrap_or_default()
+                        .to_ascii_lowercase();
+                    let href = el.get_attribute("href");
+                    let mut raw = s.raw.borrow_mut();
+                    let mut tokens = rel.split_ascii_whitespace();
+                    if tokens.clone().any(|token| token == "canonical") {
+                        if raw.canonical.is_none() {
+                            raw.canonical = href;
+                        }
+                    } else if tokens.any(|token| token == "alternate")
+                        && let (Some(language), Some(href)) = (el.get_attribute("hreflang"), href)
+                    {
+                        raw.hreflang.push((language, href));
+                    }
+                    Ok(())
+                }
+            }),
+            element!("script[type]", {
+                let s = state();
+                move |el| {
+                    let kind = el.get_attribute("type").unwrap_or_default();
+                    let json_ld = kind.trim().eq_ignore_ascii_case("application/ld+json");
+                    s.in_json_ld.set(json_ld);
+                    if json_ld {
+                        s.raw.borrow_mut().scripts.push(String::new());
+                    }
+                    Ok(())
+                }
+            }),
+            text!("script[type]", {
+                let s = state();
+                move |chunk| {
+                    if s.in_json_ld.get()
+                        && let Some(script) = s.raw.borrow_mut().scripts.last_mut()
+                    {
+                        script.push_str(chunk.as_str());
+                    }
+                    Ok(())
+                }
+            }),
+        ]
+    }
+
+    /// The metadata of the page at `url`, from the fields that the handlers
+    /// read. Call it after the parse.
+    pub(crate) fn finish(self, url: &Url) -> Metadata {
+        self.state.raw.take().fields(url)
     }
 }
 

@@ -55,10 +55,11 @@ async fn the_check_compares_the_fixture_sites() {
     assert_eq!(json["failed"], true);
     let text = report.text();
     assert!(text.starts_with("Compared "), "{text}");
-    assert!(
-        text.ends_with("Matched: 7. Missing: 1. New: 1. SEO: 11.\n"),
-        "{text}"
-    );
+    #[cfg(feature = "content")]
+    let summary = "Matched: 7. Missing: 1. New: 1. SEO: 11. Content: 7.\n";
+    #[cfg(not(feature = "content"))]
+    let summary = "Matched: 7. Missing: 1. New: 1. SEO: 11.\n";
+    assert!(text.ends_with(summary), "{text}");
     // Each start page links to /private/, which robots.txt disallows. So
     // each crawl gives one notice, and the files give none.
     let notices = notices.lock().unwrap().clone();
@@ -69,6 +70,176 @@ async fn the_check_compares_the_fixture_sites() {
             .all(|notice| notice.contains("disallows 1 URLs that the crawl found")),
         "{notices:?}"
     );
+}
+
+/// The paths of the old pages of `pairs`.
+#[cfg(feature = "content")]
+fn old_paths(pairs: &[webdiff::site::content::PairChange]) -> Vec<&str> {
+    pairs.iter().map(|pair| pair.old.path()).collect()
+}
+
+#[cfg(feature = "content")]
+#[tokio::test]
+async fn the_content_check_finds_the_changed_text_and_the_mojibake() {
+    use webdiff::content::LineKind;
+
+    let old = FixtureServer::start("site-a").expect("start site-a");
+    let new = FixtureServer::start("site-b").expect("start site-b");
+    let report = Check::new(site(&old), site(&new), options(vec![FailClass::Content]))
+        .run()
+        .await
+        .expect("compare the sites");
+    let content = report.content();
+
+    // Each matched pair has a text: each page has a `main` element.
+    assert_eq!(content.compared, 7);
+    assert_eq!(content.fallback, 0);
+    // The fixture differences (`fixture-server/sites/README.md`), by score.
+    assert_eq!(
+        old_paths(&content.changed),
+        [
+            "/news/2024.html",
+            "/about.html",
+            "/legal.html",
+            "/contact.html",
+            "/faq.html",
+            "/"
+        ]
+    );
+    assert!(content.edited.is_empty());
+    // The same text in other markup has the score 1, so it is no result.
+    assert!(!old_paths(&content.changed).contains(&"/de/produkte/"));
+
+    // The removed paragraph is one removed line, all of it changed.
+    let about = &content.changed[1];
+    let lines: Vec<_> = about
+        .comparison
+        .diff
+        .hunks
+        .iter()
+        .flat_map(|hunk| &hunk.lines)
+        .filter(|line| line.kind != LineKind::Same)
+        .collect();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].kind, LineKind::Removed);
+    assert_eq!(lines[0].spans.len(), 1);
+    assert_eq!(lines[0].spans[0].text, "We answer each mail in one day.");
+    assert!(lines[0].spans[0].changed);
+
+    // The mojibake of the new FAQ page, which the old page does not have.
+    assert_eq!(content.mojibake.len(), 1);
+    let faq = &content.mojibake[0];
+    assert_eq!(faq.url.path(), "/faq.html");
+    assert!(!faq.on_old_page);
+    assert_eq!(faq.findings[0].text, "Ã¶ÃŸ");
+    assert_eq!(faq.findings[0].repaired.as_deref(), Some("öß"));
+
+    assert_eq!(report.count(FailClass::Content), 7);
+    assert_eq!(report.failing(), [FailClass::Content]);
+    let json: serde_json::Value = serde_json::from_str(&report.to_json()).unwrap();
+    assert_eq!(json["summary"]["content"], 7);
+    assert_eq!(json["fail_on"], serde_json::json!(["content"]));
+    let changed = &json["results"]["content"]["changed"][1];
+    assert_eq!(changed["old_source"], "main");
+    assert_eq!(
+        changed["diff"]["hunks"][0][2]["spans"][0]["text"],
+        "We answer each mail in one day."
+    );
+    assert!(
+        report
+            .text()
+            .contains("/faq.html: mojibake \"Ã¶ÃŸ\" in place of \"öß\"\n")
+    );
+}
+
+#[cfg(feature = "content")]
+#[tokio::test]
+async fn a_higher_score_than_the_threshold_is_an_edit() {
+    let old = FixtureServer::start("site-a").expect("start site-a");
+    let new = FixtureServer::start("site-b").expect("start site-b");
+    let options = Options {
+        content_threshold: 0.85,
+        ..options(vec![FailClass::Content])
+    };
+    let report = Check::new(site(&old), site(&new), options)
+        .run()
+        .await
+        .expect("compare the sites");
+    let content = report.content();
+
+    assert_eq!(
+        old_paths(&content.changed),
+        ["/news/2024.html", "/about.html", "/legal.html"]
+    );
+    assert_eq!(
+        old_paths(&content.edited),
+        ["/contact.html", "/faq.html", "/"]
+    );
+    // The changed pairs and the mojibake count. The edited pairs do not.
+    assert_eq!(report.count(FailClass::Content), 4);
+    let text = report.text();
+    assert!(
+        text.contains(
+            "content  3 page pairs with a score of 0.85 or more have small text changes."
+        ),
+        "{text}"
+    );
+}
+
+#[cfg(feature = "content")]
+#[tokio::test]
+async fn a_main_selector_that_matches_nothing_uses_the_whole_page() {
+    let old = FixtureServer::start("site-a").expect("start site-a");
+    let new = FixtureServer::start("site-b").expect("start site-b");
+    let notices = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&notices);
+    let new_site = Site {
+        content: webdiff::content::Selectors::new("#content").unwrap(),
+        ..site(&new)
+    };
+
+    let report = Check::new(site(&old), new_site, options(Vec::new()))
+        .on_notice(move |notice: &Notice| sink.lock().unwrap().push(notice.to_string()))
+        .run()
+        .await
+        .expect("compare the sites");
+    let content = report.content();
+
+    // Each new page has no `#content`. Its text comes from the whole page,
+    // with no `nav`, so it is the same as the text of its `main`.
+    assert_eq!(content.fallback, 7);
+    assert_eq!(content.changed.len(), 6);
+    assert_eq!(
+        content.changed[0].new_source,
+        webdiff::content::Source::Body
+    );
+    let notices = notices.lock().unwrap();
+    assert!(
+        notices.iter().any(|notice| notice
+            .starts_with("7 of 7 compared page pairs have no element of the main selector")),
+        "{notices:?}"
+    );
+}
+
+#[cfg(feature = "content")]
+#[tokio::test]
+async fn a_threshold_out_of_range_is_an_error() {
+    // The check refuses the options before a request, so the sites need no
+    // server.
+    let start = Url::parse("http://127.0.0.1:9/").unwrap();
+    for threshold in [-0.1, 1.5, f64::NAN] {
+        let options = Options {
+            content_threshold: threshold,
+            ..Options::default()
+        };
+        let result = Check::new(Site::new(start.clone()), Site::new(start.clone()), options)
+            .run()
+            .await;
+        assert!(
+            matches!(result, Err(Error::Threshold { .. })),
+            "{threshold}: {result:?}"
+        );
+    }
 }
 
 #[tokio::test]

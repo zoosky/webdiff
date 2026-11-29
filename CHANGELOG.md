@@ -44,6 +44,20 @@
   - The new class `seo` of `--fail-on` is not in the default.
 - `webdiff::seo` reads and compares the SEO metadata of pages, with the Cargo feature `seo`. Its parser is
   `lol_html`.
+- `webdiff site` compares the main text of each matched page pair (f0010, step 2). The crawl reads the text,
+  so the check sends no extra request.
+  - The text comes from the `main` element of each page. A page with no `main` element gives the text of the
+    whole page, with no `header`, `nav`, `footer`, and `aside`, and a line on stderr.
+  - A pair with a score below 0.95 is `changed`, and a pair from 0.95 to 1 (not 1) is `edited`. The same
+    text in other markup has the score 1.
+  - Each page of the new site with mojibake is a result, for example `GrÃ¶ÃŸe` in place of `Größe`.
+  - The text output has `content` lines and the count `Content: N`. The JSON report has `summary.content` and
+    `results.content`, with the diff of each pair.
+  - The content results do not change the exit status.
+- The library compares the text in its site check (f0010, step 2). `Site::content` has the selectors of a
+  site, `Options::content_threshold` the threshold, and `Report::content` the results. The class
+  `FailClass::Content` counts the `changed` pairs and the new mojibake. `Crawler::with_content` reads the text
+  of each page into `Crawl::content`.
 - `webdiff site` compares `robots.txt` and the sitemaps of both sites (f0023), as SEO results:
   - A rule of the new `robots.txt` that disallows pages that the old file allows.
   - A URL of the old sitemap that the new sitemap does not list, after the mapping.

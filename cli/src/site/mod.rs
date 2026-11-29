@@ -55,8 +55,8 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     // Each site has its own options. The credentials of the command line
     // are for the new site (f0008).
     let site = |start: &Url, cli: &Cli| Site {
-        start: start.clone(),
         options: crawl::options(cli),
+        ..Site::new(start.clone())
     };
     let options = site::Options {
         rules: args.rules.to_vec(),
@@ -74,6 +74,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
                 FailClass::None => None,
             })
             .collect(),
+        ..site::Options::default()
     };
     let report = Check::new(
         site(args.old, args.old_options),
@@ -110,6 +111,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
                     site::FailClass::Missing => "missing page".to_owned(),
                     site::FailClass::New => "new page".to_owned(),
                     site::FailClass::Seo => "SEO result".to_owned(),
+                    site::FailClass::Content => "content result".to_owned(),
                     other => format!("{} result", other.name()),
                 };
                 entries(report.count(*class), &noun)

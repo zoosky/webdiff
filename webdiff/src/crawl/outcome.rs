@@ -1,20 +1,22 @@
 //! The result of a crawl ([`Crawl`]), why a crawl did not start
 //! ([`NotStarted`]), and the notices of a crawl ([`Notice`]).
 
-#[cfg(feature = "seo")]
+#[cfg(any(feature = "seo", feature = "content"))]
 use std::collections::HashMap;
 use std::time::Duration;
 
+#[cfg(feature = "content")]
+use crate::content::Text;
 use crate::inventory::CrawledPage;
 #[cfg(feature = "seo")]
 use crate::seo::Metadata;
-#[cfg(feature = "seo")]
+#[cfg(any(feature = "seo", feature = "content"))]
 use url::Url;
 
 use super::credentials::AccessError;
 
-/// The result of one crawl. It has more fields with the feature `seo`, so
-/// code outside the crate cannot name all of them.
+/// The result of one crawl. It has more fields with the features `seo` and
+/// `content`, so code outside the crate cannot name all of them.
 #[derive(Debug, Default)]
 #[non_exhaustive]
 pub struct Crawl {
@@ -39,6 +41,11 @@ pub struct Crawl {
     /// [`Crawler::with_metadata`](super::Crawler::with_metadata) (f0009).
     #[cfg(feature = "seo")]
     pub metadata: HashMap<Url, Metadata>,
+    /// The main text of each HTML page with a 2xx status, by the URL where
+    /// the page is ([`CrawledPage::location`]). The crawl reads it only after
+    /// [`Crawler::with_content`](super::Crawler::with_content) (f0010).
+    #[cfg(feature = "content")]
+    pub content: HashMap<Url, Text>,
 }
 
 /// The advice for a crawl with credentials whose start page redirects. The

@@ -9,13 +9,15 @@ acceptance: []
 file_refs:
   - webdiff/src/content/
   - webdiff/src/html.rs
+  - webdiff/src/site/content.rs
 related: [f0009, f0012, f0014, f0015]
 uid: 01a21f0e-67be-730d-b328-e93e670a5277
 ---
 
 # F0010: Compare the content of matched pages
 
-**Status:** In Progress. Step 1 (the module `webdiff::content`) is done (PR #42).
+**Status:** In Progress. Step 1 (the module `webdiff::content`) is done (PR #42). Step 2 (the site
+check) is done.
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -223,6 +225,33 @@ does not use it yet.
 - The quality gate lints the library with the feature `content` alone, and
   builds its docs with it.
 
+## Step 2: the site check
+
+`webdiff site` compares the main text of each matched page pair, and finds
+the mojibake of the new site. The CLI has no option for it yet: step 3 adds
+the options, the class `content` of `--fail-on`, and the diff page.
+
+- `Crawler::with_content(selectors)` reads the text of each HTML page with a
+  2xx status into `Crawl::content`, as `with_metadata` reads the metadata.
+- `site::Site::content` has the selectors of a site, and
+  `site::Options::content_threshold` the threshold. A threshold outside 0
+  to 1 is `Error::Threshold`, before a request.
+- `site::content::Results` has the `changed` and `edited` pairs, the
+  mojibake, and the counts `compared` and `fallback`. `Report::content`
+  gives them.
+- `FailClass::Content` counts the `changed` pairs and the pages with
+  mojibake that their old page does not have.
+- When no element matches the main selector for some pairs, the check gives
+  the notice `Notice::ContentFallback`.
+- The JSON report has `summary.content` and `results.content`. The text
+  output has `content` lines, and the count `Content: N` in its last line.
+- The fixtures have two new differences: a removed paragraph in
+  `/about.html`, and other markup with the same text in `/de/products/`.
+
+The fixture comparison gives 6 `changed` pairs and the mojibake of
+`/faq.html`. The pair of `/de/produkte/` and `/de/products/` has the score
+1, so it is no result.
+
 ## Out of scope
 
 - Unicode normalization (NFC). Two texts with the same characters in other
@@ -234,9 +263,9 @@ does not use it yet.
 
 ## Acceptance criteria
 
-- [ ] The fixture pair with a removed paragraph is reported, with the diff of
+- [x] The fixture pair with a removed paragraph is reported, with the diff of
       that paragraph.
-- [ ] A pair with different markup and the same text has the score 1.
-- [ ] A fixture page with mojibake is reported.
+- [x] A pair with different markup and the same text has the score 1.
+- [x] A fixture page with mojibake is reported.
 - [ ] The content diff page marks the removed and added words, and it opens
       with no network access.

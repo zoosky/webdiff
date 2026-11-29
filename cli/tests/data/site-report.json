@@ -34,7 +34,8 @@
     "matched": 7,
     "missing": 1,
     "new": 1,
-    "seo": 11
+    "seo": 11,
+    "content": 7
   },
   "fail_on": [
     "missing"
@@ -184,6 +185,438 @@
             "http://new.test/team.html"
           ],
           "detail": "http://old.test/team.html"
+        }
+      ]
+    },
+    "content": {
+      "threshold": 0.95,
+      "compared": 7,
+      "fallback": 0,
+      "changed": [
+        {
+          "old": "http://old.test/news/2024.html",
+          "new": "http://new.test/news/2024.html",
+          "score": 0.7407,
+          "old_source": "main",
+          "new_source": "main",
+          "truncated": false,
+          "diff": {
+            "truncated": false,
+            "hunks": [
+              [
+                {
+                  "kind": "same",
+                  "old_line": 1,
+                  "new_line": 1,
+                  "spans": [
+                    {
+                      "text": "News 2024",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "same",
+                  "old_line": 2,
+                  "new_line": 2,
+                  "spans": [
+                    {
+                      "text": "We opened a second shop.",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "removed",
+                  "old_line": 3,
+                  "new_line": null,
+                  "spans": [
+                    {
+                      "text": "Read more about ",
+                      "changed": false
+                    },
+                    {
+                      "text": "us.",
+                      "changed": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "added",
+                  "old_line": null,
+                  "new_line": 3,
+                  "spans": [
+                    {
+                      "text": "Read more about ",
+                      "changed": false
+                    },
+                    {
+                      "text": "us, or the news of 2023.",
+                      "changed": true
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "old": "http://old.test/about.html",
+          "new": "http://new.test/about.html",
+          "score": 0.8108,
+          "old_source": "main",
+          "new_source": "main",
+          "truncated": false,
+          "diff": {
+            "truncated": false,
+            "hunks": [
+              [
+                {
+                  "kind": "same",
+                  "old_line": 2,
+                  "new_line": 2,
+                  "spans": [
+                    {
+                      "text": "The Example Shop has sold examples since 2001.",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "same",
+                  "old_line": 3,
+                  "new_line": 3,
+                  "spans": [
+                    {
+                      "text": "We are a small team.",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "removed",
+                  "old_line": 4,
+                  "new_line": null,
+                  "spans": [
+                    {
+                      "text": "We answer each mail in one day.",
+                      "changed": true
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "old": "http://old.test/legal.html",
+          "new": "http://new.test/legal.html",
+          "score": 0.8421,
+          "old_source": "main",
+          "new_source": "main",
+          "truncated": false,
+          "diff": {
+            "truncated": false,
+            "hunks": [
+              [
+                {
+                  "kind": "same",
+                  "old_line": 2,
+                  "new_line": 2,
+                  "spans": [
+                    {
+                      "text": "The Example Shop is a fixture site for tests.",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "same",
+                  "old_line": 3,
+                  "new_line": 3,
+                  "spans": [
+                    {
+                      "text": "Questions? See the contact page.",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "added",
+                  "old_line": null,
+                  "new_line": 4,
+                  "spans": [
+                    {
+                      "text": "The previous legal notice is archived.",
+                      "changed": true
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "old": "http://old.test/contact.html",
+          "new": "http://new.test/contact.html",
+          "score": 0.9,
+          "old_source": "main",
+          "new_source": "main",
+          "truncated": false,
+          "diff": {
+            "truncated": false,
+            "hunks": [
+              [
+                {
+                  "kind": "same",
+                  "old_line": 1,
+                  "new_line": 1,
+                  "spans": [
+                    {
+                      "text": "Contact",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "removed",
+                  "old_line": 2,
+                  "new_line": null,
+                  "spans": [
+                    {
+                      "text": "Call us from Monday to ",
+                      "changed": false
+                    },
+                    {
+                      "text": "Friday.",
+                      "changed": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "added",
+                  "old_line": null,
+                  "new_line": 2,
+                  "spans": [
+                    {
+                      "text": "Call us from Monday to ",
+                      "changed": false
+                    },
+                    {
+                      "text": "Saturday.",
+                      "changed": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "same",
+                  "old_line": 3,
+                  "new_line": 3,
+                  "spans": [
+                    {
+                      "text": "Write to shop@example.com.",
+                      "changed": false
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "old": "http://old.test/faq.html",
+          "new": "http://new.test/faq.html",
+          "score": 0.9,
+          "old_source": "main",
+          "new_source": "main",
+          "truncated": false,
+          "diff": {
+            "truncated": false,
+            "hunks": [
+              [
+                {
+                  "kind": "same",
+                  "old_line": 1,
+                  "new_line": 1,
+                  "spans": [
+                    {
+                      "text": "FAQ",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "removed",
+                  "old_line": 2,
+                  "new_line": null,
+                  "spans": [
+                    {
+                      "text": "Which size ",
+                      "changed": false
+                    },
+                    {
+                      "text": "(Größe)",
+                      "changed": true
+                    },
+                    {
+                      "text": " fits me? Use the size table.",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "added",
+                  "old_line": null,
+                  "new_line": 2,
+                  "spans": [
+                    {
+                      "text": "Which size ",
+                      "changed": false
+                    },
+                    {
+                      "text": "(GrÃ¶ÃŸe)",
+                      "changed": true
+                    },
+                    {
+                      "text": " fits me? Use the size table.",
+                      "changed": false
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "old": "http://old.test/",
+          "new": "http://new.test/",
+          "score": 0.9189,
+          "old_source": "main",
+          "new_source": "main",
+          "truncated": false,
+          "diff": {
+            "truncated": false,
+            "hunks": [
+              [
+                {
+                  "kind": "same",
+                  "old_line": 3,
+                  "new_line": 3,
+                  "spans": [
+                    {
+                      "text": "About us",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "same",
+                  "old_line": 4,
+                  "new_line": 4,
+                  "spans": [
+                    {
+                      "text": "Contact",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "removed",
+                  "old_line": 5,
+                  "new_line": null,
+                  "spans": [
+                    {
+                      "text": "Our team",
+                      "changed": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "same",
+                  "old_line": 6,
+                  "new_line": 5,
+                  "spans": [
+                    {
+                      "text": "FAQ",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "same",
+                  "old_line": 7,
+                  "new_line": 6,
+                  "spans": [
+                    {
+                      "text": "Legal notice",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "same",
+                  "old_line": 8,
+                  "new_line": 7,
+                  "spans": [
+                    {
+                      "text": "News 2024",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "same",
+                  "old_line": 9,
+                  "new_line": 8,
+                  "spans": [
+                    {
+                      "text": "Produkte",
+                      "changed": false
+                    }
+                  ]
+                },
+                {
+                  "kind": "added",
+                  "old_line": null,
+                  "new_line": 9,
+                  "spans": [
+                    {
+                      "text": "Blog",
+                      "changed": true
+                    }
+                  ]
+                },
+                {
+                  "kind": "same",
+                  "old_line": 10,
+                  "new_line": 10,
+                  "spans": [
+                    {
+                      "text": "Private",
+                      "changed": false
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      ],
+      "edited": [],
+      "mojibake": [
+        {
+          "url": "http://new.test/faq.html",
+          "on_old_page": false,
+          "findings": [
+            {
+              "kind": "encoding",
+              "line": 2,
+              "text": "Ã¶ÃŸ",
+              "repaired": "öß",
+              "before": "Which size (Gr",
+              "after": "e) fits me? Use the "
+            }
+          ]
         }
       ]
     }

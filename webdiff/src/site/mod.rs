@@ -7,6 +7,8 @@
 //! - their page inventories ([`crate::inventory`]): the matched, missing,
 //!   and new pages,
 //! - the SEO metadata of each matched page pair ([`crate::seo`]),
+//! - the main text of each matched page pair, and the mojibake of the new
+//!   site ([`crate::content`], with the feature `content`),
 //! - their `robots.txt` files and their sitemaps.
 //!
 //! The [`Report`] has the results, as JSON ([`Report::to_json`]) or as text
@@ -31,6 +33,8 @@
 //! # }
 //! ```
 
+#[cfg(feature = "content")]
+pub mod content;
 mod files;
 mod json;
 pub mod seo;
@@ -61,6 +65,9 @@ pub struct Site {
     pub start: Url,
     /// The options of the crawl.
     pub options: crawl::Options,
+    /// The selectors of the main text of the pages of the site (f0010).
+    #[cfg(feature = "content")]
+    pub content: crate::content::Selectors,
 }
 
 impl fmt::Debug for Site {
@@ -68,16 +75,19 @@ impl fmt::Debug for Site {
         f.debug_struct("Site")
             .field("start", &shown(&self.start))
             .field("options", &self.options)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
 impl Site {
-    /// The site at `start`, with the default crawl options.
+    /// The site at `start`, with the default crawl options, and the main
+    /// text in the `main` element of each page.
     pub fn new(start: Url) -> Self {
         Self {
             start,
             options: crawl::Options::default(),
+            #[cfg(feature = "content")]
+            content: crate::content::Selectors::default(),
         }
     }
 }
@@ -93,21 +103,29 @@ pub enum FailClass {
     /// An SEO result: a difference of a page pair, or a problem of the new
     /// site.
     Seo,
+    /// A content result: a page pair whose text changed below the threshold,
+    /// or a page of the new site with mojibake that its old page does not
+    /// have (f0010).
+    #[cfg(feature = "content")]
+    Content,
 }
 
 impl FailClass {
-    /// The name of the class in the report: `missing`, `new`, or `seo`.
+    /// The name of the class in the report: `missing`, `new`, `seo`, or
+    /// `content`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Missing => "missing",
             Self::New => "new",
             Self::Seo => "seo",
+            #[cfg(feature = "content")]
+            Self::Content => "content",
         }
     }
 }
 
 /// The options of a comparison.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Options {
     /// The mapping rules of the old URLs to the new site, in order (see
     /// [`MapRule`]).
@@ -118,6 +136,25 @@ pub struct Options {
     /// The result classes that make the comparison fail: a class with an
     /// entry is in [`Report::failing`]. An empty list never fails.
     pub fail_on: Vec<FailClass>,
+    /// The threshold of a `changed` page pair, from 0 to 1: a pair whose
+    /// text has a lower score is `changed` (f0010). The default is
+    /// [`content::DEFAULT_THRESHOLD`], 0.95.
+    #[cfg(feature = "content")]
+    pub content_threshold: f64,
+}
+
+impl Default for Options {
+    /// No mapping rule, a trailing slash that does not count, no class that
+    /// fails, and the default threshold of the content check.
+    fn default() -> Self {
+        Self {
+            rules: Vec::new(),
+            trailing_slash: TrailingSlash::default(),
+            fail_on: Vec::new(),
+            #[cfg(feature = "content")]
+            content_threshold: content::DEFAULT_THRESHOLD,
+        }
+    }
 }
 
 /// A notice of a comparison: a fact that changes the result, for the user.
@@ -169,6 +206,19 @@ pub enum Notice {
     SitemapOffOrigin {
         /// The origin of the crawl.
         origin: String,
+    },
+    /// No element matched the main selector on one site or both, for some
+    /// compared page pairs. Their text comes from the whole page, with no
+    /// `header`, `nav`, `footer`, and `aside` (f0010).
+    #[cfg(feature = "content")]
+    #[error(
+        "{pairs} of {compared} compared page pairs have no element of the main selector on a site, so their text comes from the whole page. Give the selector of the main text of each site"
+    )]
+    ContentFallback {
+        /// The number of these pairs.
+        pairs: usize,
+        /// The number of compared pairs.
+        compared: usize,
     },
 }
 
@@ -244,11 +294,20 @@ impl Check {
                 });
             }
         }
+        #[cfg(feature = "content")]
+        if !(0.0..=1.0).contains(&options.content_threshold) {
+            return Err(Error::Threshold {
+                value: options.content_threshold,
+            });
+        }
         let prepare = |site: &Site| -> Result<Crawler, Error> {
             let notify = notify.clone();
-            Ok(Crawler::new(site.start.as_str(), &site.options)?
+            let crawler = Crawler::new(site.start.as_str(), &site.options)?
                 .with_metadata()
-                .on_notice(move |notice| notify.send(Notice::Crawl(notice.clone()))))
+                .on_notice(move |notice| notify.send(Notice::Crawl(notice.clone())));
+            #[cfg(feature = "content")]
+            let crawler = crawler.with_content(site.content.clone());
+            Ok(crawler)
         };
         let (old_crawler, new_crawler) = (prepare(&old)?, prepare(&new)?);
         let (old_crawl, new_crawl) = tokio::join!(old_crawler.run(), new_crawler.run());
@@ -304,12 +363,34 @@ impl Check {
             &notify,
         ));
         seo.sort();
+        #[cfg(feature = "content")]
+        let content = {
+            let results = content::results(
+                &comparison,
+                &content::Sites {
+                    old: &old_site.content,
+                    new: &new_site.content,
+                    new_origin: new_site.inventory.origin(),
+                },
+                options.content_threshold,
+                &normalizer,
+            );
+            if results.fallback > 0 {
+                notify.send(Notice::ContentFallback {
+                    pairs: results.fallback,
+                    compared: results.compared,
+                });
+            }
+            results
+        };
 
         let mut report = Report {
             old: old_site,
             new: new_site,
             comparison,
             seo,
+            #[cfg(feature = "content")]
+            content,
             rules: options.rules,
             trailing_slash: options.trailing_slash,
             fail_on: Vec::new(),
@@ -345,6 +426,9 @@ pub struct Crawled {
     pub limit_reached: Option<u32>,
     /// The SEO metadata of each page, by the URL where the page is.
     pub metadata: HashMap<Url, Metadata>,
+    /// The main text of each page, by the URL where the page is (f0010).
+    #[cfg(feature = "content")]
+    pub content: HashMap<Url, crate::content::Text>,
 }
 
 impl fmt::Debug for Crawled {
@@ -374,6 +458,8 @@ fn crawled(site: &Site, crawl: Crawl) -> Result<Crawled, Error> {
         limit_reached,
         hint,
         metadata,
+        #[cfg(feature = "content")]
+        content,
         ..
     } = crawl;
     let inventory = Inventory::new(&site.start, pages);
@@ -384,6 +470,8 @@ fn crawled(site: &Site, crawl: Crawl) -> Result<Crawled, Error> {
             limit: site.options.limit,
             limit_reached,
             metadata,
+            #[cfg(feature = "content")]
+            content,
         });
     }
     let url = shown(&site.start);
@@ -404,6 +492,9 @@ pub struct Report {
     comparison: Comparison,
     /// The SEO results.
     seo: seo::Results,
+    /// The content results (f0010).
+    #[cfg(feature = "content")]
+    content: content::Results,
     /// The mapping rules.
     rules: Vec<MapRule>,
     /// The rule for a trailing slash.
@@ -450,12 +541,21 @@ impl Report {
         &self.seo
     }
 
+    /// The content results: the page pairs whose text differs, and the
+    /// pages of the new site with mojibake (f0010).
+    #[cfg(feature = "content")]
+    pub fn content(&self) -> &content::Results {
+        &self.content
+    }
+
     /// The number of entries of `class`.
     pub fn count(&self, class: FailClass) -> usize {
         match class {
             FailClass::Missing => self.comparison.missing.len(),
             FailClass::New => self.comparison.new.len(),
             FailClass::Seo => self.seo.count(),
+            #[cfg(feature = "content")]
+            FailClass::Content => self.content.count(),
         }
     }
 

@@ -47,6 +47,8 @@ use spider::website::Website;
 use url::Url;
 
 use crate::Error;
+#[cfg(feature = "content")]
+use crate::content::{Selectors, Text};
 use crate::inventory::CrawledPage;
 #[cfg(feature = "seo")]
 use crate::seo::Metadata;
@@ -95,6 +97,10 @@ pub struct Crawler {
     /// True when the crawl reads the SEO metadata of each page.
     #[cfg(feature = "seo")]
     metadata: bool,
+    /// The selectors of the main text of each page, or `None` when the crawl
+    /// does not read the text.
+    #[cfg(feature = "content")]
+    content: Option<Selectors>,
     /// The callback of the notices.
     notify: Notify,
 }
@@ -128,6 +134,15 @@ impl Crawler {
     #[cfg(feature = "seo")]
     pub fn with_metadata(mut self) -> Self {
         self.metadata = true;
+        self
+    }
+
+    /// Makes the crawl read the main text of each HTML page with a 2xx
+    /// status, with `selectors`, from the HTML that it has already, with no
+    /// extra request (f0010). The text is in [`Crawl::content`].
+    #[cfg(feature = "content")]
+    pub fn with_content(mut self, selectors: Selectors) -> Self {
+        self.content = Some(selectors);
         self
     }
 
@@ -274,6 +289,8 @@ impl Crawler {
             credentials: access.has_credentials(),
             #[cfg(feature = "seo")]
             metadata: false,
+            #[cfg(feature = "content")]
+            content: None,
             notify: Notify::default(),
         })
     }
@@ -301,6 +318,8 @@ impl Crawler {
             credentials,
             #[cfg(feature = "seo")]
             metadata,
+            #[cfg(feature = "content")]
+            content,
             notify,
         } = self;
         guard.learn().await;
@@ -330,18 +349,23 @@ impl Crawler {
             #[cfg(feature = "seo")]
             let fields = crawled
                 .as_ref()
-                .filter(|crawled| {
-                    metadata
-                        && crawled.is_success()
-                        && crawled
-                            .content_type
-                            .as_deref()
-                            .is_some_and(|kind| kind.to_ascii_lowercase().contains("html"))
-                })
+                .filter(|crawled| metadata && crawled.is_success() && is_html(crawled))
                 .map(|crawled| {
                     let location = crawled.location().clone();
                     let fields = Metadata::parse(page.get_html_cow().as_bytes(), &location);
                     (location, fields)
+                });
+            // The main text of the page (f0010), also before the lock.
+            #[cfg(feature = "content")]
+            let text = crawled
+                .as_ref()
+                .filter(|crawled| crawled.is_success() && is_html(crawled))
+                .zip(content.as_ref())
+                .map(|(crawled, selectors)| {
+                    (
+                        crawled.location().clone(),
+                        Text::extract(page.get_html_cow().as_bytes(), selectors),
+                    )
                 });
             let mut crawl = sink.lock().unwrap_or_else(PoisonError::into_inner);
             if crawl.first_error.is_none() {
@@ -350,6 +374,10 @@ impl Crawler {
             #[cfg(feature = "seo")]
             if let Some((location, fields)) = fields {
                 crawl.metadata.insert(location, fields);
+            }
+            #[cfg(feature = "content")]
+            if let Some((location, text)) = text {
+                crawl.content.insert(location, text);
             }
             crawl.pages.extend(crawled);
             // True: follow the links of the page.
@@ -421,6 +449,16 @@ fn refuse_links(
     let blacklist: Vec<CompactString> = patterns.into_iter().map(CompactString::from).collect();
     website.with_blacklist_url(Some(blacklist));
     Ok(())
+}
+
+/// True when the content type of `crawled` is HTML, so the crawl reads its
+/// metadata and its text.
+#[cfg(any(feature = "seo", feature = "content"))]
+fn is_html(crawled: &CrawledPage) -> bool {
+    crawled
+        .content_type
+        .as_deref()
+        .is_some_and(|kind| kind.to_ascii_lowercase().contains("html"))
 }
 
 /// The crawled page of a `spider` page, or `None` when its URL is not

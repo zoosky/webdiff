@@ -136,4 +136,10 @@ fn the_debug_forms_show_no_password() {
         !text.contains("secret") && !text.contains("cookie-1"),
         "{text}"
     );
+
+    // A URL with no host: `review` is its scheme.
+    let site = Site::new(Url::parse("review:secret@staging.example/").unwrap());
+    let text = format!("{site:?}");
+    assert!(text.contains("***@staging.example/"), "{text}");
+    assert!(!text.contains("secret"), "{text}");
 }

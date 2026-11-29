@@ -103,10 +103,10 @@ the text from the HTML of each page, so the check sends no extra request.
 - A pair with a score below 0.95 is `changed`. A pair with a score from 0.95 to 1 (not 1) is `edited`. The
   text output lists the changed pairs with their score, and the count of the edited pairs.
 - A page of the new site with mojibake is a result, for example `GrÃ¶ÃŸe` in place of `Größe`. The result
-  tells when the old page has mojibake too, because then the migration did not cause it.
+  tells when the old page has the same mojibake, because then the migration did not cause it.
 
-The JSON report has the diff of each pair: the changed lines with two lines of context, and the removed and
-added words of each changed line. The content results do not change the exit status.
+The JSON report has the diff of each pair. The diff has the changed lines with two lines of context, and it
+marks the removed and added words of each changed line. The content results do not change the exit status.
 
 ### Mapping rules
 
@@ -181,7 +181,7 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `results.content` | `threshold` (the score below which a pair is `changed`), `compared` (the pairs with a text on both sides), and `fallback` (the pairs whose text comes from the whole page) |
 | `results.content.changed`, `results.content.edited` | The pairs whose words differ, by score: `old`, `new`, `score` (from 0 to 1), `old_source` and `new_source` (`main` or `body`), `truncated` (`true` when a text was longer than 512 KiB), and `diff` |
 | `diff` of a pair | `truncated` (`true` when the diff had more than 200 lines), and `hunks`: lists of lines, each with `kind` (`same`, `removed`, or `added`), `old_line` and `new_line` (from 1, or `null`), and `spans`. A span has `text` and `changed` (`true` for removed or added text) |
-| `results.content.mojibake` | The pages of the new site with mojibake: `url`, `on_old_page` (`true` when an old page of the page has mojibake too), and `findings`. A finding has `kind` (`encoding` or `replacement`), `line`, `text` (the broken text), `repaired` (or `null`), and `before` and `after` (the context) |
+| `results.content.mojibake` | The pages of the new site with mojibake: `url`, `on_old_page` (`true` when each finding is also on an old page of the page), and `findings`. A finding has `kind` (`encoding` or `replacement`), `line`, `text` (the broken text), `repaired` (or `null`), and `before` and `after` (the context) |
 | `results.seo.checks` | The problems of the new site: `check` (`canonical_other_host`, `noindex`, `duplicate_title`, `robots_disallow`, `sitemap_missing`, `sitemap_broken`, or `no_sitemap`), `pages` (URLs of the new site), and `detail` (the canonical link, the meta robots value, the title, the rule of `robots.txt`, the old URL of `sitemap_missing`, or the HTTP status) |
 
 The lists are sorted by URL. Each URL hides its password (`***`), as in the text output.

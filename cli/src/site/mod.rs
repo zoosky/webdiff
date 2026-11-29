@@ -55,8 +55,8 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     // Each site has its own options. The credentials of the command line
     // are for the new site (f0008).
     let site = |start: &Url, cli: &Cli| Site {
+        start: start.clone(),
         options: crawl::options(cli),
-        ..Site::new(start.clone())
     };
     let options = site::Options {
         rules: args.rules.to_vec(),
@@ -74,7 +74,6 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
                 FailClass::None => None,
             })
             .collect(),
-        ..site::Options::default()
     };
     let report = Check::new(
         site(args.old, args.old_options),

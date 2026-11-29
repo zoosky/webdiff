@@ -157,11 +157,8 @@ async fn the_content_check_finds_the_changed_text_and_the_mojibake() {
 async fn a_higher_score_than_the_threshold_is_an_edit() {
     let old = FixtureServer::start("site-a").expect("start site-a");
     let new = FixtureServer::start("site-b").expect("start site-b");
-    let options = Options {
-        content_threshold: 0.85,
-        ..options(vec![FailClass::Content])
-    };
-    let report = Check::new(site(&old), site(&new), options)
+    let report = Check::new(site(&old), site(&new), options(vec![FailClass::Content]))
+        .with_content_threshold(0.85)
         .run()
         .await
         .expect("compare the sites");
@@ -193,12 +190,10 @@ async fn a_main_selector_that_matches_nothing_uses_the_whole_page() {
     let new = FixtureServer::start("site-b").expect("start site-b");
     let notices = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&notices);
-    let new_site = Site {
-        content: webdiff::content::Selectors::new("#content").unwrap(),
-        ..site(&new)
-    };
+    let selectors = webdiff::content::Selectors::new("#content").unwrap();
 
-    let report = Check::new(site(&old), new_site, options(Vec::new()))
+    let report = Check::new(site(&old), site(&new), options(Vec::new()))
+        .with_selectors(webdiff::content::Selectors::default(), selectors)
         .on_notice(move |notice: &Notice| sink.lock().unwrap().push(notice.to_string()))
         .run()
         .await
@@ -216,7 +211,7 @@ async fn a_main_selector_that_matches_nothing_uses_the_whole_page() {
     let notices = notices.lock().unwrap();
     assert!(
         notices.iter().any(|notice| notice
-            .starts_with("7 of 7 compared page pairs have no element of the main selector")),
+            .starts_with("in 7 of 7 compared page pairs, no element matched the main selector")),
         "{notices:?}"
     );
 }
@@ -228,13 +223,14 @@ async fn a_threshold_out_of_range_is_an_error() {
     // server.
     let start = Url::parse("http://127.0.0.1:9/").unwrap();
     for threshold in [-0.1, 1.5, f64::NAN] {
-        let options = Options {
-            content_threshold: threshold,
-            ..Options::default()
-        };
-        let result = Check::new(Site::new(start.clone()), Site::new(start.clone()), options)
-            .run()
-            .await;
+        let result = Check::new(
+            Site::new(start.clone()),
+            Site::new(start.clone()),
+            Options::default(),
+        )
+        .with_content_threshold(threshold)
+        .run()
+        .await;
         assert!(
             matches!(result, Err(Error::Threshold { .. })),
             "{threshold}: {result:?}"

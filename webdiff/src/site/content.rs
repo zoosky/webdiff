@@ -73,8 +73,9 @@ pub struct PageMojibake {
     pub url: Url,
     /// The findings, at most [`content::MAX_FINDINGS`].
     pub findings: Vec<Mojibake>,
-    /// True when an old page of this page has mojibake too. Then the
-    /// migration did not cause it, and the page does not count for
+    /// True when each finding of this page is also on an old page of it,
+    /// with the same broken text. Then the migration did not cause the
+    /// mojibake, and the page does not count for
     /// [`FailClass::Content`](super::FailClass::Content).
     pub on_old_page: bool,
 }
@@ -107,12 +108,64 @@ impl Results {
         self.changed.len() + self.new_mojibake()
     }
 
-    /// The number of pages with mojibake that their old page does not have.
+    /// The number of pages with mojibake that their old pages do not have
+    /// (see [`PageMojibake::on_old_page`]).
     pub fn new_mojibake(&self) -> usize {
         self.mojibake
             .iter()
             .filter(|page| !page.on_old_page)
             .count()
+    }
+}
+
+/// The texts of the pages of the old site and of the new site, by the URL
+/// where each page is.
+pub(super) type Texts = (HashMap<Url, Text>, HashMap<Url, Text>);
+
+/// The content results of `comparison`, from the `texts` of both sites. The
+/// comparison of the texts can take seconds for a large site, so it runs on
+/// a thread for blocking work, not on a thread of the async runtime.
+pub(super) async fn run(
+    comparison: &Inventories,
+    texts: Texts,
+    new_origin: Url,
+    threshold: f64,
+    normalizer: Normalizer,
+) -> Results {
+    let pairs: Vec<(Url, Url)> = comparison
+        .matched
+        .iter()
+        .map(|matched| {
+            (
+                matched.old.location().clone(),
+                matched.new.location().clone(),
+            )
+        })
+        .collect();
+    let task = tokio::task::spawn_blocking(move || {
+        let (old, new) = texts;
+        results(
+            &pairs,
+            &Sites {
+                old: &old,
+                new: &new,
+                new_origin: &new_origin,
+            },
+            threshold,
+            &normalizer,
+        )
+    });
+    match task.await {
+        Ok(results) => results,
+        Err(error) => match error.try_into_panic() {
+            // A panic of the comparison is a panic of the check.
+            Ok(payload) => std::panic::resume_unwind(payload),
+            // The runtime stops, and with it the check: no results.
+            Err(_) => Results {
+                threshold,
+                ..Results::default()
+            },
+        },
     }
 }
 
@@ -127,9 +180,10 @@ pub(super) struct Sites<'a> {
     pub new_origin: &'a Url,
 }
 
-/// The content results of `comparison`, with the threshold `threshold`.
-pub(super) fn results(
-    comparison: &Inventories,
+/// The content results of the matched page `pairs` (the URL of each old
+/// page and of its new page), with the threshold `threshold`.
+fn results(
+    pairs: &[(Url, Url)],
     sites: &Sites<'_>,
     threshold: f64,
     normalizer: &Normalizer,
@@ -138,11 +192,10 @@ pub(super) fn results(
         threshold,
         ..Results::default()
     };
-    // The new pages, by the normal form of their URL, that have an old page
-    // with mojibake.
-    let mut old_mojibake: HashSet<String> = HashSet::new();
-    for matched in &comparison.matched {
-        let (old_url, new_url) = (matched.old.location(), matched.new.location());
+    // The broken texts of the mojibake of the old pages, by the normal form
+    // of the URL of their new page.
+    let mut old_mojibake: HashMap<String, HashSet<String>> = HashMap::new();
+    for (old_url, new_url) in pairs {
         let (Some(old), Some(new)) = (sites.old.get(old_url), sites.new.get(new_url)) else {
             continue;
         };
@@ -150,8 +203,12 @@ pub(super) fn results(
         if old.source() == Source::Body || new.source() == Source::Body {
             results.fallback += 1;
         }
-        if !old.mojibake().is_empty() {
-            old_mojibake.insert(normalizer.key(new_url));
+        let broken = old.mojibake();
+        if !broken.is_empty() {
+            old_mojibake
+                .entry(normalizer.key(new_url))
+                .or_default()
+                .extend(broken.into_iter().map(|finding| finding.text));
         }
         let comparison = content::compare(old, new);
         if comparison.is_same() {
@@ -163,8 +220,8 @@ pub(super) fn results(
             Class::Edited
         };
         let change = PairChange {
-            old: old_url.clone(),
-            new: new_url.clone(),
+            old: (*old_url).clone(),
+            new: (*new_url).clone(),
             class,
             comparison,
             old_source: old.source(),
@@ -201,10 +258,15 @@ pub(super) fn results(
     for (key, (url, text)) in pages {
         let findings = text.mojibake();
         if !findings.is_empty() {
+            // One new broken text makes the page count, also when the old
+            // page has other mojibake.
+            let on_old_page = old_mojibake
+                .get(&key)
+                .is_some_and(|old| findings.iter().all(|finding| old.contains(&finding.text)));
             results.mojibake.push(PageMojibake {
                 url: url.clone(),
                 findings,
-                on_old_page: old_mojibake.contains(&key),
+                on_old_page,
             });
         }
     }
@@ -214,12 +276,13 @@ pub(super) fn results(
 
 /// Adds the text lines of `results` to `out`: the `changed` pairs and the
 /// pages with mojibake, each list with at most [`TEXT_LIST_LIMIT`] lines,
-/// and one line for the `edited` pairs.
+/// and one line for the `edited` pairs. A score has its four decimals, so a
+/// `changed` score never shows as the threshold.
 pub(super) fn text(out: &mut String, results: &Results) {
     for change in results.changed.iter().take(TEXT_LIST_LIMIT) {
         let _ = writeln!(
             out,
-            "content  {} -> {}: the text changed, score {:.2} ({})",
+            "content  {} -> {}: the text changed, score {} ({})",
             shown(&change.old),
             shown(&change.new),
             change.comparison.score,
@@ -227,6 +290,15 @@ pub(super) fn text(out: &mut String, results: &Results) {
         );
     }
     more(out, results.changed.len(), "changed page pair");
+    // The check gives at most MAX_FINDINGS findings for a page, so that
+    // number is a lower limit.
+    let limited = |count: usize| {
+        if count == content::MAX_FINDINGS {
+            " or more"
+        } else {
+            ""
+        }
+    };
     for page in results.mojibake.iter().take(TEXT_LIST_LIMIT) {
         let first = &page.findings[0];
         let repaired = first
@@ -235,13 +307,14 @@ pub(super) fn text(out: &mut String, results: &Results) {
             .map_or_else(String::new, |repaired| {
                 format!(" in place of {}", quoted(repaired))
             });
-        let others = match page.findings.len() {
+        let count = page.findings.len();
+        let others = match count {
             1 => String::new(),
             2 => ", and 1 other".to_owned(),
-            count => format!(", and {} others", count - 1),
+            _ => format!(", and {}{} others", count - 1, limited(count)),
         };
         let old = if page.on_old_page {
-            ". The old page has mojibake too"
+            ". The old page has the same mojibake"
         } else {
             ""
         };
@@ -252,21 +325,23 @@ pub(super) fn text(out: &mut String, results: &Results) {
             quoted(&first.text)
         );
     }
-    more(out, results.mojibake.len(), "page with mojibake");
+    more(out, results.mojibake.len(), "mojibake page");
     if !results.edited.is_empty() {
+        let count = results.edited.len();
         let _ = writeln!(
             out,
-            "content  {} with a score of {:.2} or more have small text changes. The JSON report lists them.",
-            super::text::pairs(results.edited.len()),
-            results.threshold
+            "content  {} with a score of {} or more {} small text changes. The JSON report lists {}.",
+            super::text::pairs(count),
+            results.threshold,
+            if count == 1 { "has" } else { "have" },
+            if count == 1 { "it" } else { "them" }
         );
     }
     if results.fallback > 0 {
         let _ = writeln!(
             out,
-            "content  {} of {} have no element of the main selector on a site. Their text comes from the whole page, with no header, nav, footer, and aside.",
-            results.fallback,
-            super::text::pairs(results.compared)
+            "content  In {} of {} compared page pairs, no element matched the main selector on a site. Their text comes from the whole page, with no header, nav, footer, and aside.",
+            results.fallback, results.compared
         );
     }
 }
@@ -334,8 +409,18 @@ mod tests {
         let (new_inventory, new_texts) = site("https://new.example/", new);
         let normalizer = Normalizer::new();
         let comparison = compare(&old_inventory, &new_inventory, &[], &normalizer);
+        let pairs: Vec<(Url, Url)> = comparison
+            .matched
+            .iter()
+            .map(|matched| {
+                (
+                    matched.old.location().clone(),
+                    matched.new.location().clone(),
+                )
+            })
+            .collect();
         results(
-            &comparison,
+            &pairs,
             &Sites {
                 old: &old_texts,
                 new: &new_texts,
@@ -370,6 +455,62 @@ mod tests {
         assert_eq!(results.changed.len(), 1);
         assert_eq!(results.new_mojibake(), 2);
         assert_eq!(results.count(), 3);
+    }
+
+    #[test]
+    fn new_mojibake_counts_also_when_the_old_page_has_other_mojibake() {
+        let results = results_of(
+            &[("/a.html", &["Itâ€™s old"])],
+            &[("/a.html", &["Itâ€™s old", "GrÃ¶ÃŸe"])],
+            DEFAULT_THRESHOLD,
+        );
+        assert_eq!(results.mojibake.len(), 1);
+        assert!(!results.mojibake[0].on_old_page);
+        assert_eq!(results.new_mojibake(), 1);
+    }
+
+    #[test]
+    fn the_text_output_names_the_counts_with_the_right_words() {
+        let mut results = results_of(
+            &[(
+                "/a.html",
+                &["one two three four five six seven eight nine ten"],
+            )],
+            &[(
+                "/a.html",
+                &["one two three four five six seven eight nine 10"],
+            )],
+            0.9,
+        );
+        results.fallback = 1;
+        results.compared = 1;
+        let mut out = String::new();
+        text(&mut out, &results);
+        assert!(
+            out.contains(
+                "content  1 page pair with a score of 0.9 or more has small text changes. The JSON report lists it.\n"
+            ),
+            "{out}"
+        );
+        assert!(
+            out.contains("content  In 1 of 1 compared page pairs, no element matched"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_changed_score_shows_its_four_decimals() {
+        // One changed word of 19: the score 0.9474, which two decimals would
+        // show as 0.95, the threshold.
+        let results = results_of(
+            &[("/a.html", &["a b c d e f g h i j k l m n o p q r s"])],
+            &[("/a.html", &["a b c d e f g h i j k l m n o p q r x"])],
+            DEFAULT_THRESHOLD,
+        );
+        assert_eq!(results.changed[0].comparison.score, 0.9474);
+        let mut out = String::new();
+        text(&mut out, &results);
+        assert!(out.contains("the text changed, score 0.9474 ("), "{out}");
     }
 
     #[test]

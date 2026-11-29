@@ -54,10 +54,10 @@
   - The text output has `content` lines and the count `Content: N`. The JSON report has `summary.content` and
     `results.content`, with the diff of each pair.
   - The content results do not change the exit status.
-- The library compares the text in its site check (f0010, step 2). `Site::content` has the selectors of a
-  site, `Options::content_threshold` the threshold, and `Report::content` the results. The class
-  `FailClass::Content` counts the `changed` pairs and the new mojibake. `Crawler::with_content` reads the text
-  of each page into `Crawl::content`.
+- The library compares the text in its site check (f0010, step 2). `Check::with_selectors` gives the
+  selectors of each site, and `Check::with_content_threshold` the threshold. `Report::content` gives the
+  results. The class `FailClass::Content` counts the `changed` pairs and the new mojibake.
+  `Crawler::with_content` reads the text of each page into `Crawl::content`.
 - `webdiff site` compares `robots.txt` and the sitemaps of both sites (f0023), as SEO results:
   - A rule of the new `robots.txt` that disallows pages that the old file allows.
   - A URL of the old sitemap that the new sitemap does not list, after the mapping.

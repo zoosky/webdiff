@@ -341,31 +341,45 @@ impl Crawler {
 
         let collected = Arc::new(Mutex::new(Crawl::default()));
         let sink = Arc::clone(&collected);
+        // True when the crawl reads the HTML of each page: for the metadata,
+        // for the text, or for both.
+        #[cfg(any(feature = "seo", feature = "content"))]
+        let reads_html = {
+            #[cfg_attr(not(all(feature = "seo", feature = "content")), allow(unused_mut))]
+            let mut reads = false;
+            #[cfg(feature = "seo")]
+            {
+                reads |= metadata;
+            }
+            #[cfg(feature = "content")]
+            {
+                reads |= content.is_some();
+            }
+            reads
+        };
         website.with_on_should_crawl_callback_closure(Some(move |page: &Page| {
             let crawled = crawled_page(page);
-            // The parse runs before the lock, so it does not block the other
-            // crawl tasks. `get_html_cow` gives the text in the charset of
-            // the page, also for a page that is not UTF-8.
+            // The HTML of the page, one time for both parsers.
+            // `get_html_cow` gives the text in the charset of the page, also
+            // for a page that is not UTF-8, so it can decode the whole page.
+            #[cfg(any(feature = "seo", feature = "content"))]
+            let html = crawled
+                .as_ref()
+                .filter(|crawled| reads_html && crawled.is_success() && is_html(crawled))
+                .map(|crawled| (crawled.location().clone(), page.get_html_cow()));
+            // The parses run before the lock, so they do not block the other
+            // crawl tasks.
             #[cfg(feature = "seo")]
-            let fields = crawled
-                .as_ref()
-                .filter(|crawled| metadata && crawled.is_success() && is_html(crawled))
-                .map(|crawled| {
-                    let location = crawled.location().clone();
-                    let fields = Metadata::parse(page.get_html_cow().as_bytes(), &location);
-                    (location, fields)
-                });
-            // The main text of the page (f0010), also before the lock.
+            let fields = html.as_ref().filter(|_| metadata).map(|(location, html)| {
+                (location.clone(), Metadata::parse(html.as_bytes(), location))
+            });
+            // The main text of the page (f0010).
             #[cfg(feature = "content")]
-            let text = crawled
+            let text = html
                 .as_ref()
-                .filter(|crawled| crawled.is_success() && is_html(crawled))
                 .zip(content.as_ref())
-                .map(|(crawled, selectors)| {
-                    (
-                        crawled.location().clone(),
-                        Text::extract(page.get_html_cow().as_bytes(), selectors),
-                    )
+                .map(|((location, html), selectors)| {
+                    (location.clone(), Text::extract(html.as_bytes(), selectors))
                 });
             let mut crawl = sink.lock().unwrap_or_else(PoisonError::into_inner);
             if crawl.first_error.is_none() {

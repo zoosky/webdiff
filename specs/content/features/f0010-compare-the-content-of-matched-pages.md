@@ -233,14 +233,22 @@ the options, the class `content` of `--fail-on`, and the diff page.
 
 - `Crawler::with_content(selectors)` reads the text of each HTML page with a
   2xx status into `Crawl::content`, as `with_metadata` reads the metadata.
-- `site::Site::content` has the selectors of a site, and
-  `site::Options::content_threshold` the threshold. A threshold outside 0
-  to 1 is `Error::Threshold`, before a request.
+- `Check::with_selectors(old, new)` gives the selectors of each site, and
+  `Check::with_content_threshold` the threshold. A threshold outside 0 to 1
+  is `Error::Threshold`, before a request. Builder methods keep the feature
+  `content` additive: `Site` and `Options` get no field that only exists
+  with the feature, so a struct literal of them still compiles.
+- The comparison of the texts runs in `spawn_blocking`, not on a thread of
+  the async runtime. The report keeps no text of a page, only the results.
+- The crawl reads the HTML of each page one time, for the metadata and for
+  the text.
 - `site::content::Results` has the `changed` and `edited` pairs, the
   mojibake, and the counts `compared` and `fallback`. `Report::content`
   gives them.
 - `FailClass::Content` counts the `changed` pairs and the pages with
-  mojibake that their old page does not have.
+  mojibake that their old pages do not have. A page counts when one of its
+  broken texts is not on an old page, also when the old page has other
+  mojibake.
 - When no element matches the main selector for some pairs, the check gives
   the notice `Notice::ContentFallback`.
 - The JSON report has `summary.content` and `results.content`. The text

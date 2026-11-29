@@ -90,7 +90,10 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     let max_steps = MAX_STEPS.max(args.max_redirects.saturating_add(1));
     // A header with credentials goes only to the requests on the origin of
     // --host. An other header goes to each step (f0008).
-    let access = crate::crawl::credentials::access(cli, None)
+    // The Basic Auth of --host comes into the check, so an Authorization
+    // header with it is an error, as in a crawl.
+    let (_, basic) = crate::crawl::credentials::split(args.host.as_str());
+    let access = crate::crawl::credentials::access(cli, basic)
         .map_err(|reason| format!("The redirect check cannot start: {reason}."))?;
     let options = Options {
         limit: args.max_redirects,

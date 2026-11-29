@@ -27,6 +27,8 @@
     goes to each host of the crawl. No log shows the values.
   - `--resolve <HOST:PORT:ADDRESS>` gives the address of a host with no DNS entry, as in curl. The guard
     checks the address as a DNS answer.
+  - In `webdiff site`, `--cookie` and the `Authorization` and `Cookie` headers go only to the new site.
+    The old site and the new site of a CMS migration have different credentials.
   - The redirect check sends a header with credentials only to the origin of `--host`. The source of the
     old URLs gets no header with credentials and no cookie, unless it is on that origin.
 - `webdiff::redirects::Options` has `origin_headers`: the headers for each request on the origin of the

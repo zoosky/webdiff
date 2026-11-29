@@ -130,7 +130,8 @@ No log shows the credentials.
 
 A staging site often needs a header, a cookie, or an address with no DNS entry:
 
-- `--header` and `--cookie` go with each request. No log shows their values.
+- `--header` and `--cookie` go with each request. No log shows their values, also not an error message.
+  A cookie with a line break at the end is accepted.
 - An `Authorization` header, a `Cookie` header, or `--cookie` carries credentials. Then the crawl stays on the
   origin of its start URL, as with a user name and a password in the URL. Each other header goes to each
   host of the crawl.
@@ -138,7 +139,11 @@ A staging site often needs a header, a cookie, or an address with no DNS entry:
   `--user-agent` instead.
 - `--resolve` replaces the DNS answer of a host for each port. The guard checks the address as a DNS answer:
   an internal address is permitted for a start host only. Through a proxy, the proxy resolves the names, so
-  `--resolve` has no effect.
+  `--resolve` has no effect, and a message on stderr says so.
+- A header name or a host of `--resolve` that comes two times is an error.
+- A cookie of the command line replaces each cookie of the project file, also a `Cookie` header of
+  `crawl.headers`. When the project file sets `crawl.resolve`, a message on stderr names each host and its
+  address.
 
 The crawl of each site sends at most 16 requests at the same time (the default of `--concurrency`), and
 reuses its connections. It follows a
@@ -167,8 +172,10 @@ The crawl follows links with the same rules. It does not follow a link to these 
 - A name that is internal by its form, for example `localhost` or `printer.local`.
 - An IP address other than the start host.
 
-The global options apply to the crawls of both sites. Put them before `site`, for example
-`webdiff --delay 200 site <OLD> <NEW>`.
+The global options apply to the crawls of both sites, except the credentials. Put them before `site`, for
+example `webdiff --delay 200 site <OLD> <NEW>`. The old site and the new site of a CMS migration have
+different credentials. So `--cookie` and an `Authorization` or `Cookie` header go only to the new site.
+For the old site, give the credentials in its URL.
 
 | Option | Effect |
 |--------|--------|
@@ -275,7 +282,7 @@ same origin.
 `--accept-invalid-certs`, `--user-agent`, `--concurrency`, `--header`, `--cookie`, and `--resolve` apply to
 the requests. A header with credentials goes only to the requests on the origin of `--host`. Each other
 header goes to each step. The source of the old URLs, for example a crawl of the old site, gets no header
-with credentials and no cookie, unless it is on the origin of `--host`. The check sends no request for an old URL that matches `--exclude`, and the report
+with credentials and no cookie. A source on the origin of `--host` gets them. The check sends no request for an old URL that matches `--exclude`, and the report
 counts it as `skipped`. The other global options apply to a crawl source.
 
 The exit status is the same as for `site`. `--fail-on` names the results that give exit status 1, separated

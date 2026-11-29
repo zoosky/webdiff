@@ -181,9 +181,10 @@ pub struct Guard {
 }
 
 impl Guard {
-    /// Tells the guard that the client sends the Basic Auth of the start URL
-    /// with each request, as a default header (b0021). Then each request of
-    /// the crawl must stay on the origin of the start URL:
+    /// Tells the guard that the client sends credentials with each request,
+    /// as a default header: the Basic Auth of the start URL, a cookie, or an
+    /// `Authorization` header (b0021, f0008). Then each request of the crawl
+    /// must stay on the origin of the start URL:
     ///
     /// - The redirect policy refuses each redirect to an other origin.
     ///   reqwest removes the header on that redirect, but `spider` would then
@@ -192,8 +193,9 @@ impl Guard {
     ///   host (see [`Guard::link_blacklist`]).
     ///
     /// The redirect check of `webdiff redirects` does not call it: it follows
-    /// redirects to `--target` on purpose, with no default header. The crawl
-    /// source of `webdiff redirects` calls it, as each crawl does.
+    /// redirects to `--target` on purpose, and its credential headers go
+    /// only to the origin of `--host` (`origin_headers`). A crawl source of
+    /// `webdiff redirects` with credentials calls it, as each crawl does.
     pub fn with_credentials(&self) {
         lock(&self.resolver.learned).credentials = true;
     }
@@ -273,8 +275,8 @@ impl Guard {
 /// the client before the crawl knows it.
 #[derive(Debug, Default)]
 struct Learned {
-    /// True when the client sends the Basic Auth of the start URL with each
-    /// request (b0021, see [`Guard::with_credentials`]).
+    /// True when the client sends credentials with each request (b0021, see
+    /// [`Guard::with_credentials`]).
     credentials: bool,
     /// The internal addresses of the first answer for the start host, or
     /// `None` before that answer. An empty set means a public start host.

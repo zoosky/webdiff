@@ -67,9 +67,8 @@ pub struct Crawl {
     pub hint: Option<&'static str>,
 }
 
-/// The advice for a crawl with the Basic Auth of the start URL whose start
-/// page redirects. The crawl follows no redirect to an other origin.
-const OFF_ORIGIN_HINT: &str = "The start URL has a user name or a password, so the crawl follows no redirect to an other origin. Give the start URL on its final origin, for example with https";
+/// The advice for a crawl with credentials whose start page redirects. The crawl follows no redirect to an other origin.
+const OFF_ORIGIN_HINT: &str = "The crawl has credentials: a user name or a password in the URL, a cookie, or an Authorization header. So it follows no redirect to an other origin. Give the start URL on its final origin, for example with https";
 
 impl Crawl {
     /// True when the crawl found a page with a 2xx status.
@@ -138,7 +137,8 @@ pub struct Crawler {
     /// The client of `website`, for the request of `robots.txt`, or `None`
     /// with `--ignore-robots`.
     robots: Option<spider::Client>,
-    /// True when the client sends the Basic Auth of the start URL (b0021).
+    /// True when the client sends credentials with each request: the Basic
+    /// Auth of the start URL, a cookie, or an `Authorization` header (b0021).
     credentials: bool,
 }
 
@@ -152,6 +152,18 @@ pub struct Crawler {
 /// parse, and its error value is the `Website` itself, with no detail.
 pub fn prepare(url: &str, cli: &Cli) -> Result<Crawler, String> {
     prepare_with(url, cli, guard::proxy_hosts(), true)
+}
+
+/// [`prepare`] with no credential header and no cookie: only the headers
+/// with no credentials of `cli`. The old site of `webdiff site` gets them,
+/// because the user decided on 2026-11-29 that the credentials of the
+/// command line are for the new site. Credentials in `url` stay.
+///
+/// # Errors
+///
+/// The errors of [`prepare`].
+pub fn prepare_public(url: &str, cli: &Cli) -> Result<Crawler, String> {
+    prepare_with(url, cli, guard::proxy_hosts(), false)
 }
 
 /// [`prepare`] for the crawl source of `webdiff redirects`. The credential

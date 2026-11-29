@@ -222,11 +222,10 @@ pub(super) struct Context<'a> {
 }
 
 /// The reason of the refusal of a redirect to an other origin, in a crawl
-/// with the Basic Auth of the start URL (b0021, see
+/// with credentials (b0021, see
 /// `Guard::with_credentials`). The redirect policy stops at the redirect
 /// response, with no request to the other origin.
-pub(super) const OFF_ORIGIN: &str =
-    "the start URL has a user name or a password, and the crawl does not leave its origin";
+pub(super) const OFF_ORIGIN: &str = "the crawl has credentials, and it does not leave its origin";
 
 /// The decision of the redirect policy for a redirect to `target`, after
 /// `chain` URLs of the redirect chain (see [`redirect_decision`]).

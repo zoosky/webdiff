@@ -3,11 +3,45 @@
 //! `--resolve`. The same readers check the keys `crawl.headers`,
 //! `crawl.cookie`, and `crawl.resolve` of the project file.
 
+use std::ffi::OsStr;
 use std::net::IpAddr;
+
+use clap::error::ErrorKind;
 
 use webdiff::reqwest::header::{
     AUTHORIZATION, COOKIE, HeaderName, HeaderValue, PROXY_AUTHORIZATION,
 };
+
+/// A value parser of clap for a value that can be a secret, for example a
+/// token in `--header` or a session in `--cookie`. The error of clap shows
+/// the value, so this parser gives an error with the reason only.
+#[derive(Clone, Copy)]
+pub struct Secret<T>(pub fn(&str) -> Result<T, String>);
+
+impl<T: Clone + Send + Sync + 'static> clap::builder::TypedValueParser for Secret<T> {
+    type Value = T;
+
+    fn parse_ref(
+        &self,
+        cmd: &clap::Command,
+        arg: Option<&clap::Arg>,
+        value: &OsStr,
+    ) -> Result<T, clap::Error> {
+        let name = arg.map_or_else(|| "an option".to_owned(), ToString::to_string);
+        let text = value.to_str().ok_or_else(|| {
+            cmd.clone().error(
+                ErrorKind::InvalidUtf8,
+                format!("the value of {name} is not UTF-8"),
+            )
+        })?;
+        (self.0)(text).map_err(|reason| {
+            cmd.clone().error(
+                ErrorKind::ValueValidation,
+                format!("the value of {name} is not valid: {reason}"),
+            )
+        })
+    }
+}
 
 /// An HTTP header of `--header`, for each request. Its value is sensitive,
 /// so no log shows it.
@@ -62,8 +96,9 @@ pub fn parse_header(text: &str) -> Result<Header, String> {
 /// Returns a message when the name or the value is not valid in HTTP, or
 /// when the name is in [`REFUSED`].
 pub fn header(name: &str, value: &str) -> Result<Header, String> {
+    // The messages name no part of the text, because it can be a secret.
     let name = HeaderName::from_bytes(name.trim().as_bytes())
-        .map_err(|_| format!("`{}` is not a valid header name", name.trim()))?;
+        .map_err(|_| "the header name is not valid".to_owned())?;
     if let Some((_, advice)) = REFUSED
         .iter()
         .find(|(refused, _)| *refused == name.as_str())
@@ -83,6 +118,8 @@ pub fn header(name: &str, value: &str) -> Result<Header, String> {
 /// Returns a message for clap when the text has no name before a `=`, or
 /// when it is not a valid header value.
 pub fn parse_cookie(text: &str) -> Result<String, String> {
+    // A secret of a CI system often ends with a line break.
+    let text = text.trim();
     match text.split_once('=') {
         Some((name, _)) if !name.trim().is_empty() => {}
         _ => return Err("a cookie must have the form `name=value`".to_owned()),
@@ -118,10 +155,12 @@ pub fn parse_resolve(text: &str) -> Result<Resolve, String> {
     let form = "an entry must have the form `HOST:PORT:ADDRESS`";
     let (host, rest) = text.split_once(':').ok_or_else(|| form.to_owned())?;
     let (port, addresses) = rest.split_once(':').ok_or_else(|| form.to_owned())?;
-    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
-    if host.is_empty() || host.starts_with('[') || host.parse::<IpAddr>().is_ok() {
-        return Err("the host of an entry must be a host name, not an IP address".to_owned());
-    }
+    // The parser of the `url` crate gives the ASCII form of a name, as the
+    // resolver gets it: `bücher.example` is `xn--bcher-kva.example`.
+    let host = match webdiff::url::Host::parse(host.trim().trim_end_matches('.')) {
+        Ok(webdiff::url::Host::Domain(host)) if !host.is_empty() => host,
+        _ => return Err("the host of an entry must be a host name, not an IP address".to_owned()),
+    };
     let port: u16 = port
         .trim()
         .parse()
@@ -174,7 +213,7 @@ mod tests {
         assert!(
             parse_header("X Debug: 1")
                 .unwrap_err()
-                .contains("valid header name")
+                .contains("header name is not valid")
         );
         assert!(
             parse_header("X-Debug: a\u{1}b")
@@ -199,6 +238,8 @@ mod tests {
         assert!(parse_cookie("abc").is_err());
         assert!(parse_cookie("=abc").is_err());
         assert!(parse_cookie("a=b\nc").is_err());
+        // A line break at the end is removed.
+        assert_eq!(parse_cookie("session=abc\n").unwrap(), "session=abc");
     }
 
     #[test]
@@ -215,5 +256,9 @@ mod tests {
         assert!(parse_resolve("staging.example:https:10.0.0.5").is_err());
         assert!(parse_resolve("staging.example:443:staging").is_err());
         assert!(parse_resolve("10.0.0.1:443:10.0.0.5").is_err());
+        assert_eq!(
+            parse_resolve("Bücher.example:443:10.0.0.5").unwrap().host,
+            "xn--bcher-kva.example"
+        );
     }
 }

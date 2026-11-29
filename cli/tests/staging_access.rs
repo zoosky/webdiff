@@ -264,15 +264,19 @@ fn a_sitemap_index_with_a_cookie_reads_no_sitemap_of_an_other_origin() {
 
 #[test]
 fn the_project_file_sets_the_headers_the_cookie_and_resolve() {
+    // Two host names with no DNS entry. The cookie is a credential, so only
+    // the new site gets it. The other header goes to both sites.
     let dir = tempfile::tempdir().unwrap();
-    let server = FixtureServer::start("site-a").unwrap();
-    let port = server.addr().port();
+    let old = FixtureServer::start("site-a").unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+    let (old_port, new_port) = (old.addr().port(), new.addr().port());
     let file = dir.path().join("webdiff.yml");
     std::fs::write(
         &file,
         format!(
-            "sites:\n  old:\n    url: http://staging.invalid:{port}/\n  new:\n    url: http://staging.invalid:{port}/\n\
-             crawl:\n  headers:\n    X-Token: ${{WEBDIFF_TEST_TOKEN}}\n  cookie: [session=abc]\n  resolve: [\"staging.invalid:{port}:127.0.0.1\"]\n\
+            "sites:\n  old:\n    url: http://old.invalid:{old_port}/\n  new:\n    url: http://new.invalid:{new_port}/\n\
+             crawl:\n  headers:\n    X-Token: ${{WEBDIFF_TEST_TOKEN}}\n  cookie: [session=abc]\n\
+             \x20 resolve: [\"old.invalid:{old_port}:127.0.0.1\", \"new.invalid:{new_port}:127.0.0.1\"]\n\
              site:\n  fail_on: [none]\n"
         ),
     )
@@ -285,19 +289,33 @@ fn the_project_file_sets_the_headers_the_cookie_and_resolve() {
         .unwrap();
 
     assert!(output.status.success(), "{}", stderr(&output));
-    let requests = server.requests();
-    assert!(!requests.is_empty());
-    for request in &requests {
+    assert!(
+        stderr(&output).contains("(crawl.resolve)"),
+        "{}",
+        stderr(&output)
+    );
+    let (to_old, to_new) = (old.requests(), new.requests());
+    assert!(!to_old.is_empty() && !to_new.is_empty());
+    for request in &to_old {
         assert_eq!(
             header(request, "x-token"),
             Some("from-the-environment"),
-            "{}",
+            "old {}",
+            request.path
+        );
+        assert_eq!(header(request, "cookie"), None, "old {}", request.path);
+    }
+    for request in &to_new {
+        assert_eq!(
+            header(request, "x-token"),
+            Some("from-the-environment"),
+            "new {}",
             request.path
         );
         assert_eq!(
             header(request, "cookie"),
             Some("session=abc"),
-            "{}",
+            "new {}",
             request.path
         );
     }
@@ -365,6 +383,193 @@ fn the_source_of_the_redirect_check_gets_no_credential_header() {
         assert_eq!(
             header(request, "cookie"),
             Some("session=abc"),
+            "new {}",
+            request.path
+        );
+    }
+}
+
+#[test]
+fn an_option_value_that_is_not_valid_is_not_in_the_error() {
+    for (option, value) in [
+        ("--cookie", "session=top-secret-value\u{1}"),
+        ("-H", "Authorization: Bearer top-secret-value\u{1}"),
+    ] {
+        let output = webdiff(&[
+            option,
+            value,
+            "page",
+            "--url1",
+            "http://127.0.0.1:9/",
+            "--url2",
+            "http://127.0.0.1:9/",
+        ]);
+        assert_eq!(output.status.code(), Some(2), "{option}");
+        assert!(
+            stderr(&output).contains("is not valid"),
+            "{}",
+            stderr(&output)
+        );
+        assert!(
+            !stderr(&output).contains("top-secret-value"),
+            "{}",
+            stderr(&output)
+        );
+    }
+}
+
+#[test]
+fn a_cookie_with_a_line_break_at_the_end_is_accepted() {
+    let server = FixtureServer::start("site-a").unwrap();
+
+    let output = page(&server, &["--cookie", "session=abc\n"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(header(&server.requests()[0], "cookie"), Some("session=abc"));
+}
+
+#[test]
+fn a_header_or_a_resolve_host_two_times_is_an_error() {
+    let output = webdiff(&[
+        "-H",
+        "X-A: 1",
+        "-H",
+        "x-a: 2",
+        "page",
+        "--url1",
+        "http://127.0.0.1:9/",
+        "--url2",
+        "http://127.0.0.1:9/",
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("comes two times"),
+        "{}",
+        stderr(&output)
+    );
+
+    let output = webdiff(&[
+        "--resolve",
+        "staging.invalid:80:127.0.0.1",
+        "--resolve",
+        "Staging.invalid:443:127.0.0.2",
+        "page",
+        "--url1",
+        "http://127.0.0.1:9/",
+        "--url2",
+        "http://127.0.0.1:9/",
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("comes two times in --resolve"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn an_authorization_header_and_credentials_of_host_are_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let urls = dir.path().join("urls.txt");
+    std::fs::write(&urls, "http://www.old.example/a\n").unwrap();
+
+    let output = webdiff(&[
+        "-H",
+        "Authorization: Bearer token",
+        "redirects",
+        "--from",
+        urls.to_str().unwrap(),
+        "--host",
+        "http://review:secret@127.0.0.1:9/",
+    ]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("Give the credentials one time"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_cookie_of_the_command_line_replaces_the_cookie_of_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = FixtureServer::start("site-a").unwrap();
+    let file = dir.path().join("webdiff.yml");
+    std::fs::write(&file, "crawl:\n  cookie: [from=file]\n").unwrap();
+    let url = format!("{}/", server.url());
+
+    let output = webdiff(&[
+        "-H",
+        "Cookie: from=command-line",
+        "page",
+        "--url1",
+        &url,
+        "--url2",
+        &url,
+        "--config",
+        file.to_str().unwrap(),
+    ]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    for request in server.requests() {
+        assert_eq!(
+            header(&request, "cookie"),
+            Some("from=command-line"),
+            "{}",
+            request.path
+        );
+    }
+}
+
+#[test]
+fn the_old_site_gets_no_credential_of_the_command_line() {
+    // The user decided on 2026-11-29: in a CMS migration, the two sites have
+    // different credentials, so those of the command line are for the new
+    // site only.
+    let old = FixtureServer::start("site-a").unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+
+    let output = webdiff(&[
+        "--cookie",
+        "session=abc",
+        "-H",
+        "Authorization: Bearer token",
+        "-H",
+        "X-Debug: 1",
+        "site",
+        &format!("{}/", old.url()),
+        &format!("{}/", new.url()),
+        "--fail-on",
+        "none",
+    ]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    for request in old.requests() {
+        assert_eq!(header(&request, "cookie"), None, "old {}", request.path);
+        assert_eq!(
+            header(&request, "authorization"),
+            None,
+            "old {}",
+            request.path
+        );
+        assert_eq!(
+            header(&request, "x-debug"),
+            Some("1"),
+            "old {}",
+            request.path
+        );
+    }
+    for request in new.requests() {
+        assert_eq!(
+            header(&request, "cookie"),
+            Some("session=abc"),
+            "new {}",
+            request.path
+        );
+        assert_eq!(
+            header(&request, "authorization"),
+            Some("Bearer token"),
             "new {}",
             request.path
         );

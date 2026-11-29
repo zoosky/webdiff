@@ -65,12 +65,12 @@ pub struct Cli {
     /// `X-Debug: 1`. Give the option one time for each header. With an
     /// `Authorization` or a `Cookie` header, the crawl stays on the origin of
     /// its start URL.
-    #[clap(short = 'H', long = "header", value_name = "NAME: VALUE", value_parser = super::access::parse_header)]
+    #[clap(short = 'H', long = "header", value_name = "NAME: VALUE", value_parser = super::access::Secret(super::access::parse_header))]
     pub headers: Vec<super::access::Header>,
     /// A cookie for each request, as `name=value`. Give the option one time
     /// for each cookie. With a cookie, the crawl stays on the origin of its
     /// start URL.
-    #[clap(long = "cookie", value_name = "NAME=VALUE", value_parser = super::access::parse_cookie)]
+    #[clap(long = "cookie", value_name = "NAME=VALUE", value_parser = super::access::Secret(super::access::parse_cookie))]
     pub cookies: Vec<String>,
     /// The address of a host with no DNS entry, as in curl, for example
     /// `staging.example:443:10.0.0.5`. The address applies to each port of

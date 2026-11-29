@@ -105,12 +105,23 @@ pub fn access_public(cli: &Cli, basic: Option<HeaderValue>) -> Access {
 ///
 /// # Errors
 ///
-/// Returns a message for the user when the credentials come two times:
-/// Basic Auth and an `Authorization` header, or `--cookie` and a `Cookie`
-/// header.
+/// Returns a message for the user when a header name comes two times, or
+/// when the credentials come two times: Basic Auth and an `Authorization`
+/// header, or `--cookie` and a `Cookie` header.
 pub fn access(cli: &Cli, basic: Option<HeaderValue>) -> Result<Access, String> {
     let mut access = Access::default();
-    for header in &cli.headers {
+    for (index, header) in cli.headers.iter().enumerate() {
+        // The default headers of reqwest keep one value for each name, so a
+        // second value would replace the first with no message.
+        if cli.headers[..index]
+            .iter()
+            .any(|other| other.name == header.name)
+        {
+            return Err(format!(
+                "the header `{}` comes two times. Give it one time",
+                header.name
+            ));
+        }
         let map = if header.is_credential() {
             &mut access.private
         } else {

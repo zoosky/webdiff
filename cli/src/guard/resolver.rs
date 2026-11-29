@@ -145,7 +145,6 @@ fn pinned_addrs(
     Ok(kept)
 }
 
-/// A resolver that gives fixed addresses for each name, for the tests.
 /// A resolver that gives the addresses of `--resolve` for their hosts, and
 /// asks `inner` for each other host (f0008). It is the inner resolver of
 /// [`GuardedResolver`], so the guard checks its answers as DNS answers: an
@@ -174,6 +173,7 @@ impl Resolve for Overrides {
     }
 }
 
+/// A resolver that gives fixed addresses for each name, for the tests.
 #[cfg(test)]
 pub(super) struct Fixed(pub(super) Vec<std::net::IpAddr>);
 

@@ -129,6 +129,18 @@ Step 2 has two pull requests, because it is large:
   `crawl.headers`, `crawl.cookie`, and `crawl.resolve`.
 - 2b: the settings of one site, `sites.old.crawl` and `sites.new.crawl`.
 
+The user decided these points after the review of PR #29, on 2026-11-29:
+
+- **The credentials of the command line are for the new site.** In a CMS
+  migration, the old site and the new site have different tokens, headers,
+  and cookies. So in `webdiff site`, `--cookie` and the `Authorization`,
+  `Cookie`, and `Proxy-Authorization` headers of the command line go only to
+  the new site. The old site gets the other headers. This replaces "the
+  options of the command line apply to both sites" for the credentials.
+- **The old site gets its own credentials** in step 2b, in two ways: the
+  keys of `sites.old.crawl` in the project file, and options of the command
+  line for the old site, for example `--old-header` and `--old-cookie`.
+
 ## Acceptance criteria
 
 - [x] Each flag has a test against the fixture server (f0002). Step 1:

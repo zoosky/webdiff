@@ -67,7 +67,17 @@ pub async fn old_urls(
             // The credential headers and the cookies are for --host. A
             // sitemap on an other origin gets only the other headers.
             let access = if url.origin() == host.origin() {
-                crate::crawl::credentials::access(cli, None)?
+                let (_, basic) = crate::crawl::credentials::split(url.as_str());
+                let mut access = crate::crawl::credentials::access(cli, basic)
+                    .map_err(|reason| format!("The redirect check cannot start: {reason}."))?;
+                // The URL of the sitemap has the credentials, and reqwest
+                // sends them. The header is for the check of the conflict.
+                if url.password().is_some() || !url.username().is_empty() {
+                    access
+                        .private
+                        .remove(webdiff::reqwest::header::AUTHORIZATION);
+                }
+                access
             } else {
                 crate::crawl::credentials::access_public(cli, None)
             };

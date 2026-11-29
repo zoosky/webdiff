@@ -158,14 +158,23 @@ impl Project {
         }
         cli.ignore_robots |= self.crawl.ignore_robots.unwrap_or(false);
         cli.from_sitemap |= self.crawl.from_sitemap.unwrap_or(false);
+        // The cookies are one setting, also when they come as a `Cookie`
+        // header. A cookie of the command line replaces each cookie of the
+        // file, so the two do not give the error "not both".
+        let is_cookie = |header: &crate::options::access::Header| {
+            header.name == webdiff::reqwest::header::COOKIE
+        };
+        let cli_cookie = !cli.cookies.is_empty() || cli.headers.iter().any(is_cookie);
         if cli.headers.is_empty()
             && let Some(headers) = &self.crawl.headers
         {
-            cli.headers.clone_from(headers);
+            cli.headers = headers
+                .iter()
+                .filter(|header| !(cli_cookie && is_cookie(header)))
+                .cloned()
+                .collect();
         }
-        if cli.cookies.is_empty()
-            && let Some(cookies) = &self.crawl.cookie
-        {
+        if !cli_cookie && let Some(cookies) = &self.crawl.cookie {
             cli.cookies.clone_from(cookies);
         }
         if cli.resolve.is_empty()

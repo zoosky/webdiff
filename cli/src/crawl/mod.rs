@@ -1,5 +1,6 @@
 //! The crawl of one site with `spider`, as a list of crawled pages.
 
+pub mod credentials;
 mod from_sitemap;
 mod robots;
 
@@ -60,7 +61,15 @@ pub struct Crawl {
     /// that the crawl did not reach is not in `pages`, so a comparison with
     /// an other site is partial.
     pub limit_reached: Option<u32>,
+    /// Advice for a crawl that found no page, when webdiff knows a likely
+    /// cause, for example a start URL with credentials that redirects to an
+    /// other origin (b0021).
+    pub hint: Option<&'static str>,
 }
+
+/// The advice for a crawl with the Basic Auth of the start URL whose start
+/// page redirects. The crawl follows no redirect to an other origin.
+const OFF_ORIGIN_HINT: &str = "The start URL has a user name or a password, so the crawl follows no redirect to an other origin. Give the start URL on its final origin, for example with https";
 
 impl Crawl {
     /// True when the crawl found a page with a 2xx status.
@@ -86,8 +95,10 @@ impl Crawl {
         match &self.not_started {
             Some(reason) => format!("The crawl of {start} cannot start: {reason}."),
             None => format!(
-                "The crawl of {start} found no page: {}. Make sure that the URL is correct and that the site is available.",
-                self.failure_reason()
+                "The crawl of {start} found no page: {}. {}.",
+                self.failure_reason(),
+                self.hint
+                    .unwrap_or("Make sure that the URL is correct and that the site is available")
             ),
         }
     }
@@ -127,6 +138,8 @@ pub struct Crawler {
     /// The client of `website`, for the request of `robots.txt`, or `None`
     /// with `--ignore-robots`.
     robots: Option<spider::Client>,
+    /// True when the client sends the Basic Auth of the start URL (b0021).
+    credentials: bool,
 }
 
 /// Builds the crawl of the site at `url` with the global crawl options.
@@ -150,7 +163,16 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
             shown_text(url)
         ));
     }
-    let mut website = Website::new(url);
+    // The credentials of the start URL go to the client as a header, not to
+    // spider (b0021, see `credentials`).
+    let (plain, auth) = credentials::split(url);
+    if auth.is_some() && cli.tld {
+        return Err(format!(
+            "The crawl of {} cannot start: a start URL with a user name or a password does not permit --tld or `crawl.tld` of the project file. The crawl would send the credentials to the other top-level domains.",
+            shown_text(url)
+        ));
+    }
+    let mut website = Website::new(&plain);
 
     website.with_tld(cli.tld);
     website.with_concurrency_limit(Some(concurrency(cli)));
@@ -200,9 +222,9 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
             shown_text(url)
         )
     })?;
-    // `start` has no path (spider clears it), so check the start URL as the
-    // user gave it. spider checks the same text.
-    if let Some(index) = user.matches(url).iter().next() {
+    // `start` has no path (spider clears it), so check the start URL that
+    // spider got. spider checks the same text.
+    if let Some(index) = user.matches(&plain).iter().next() {
         return Err(format!(
             "The crawl of {} cannot start: its start URL matches the pattern `{}` of --exclude.",
             shown_text(url),
@@ -228,10 +250,17 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
         website.with_whitelist_url(Some(include));
     }
     let sitemap = if cli.from_sitemap {
+        // The sitemap reader has its own client, so its start URL keeps the
+        // credentials.
+        let mut start = Url::parse(website.get_base_link().inner())
+            .map_err(|error| format!("The crawl of {} cannot start: {error}.", shown_text(url)))?;
+        if let Ok(given) = Url::parse(url)
+            && given.origin() == start.origin()
+        {
+            credentials::with_credentials_of(&mut start, &given);
+        }
         Some(Sitemap {
-            start: Url::parse(website.get_base_link().inner()).map_err(|error| {
-                format!("The crawl of {} cannot start: {error}.", shown_text(url))
-            })?,
+            start,
             exclude: user.clone(),
             accept_invalid_certs: cli.accept_invalid_certs,
             user_agent: user_agent(cli).to_owned(),
@@ -241,14 +270,16 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
     };
     website.configure_headers();
     let redirect_limit = website.configuration.redirect_limit;
-    let (builder, guard) = guard::apply(
-        website.configure_http_client_builder(),
-        &start,
-        None,
-        redirect_limit,
-        proxy_hosts,
-        user,
-    );
+    let mut builder = website.configure_http_client_builder();
+    if let Some(value) = &auth {
+        let mut headers = webdiff::reqwest::header::HeaderMap::new();
+        headers.insert(webdiff::reqwest::header::AUTHORIZATION, value.clone());
+        builder = builder.default_headers(headers);
+    }
+    let (builder, guard) = guard::apply(builder, &start, None, redirect_limit, proxy_hosts, user);
+    if auth.is_some() {
+        guard.with_credentials();
+    }
     let client = builder
         .build()
         .map_err(|error| format!("The crawl of {} cannot start: {error}.", shown_text(url)))?;
@@ -261,6 +292,7 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
         limit: cli.limit,
         from_sitemap: sitemap,
         robots,
+        credentials: auth.is_some(),
     })
 }
 
@@ -284,6 +316,7 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
         limit,
         from_sitemap,
         robots,
+        credentials,
     } = crawler;
     guard.learn().await;
     if let Err(error) = refuse_links(&mut website, &guard, blacklist) {
@@ -329,6 +362,17 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
     drop(website);
     let mut crawl = std::mem::take(&mut *collected.lock().unwrap_or_else(PoisonError::into_inner));
     crawl.limit_reached = limit.filter(|limit| crawl.pages.len() >= *limit as usize);
+    let start_redirects = crawl
+        .pages
+        .first()
+        .is_some_and(|page| (300..400).contains(&page.status))
+        || crawl
+            .first_error
+            .as_deref()
+            .is_some_and(|error| error.contains("redirect"));
+    if credentials && !crawl.found_a_page() && start_redirects {
+        crawl.hint = Some(OFF_ORIGIN_HINT);
+    }
     crawl
 }
 
@@ -361,10 +405,20 @@ fn refuse_links(
 /// valid.
 fn crawled_page(page: &Page) -> Option<CrawledPage> {
     let url = Url::parse(page.get_url()).ok()?;
+    let status = page.status_code.as_u16();
+    // A redirect response is a page only when the redirect policy stopped
+    // at it: a crawl with Basic Auth stops at a redirect to an other origin
+    // (b0021). Its `Location` is the final URL.
+    let location = (300..400)
+        .contains(&status)
+        .then(|| page.headers.as_ref()?.get("location")?.to_str().ok())
+        .flatten()
+        .and_then(|location| url.join(location).ok());
     let redirect = page
         .final_redirect_destination
         .as_deref()
         .and_then(|target| Url::parse(target).ok())
+        .or(location)
         .filter(|target| *target != url);
     let content_type = page
         .headers
@@ -374,7 +428,7 @@ fn crawled_page(page: &Page) -> Option<CrawledPage> {
         .map(str::to_owned);
     Some(CrawledPage {
         url,
-        status: page.status_code.as_u16(),
+        status,
         redirect,
         content_type,
     })
@@ -426,6 +480,28 @@ mod tests {
             "http://10.0.0.5/private/a",
         ] {
             assert!(refused(&website, link), "{link}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_start_url_with_credentials_keeps_the_crawl_on_its_origin() {
+        // A public start host. The IP address needs no lookup in `learn`.
+        let other_scheme = "https://93.184.215.14/a";
+        for (start, expected) in [
+            ("http://93.184.215.14/", false),
+            ("http://review:secret@93.184.215.14/", true),
+        ] {
+            let Crawler {
+                mut website, guard, ..
+            } = prepare_with(start, &cli(false), Vec::new()).unwrap();
+            guard.learn().await;
+            refuse_links(&mut website, &guard, Vec::new()).unwrap();
+            website.configuration.configure_allowlist();
+
+            assert_eq!(refused(&website, other_scheme), expected, "{start}");
+            assert!(!refused(&website, "http://93.184.215.14/a"), "{start}");
+            // spider has the start URL with no credentials (b0021).
+            assert_eq!(website.get_base_link().inner(), "http://93.184.215.14/");
         }
     }
 

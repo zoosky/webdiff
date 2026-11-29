@@ -558,19 +558,62 @@ fn from_sitemap_keeps_the_credentials_of_the_start_url() {
     let mut sorted = pages.clone();
     sorted.sort_unstable();
     assert_eq!(sorted, ["/linked.html", "/orphan.html"], "{pages:?}");
-    // The requests of the sitemap and of its page have Basic Auth. The
-    // request of /linked.html of the first run has none (b0021).
-    for path in ["/sitemap.xml", "/orphan.html"] {
-        let request = requests
-            .iter()
-            .find(|request| request.path == path)
-            .unwrap();
+    // Each request has Basic Auth, also the request of the link of the
+    // first run (b0021).
+    for request in &requests {
         assert!(
             request
                 .headers
                 .iter()
                 .any(|(name, _)| name.eq_ignore_ascii_case("authorization")),
-            "{path} had no Basic Auth"
+            "{} had no Basic Auth",
+            request.path
+        );
+    }
+}
+
+#[test]
+fn from_sitemap_reads_a_sitemap_index_behind_basic_auth() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = site(
+        dir.path(),
+        "staging",
+        &[
+            (
+                "_routes.toml",
+                "[basic_auth]\nuser = \"review\"\npassword = \"fixture\"\n",
+            ),
+            ("index.html", "<html><body>no link</body></html>"),
+            ("orphan.html", "<html></html>"),
+            (
+                "sitemap.xml",
+                "<sitemapindex><sitemap><loc>{{origin}}/pages.xml</loc></sitemap></sitemapindex>",
+            ),
+            (
+                "pages.xml",
+                "<urlset><url><loc>{{origin}}/orphan.html</loc></url></urlset>",
+            ),
+        ],
+    );
+    let url = format!(
+        "{}/",
+        server.url().replace("http://", "http://review:fixture@")
+    );
+
+    let output = webdiff(&["--from-sitemap", "page", "--url1", &url, "--url2", &url]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let paths = paths(&server);
+    assert!(paths.contains(&"/pages.xml".to_owned()), "{paths:?}");
+    assert!(paths.contains(&"/orphan.html".to_owned()), "{paths:?}");
+    for request in server.requests() {
+        assert!(
+            request
+                .headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("authorization")),
+            "{} had no Basic Auth",
+            request.path
         );
     }
 }

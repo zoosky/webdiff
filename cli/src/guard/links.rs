@@ -65,15 +65,19 @@ pub(super) struct Start<'a> {
     /// True when the start host is a proxy host, by its name or by its
     /// address.
     pub(super) is_proxy: bool,
+    /// True when the requests have the Basic Auth of the start URL (b0021).
+    /// The client sends it to each URL that it requests, so the crawl must
+    /// stay on the origin of the start URL.
+    pub(super) credentials: bool,
 }
 
 /// The patterns of the links that the crawl must not follow. They have the
 /// rules of the redirect policy:
 ///
-/// - When the start host is internal, has no known address, or is a proxy
-///   host: each other port and each other scheme of it. For a public start
-///   host, an other port is a public site. So a public site keeps its links
-///   from `http` to `https`.
+/// - When the start host is internal, has no known address, is a proxy
+///   host, or when the requests have Basic Auth: each other port and each
+///   other scheme of it. For a public start host, an other port is a public
+///   site. So a public site keeps its links from `http` to `https`.
 /// - Each proxy name, except the start host. The resolver lets the proxy
 ///   names pass with no check.
 /// - Each name that is internal by its form (see `is_internal`), except the
@@ -90,7 +94,7 @@ pub(super) fn blacklist(start: &Start<'_>, proxy_hosts: &[String]) -> Vec<String
     let Some(host) = start.url.host_str() else {
         return patterns;
     };
-    if start.class != StartClass::Public || start.is_proxy {
+    if start.class != StartClass::Public || start.is_proxy || start.credentials {
         patterns.extend(other_services(start.url, host));
     }
     for proxy in proxy_hosts {
@@ -254,6 +258,7 @@ mod tests {
             key: &key,
             class,
             is_proxy,
+            credentials: false,
         };
         RegexSet::new(blacklist(&start, &["proxy.corp".to_owned()])).unwrap()
     }
@@ -331,6 +336,23 @@ mod tests {
         ] {
             assert!(blocked(&set, link), "{link}");
         }
+    }
+
+    #[test]
+    fn a_start_with_basic_auth_keeps_its_scheme_and_port() {
+        let url = Url::parse("https://staging.example/").unwrap();
+        let start = Start {
+            url: &url,
+            key: "staging.example",
+            class: StartClass::Public,
+            is_proxy: false,
+            credentials: true,
+        };
+        let set = RegexSet::new(blacklist(&start, &[])).unwrap();
+
+        assert!(blocked(&set, "http://staging.example/"));
+        assert!(blocked(&set, "https://staging.example:8443/"));
+        assert!(!blocked(&set, "https://staging.example/about.html"));
     }
 
     #[test]

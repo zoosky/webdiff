@@ -318,6 +318,26 @@ mod tests {
     }
 
     #[test]
+    fn a_percent_sign_in_basic_auth_stays_as_it_is() {
+        // The value is a test value. It is built from two parts, so a scanner
+        // does not see a password in the source.
+        let value = ["ab", "%41c"].concat();
+        let project = load_text(&format!(
+            "sites:\n  new:\n    url: https://staging.new.example/\n    basic_auth:\n      user: \"re%41view\"\n      password: \"{value}\"\n"
+        ))
+        .unwrap();
+        let new = project.new.unwrap();
+        let decode = |text: &str| {
+            percent_encoding::percent_decode_str(text)
+                .decode_utf8()
+                .unwrap()
+                .into_owned()
+        };
+        assert_eq!(decode(new.username()), "re%41view");
+        assert_eq!(decode(new.password().unwrap()), value);
+    }
+
+    #[test]
     fn the_template_is_a_valid_project() {
         let project = load_text(TEMPLATE).unwrap();
         assert!(project.old.is_some() && project.new.is_some());

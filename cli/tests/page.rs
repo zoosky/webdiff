@@ -139,8 +139,112 @@ fn page_hides_the_password_of_a_url() {
     assert_eq!(output.status.code(), Some(0));
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stdout.contains("review:***@"), "{stdout}");
+    // The status line names the URL of the user. The crawled URLs have no
+    // credentials: the client sends them as a header (b0021).
+    assert!(stderr.contains("review:***@"), "{stderr}");
     assert!(!stdout.contains("fixture"), "{stdout}");
+    assert!(!stderr.contains("fixture"), "{stderr}");
+}
+
+/// The paths that `server` received, each with its count.
+fn counts(server: &FixtureServer) -> std::collections::BTreeMap<String, usize> {
+    let mut counts = std::collections::BTreeMap::new();
+    for path in server.requested_paths() {
+        *counts.entry(path).or_insert(0) += 1;
+    }
+    counts
+}
+
+#[test]
+fn a_crawl_with_basic_auth_requests_each_page_one_time() {
+    // b0021: the staging site has relative links and absolute paths.
+    let staging = FixtureServer::start("staging").expect("start staging");
+    let url = format!("http://review:fixture@{}/", staging.addr());
+
+    let output = webdiff(&["page", "-u", &url, "--url2", &url]);
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let counts = counts(&staging);
+    let expected: std::collections::BTreeMap<String, usize> = [
+        ("/", 1),
+        ("/about.html", 1),
+        ("/robots.txt", 1),
+        ("/team.html", 1),
+    ]
+    .into_iter()
+    .map(|(path, count)| (path.to_owned(), count))
+    .collect();
+    assert_eq!(counts, expected);
+    for request in staging.requests() {
+        assert!(
+            request
+                .headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("authorization")),
+            "{} had no Basic Auth",
+            request.path
+        );
+    }
+}
+
+#[test]
+fn exclude_with_a_full_url_applies_to_a_relative_link_with_basic_auth() {
+    // about.html links to team.html with a relative link.
+    let staging = FixtureServer::start("staging").expect("start staging");
+    let url = format!("http://review:fixture@{}/", staging.addr());
+    let pattern = format!(
+        "^http://{}/team\\.html$",
+        staging.addr().to_string().replace('.', "\\.")
+    );
+
+    let output = webdiff(&["--exclude", &pattern, "page", "-u", &url, "--url2", &url]);
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let paths = staging.requested_paths();
+    assert!(paths.contains(&"/about.html".to_owned()), "{paths:?}");
+    assert!(!paths.contains(&"/team.html".to_owned()), "{paths:?}");
+}
+
+#[test]
+fn the_log_of_a_crawl_with_basic_auth_has_no_password() {
+    let staging = FixtureServer::start("staging").expect("start staging");
+    let url = format!("http://review:fixture@{}/", staging.addr());
+
+    let output = webdiff(&["--verbose", "page", "-u", &url, "--url2", &url]);
+
+    assert_eq!(output.status.code(), Some(0));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("team.html"),
+        "the log names no page: {stderr}"
+    );
+    assert!(!stderr.contains("fixture"), "{stderr}");
+}
+
+#[test]
+fn tld_with_a_start_url_with_credentials_is_an_error() {
+    let output = webdiff(&[
+        "--tld",
+        "page",
+        "-u",
+        "http://review:fixture@127.0.0.1:9/",
+        "--url2",
+        "http://127.0.0.1:9/",
+    ]);
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("does not permit --tld"), "{stderr}");
     assert!(!stderr.contains("fixture"), "{stderr}");
 }
 

@@ -107,9 +107,8 @@ The user decided these points on 2026-11-29:
   `sites.old.crawl` and `sites.new.crawl` override `crawl` for that site.
   The options of the command line apply to both sites.
 - `--basic-auth` of the proposal is not necessary: a URL with credentials
-  and `basic_auth` of the project file (f0007) give Basic Auth. The crawl
-  sends it only for the start URL (b0021). That bug must be fixed before
-  step 2.
+  and `basic_auth` of the project file (f0007) give Basic Auth. Before
+  b0021, the crawl sent it only for the start URL.
 
 ## Acceptance criteria
 

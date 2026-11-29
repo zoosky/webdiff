@@ -118,7 +118,18 @@ The lists are sorted by URL. Each URL hides its password (`***`), as in the text
 
 The output hides the password of a URL with credentials, for example `https://review:***@staging.example/`.
 
-The crawl of each site sends at most 16 requests at the same time, and reuses its connections. It follows a
+The user name and the password of a start URL go to each request of the crawl as Basic Auth. An example is
+`https://review:secret@staging.example/` for a staging site. The crawl then stays on the origin of the start
+URL:
+
+- It follows no link and no redirect to an other host, scheme, or port. So give the start URL on its final
+  origin, for example `https://` and not `http://`.
+- `--tld` is an error.
+
+No log shows the credentials.
+
+The crawl of each site sends at most 16 requests at the same time (the default of `--concurrency`), and
+reuses its connections. It follows a
 redirect on its own host and port, also when the host is internal. Examples are a staging site on
 `10.0.0.5:8080` or on `localhost`. An other port or scheme of the same host is an other site, because an old
 site and a new site can run on one host. The crawl refuses a redirect to an other internal site or service,

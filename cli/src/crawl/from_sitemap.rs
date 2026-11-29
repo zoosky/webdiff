@@ -6,6 +6,7 @@ use spider::hashbrown::HashSet;
 use spider::website::Website;
 use webdiff::url::Url;
 
+use super::credentials::with_credentials_of;
 use super::shown;
 
 /// The settings of `--from-sitemap` for one crawl.
@@ -105,13 +106,11 @@ fn landed(landed: Option<&Url>, start: &Url) -> Url {
 }
 
 /// The links of the second run: the URLs of the sitemap on the origin of
-/// `base`, with the credentials of `base`, that are not in `visited`. Also
-/// gives the number of URLs on other origins.
+/// `base` that are not in `visited`, with no credentials. Also gives the
+/// number of URLs on other origins.
 ///
-/// A link gets the credentials, so its request has Basic Auth. `visited` has
-/// the start URL with its credentials, but `spider` removes them from the
-/// links that it finds (b0021). So the check looks for both forms, and the
-/// run requests no visited page again.
+/// `spider` has each URL with no credentials, also the start URL. Its client
+/// sends the Basic Auth of the start URL with each request (b0021).
 fn links(
     urls: Vec<Url>,
     base: &Url,
@@ -124,25 +123,14 @@ fn links(
             other_origins += 1;
             continue;
         }
-        let plain = CaseInsensitiveString::from(url.as_str());
-        with_credentials_of(&mut url, base);
+        let _ = url.set_username("");
+        let _ = url.set_password(None);
         let link = CaseInsensitiveString::from(url.as_str());
-        if !visited.contains(&link) && !visited.contains(&plain) {
+        if !visited.contains(&link) {
             links.insert(link);
         }
     }
     (links, other_origins)
-}
-
-/// Gives `url` the user name and the password of `from`, when `url` has
-/// none. Call it only for two URLs on the same origin.
-fn with_credentials_of(url: &mut Url, from: &Url) {
-    if url.username().is_empty() && url.password().is_none() {
-        // The URLs are on the same origin, so `url` can have credentials,
-        // and these calls do not fail.
-        let _ = url.set_username(from.username());
-        let _ = url.set_password(from.password());
-    }
 }
 
 #[cfg(test)]
@@ -180,15 +168,14 @@ mod tests {
     }
 
     #[test]
-    fn the_links_have_the_credentials_and_skip_the_visited_urls() {
+    fn the_links_have_no_credentials_and_skip_the_visited_urls() {
         let base = url("https://review:secret@staging.example/");
         let mut visited = HashSet::new();
-        visited.insert(CaseInsensitiveString::from(
-            "https://review:secret@staging.example/",
-        ));
+        visited.insert(CaseInsensitiveString::from("https://staging.example/"));
         visited.insert(CaseInsensitiveString::from(
             "https://staging.example/about.html",
         ));
+
         let urls = vec![
             url("https://staging.example/"),
             url("https://staging.example/about.html"),
@@ -199,7 +186,7 @@ mod tests {
         let (links, other_origins) = links(urls, &base, &visited);
 
         let links: Vec<&str> = links.iter().map(|link| link.inner().as_str()).collect();
-        assert_eq!(links, ["https://review:secret@staging.example/orphan.html"]);
+        assert_eq!(links, ["https://staging.example/orphan.html"]);
         assert_eq!(other_origins, 1);
     }
 }

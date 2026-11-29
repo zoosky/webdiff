@@ -108,6 +108,7 @@ fn apply_with(
         .filter(|host| !host.is_empty() && *host != start_host);
 
     let learned = Arc::new(Mutex::new(Learned {
+        credentials: false,
         start_internal: None,
         target_internal: None,
         proxy_addrs: literal_proxy_addrs(&proxy_hosts),
@@ -171,6 +172,23 @@ pub struct Guard {
 }
 
 impl Guard {
+    /// Tells the guard that the client sends the Basic Auth of the start URL
+    /// with each request, as a default header (b0021). Then each request of
+    /// the crawl must stay on the origin of the start URL:
+    ///
+    /// - The redirect policy refuses each redirect to an other origin.
+    ///   reqwest removes the header on that redirect, but `spider` would then
+    ///   crawl the new host, and its requests would get the header again.
+    /// - The link blacklist refuses each other scheme and port of the start
+    ///   host (see [`Guard::link_blacklist`]).
+    ///
+    /// The redirect check of `webdiff redirects` does not call it: it follows
+    /// redirects to `--target` on purpose, with no default header. The crawl
+    /// source of `webdiff redirects` calls it, as each crawl does.
+    pub fn with_credentials(&self) {
+        lock(&self.resolver.learned).credentials = true;
+    }
+
     /// Resolves the start host and each proxy name with the resolver of the
     /// client, before the crawl starts.
     ///
@@ -234,15 +252,21 @@ impl Guard {
             key: &self.resolver.start_host,
             class: policy::StartClass::of(&self.start, &learned),
             is_proxy,
+            credentials: learned.credentials,
         };
         links::blacklist(&start, &self.resolver.proxy_hosts)
     }
 }
 
 /// What the resolver learned about the start host and the proxy hosts. The
-/// resolver writes it, and the redirect policy reads it.
+/// resolver writes it, and the redirect policy reads it. It also has one
+/// setting of the crawl, `credentials`, because the redirect policy is in
+/// the client before the crawl knows it.
 #[derive(Debug, Default)]
 struct Learned {
+    /// True when the client sends the Basic Auth of the start URL with each
+    /// request (b0021, see [`Guard::with_credentials`]).
+    credentials: bool,
     /// The internal addresses of the first answer for the start host, or
     /// `None` before that answer. An empty set means a public start host.
     start_internal: Option<HashSet<IpAddr>>,
@@ -323,6 +347,54 @@ mod tests {
         let addrs = literal_proxy_addrs(&hosts);
         assert!(addrs.contains(&ip("198.51.100.7")));
         assert_eq!(addrs.len(), 2, "the IPv6 form and the IPv4 form: {addrs:?}");
+    }
+
+    #[tokio::test]
+    async fn a_start_with_basic_auth_follows_no_link_to_an_other_scheme() {
+        // A public start host keeps its links to other schemes and ports,
+        // except when the client sends Basic Auth with each request (b0021).
+        let other_scheme = "http://staging.example/about.html";
+        let blocked = |credentials: bool| {
+            let (_builder, guard) = apply_with(
+                ClientBuilder::new(),
+                &url("https://staging.example/"),
+                None,
+                7,
+                Arc::new(Fixed(vec![ip("93.184.215.14")])),
+                Vec::new(),
+                RegexSet::empty(),
+            );
+            if credentials {
+                guard.with_credentials();
+            }
+            guard
+        };
+
+        for (credentials, expected) in [(false, false), (true, true)] {
+            let guard = blocked(credentials);
+            guard.learn().await;
+            let set = RegexSet::new(guard.link_blacklist()).unwrap();
+            assert_eq!(
+                set.is_match(other_scheme),
+                expected,
+                "credentials: {credentials}"
+            );
+            assert!(!set.is_match("https://staging.example/about.html"));
+            // A redirect to an other public host, for example a canonical
+            // host: the crawl would continue there with the header.
+            assert_eq!(
+                guard
+                    .check_redirect(&url("https://www.example.com/"), 1)
+                    .is_err(),
+                expected,
+                "credentials: {credentials}"
+            );
+            assert!(
+                guard
+                    .check_redirect(&url("https://staging.example/de/"), 1)
+                    .is_ok()
+            );
+        }
     }
 
     #[tokio::test]

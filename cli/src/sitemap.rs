@@ -59,7 +59,12 @@ pub async fn urls(
         return Ok(locations(&document));
     }
     let mut urls = Vec::new();
-    for sitemap in locations(&document).into_iter().take(SITEMAP_LIMIT) {
+    for mut sitemap in locations(&document).into_iter().take(SITEMAP_LIMIT) {
+        // A sitemap of the index on the origin of `url` gets its
+        // credentials, for a staging site behind Basic Auth.
+        if sitemap.origin() == url.origin() {
+            crate::crawl::credentials::with_credentials_of(&mut sitemap, url);
+        }
         guard.check_redirect(&sitemap, 1).map_err(|reason| {
             format!(
                 "The sitemap index {} lists {}, and the guard refuses it: {reason}.",

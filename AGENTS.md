@@ -129,9 +129,14 @@ crates:
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
 | `bench/` | `webdiff-bench` | The benchmarks of the CLI and the library across releases, `publish = false`. See [Benchmarks](#benchmarks) |
 
-The `webdiff` crate has the Cargo features `crawl` (the module `webdiff::crawl`), `seo` (the module
-`webdiff::seo`), `content` (the module `webdiff::content`), and `html` (the HTML pages of `webdiff::site`), all
-on by default. With `crawl` and `seo`, it also has the module `webdiff::site`. Put a new optional
+The `webdiff` crate has four Cargo features, all on by default:
+
+- `crawl`: the module `webdiff::crawl`.
+- `seo`: the module `webdiff::seo`.
+- `content`: the module `webdiff::content`.
+- `html`: the HTML pages of `webdiff::site`.
+
+With `crawl` and `seo`, it also has the module `webdiff::site`. Put a new optional
 capability behind a feature (see [Feature gating](#feature-gating)). Each feature combination must compile,
 so the quality gate lints with `--all-features`, with the defaults, with no default features, and with each
 feature alone.

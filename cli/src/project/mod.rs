@@ -22,6 +22,7 @@
 //! ```
 
 mod apply;
+mod content;
 mod reader;
 mod sections;
 
@@ -34,8 +35,9 @@ use yqr::fidelity::Path as NodePath;
 
 use crate::options::sub_command::{FailClass, Format, RedirectClass};
 pub use apply::Site;
+use content::read_content;
 use reader::{Node, Reader};
-use sections::{read_content, read_crawl, read_redirects, read_rule, read_site, read_site_section};
+use sections::{read_crawl, read_redirects, read_rule, read_site, read_site_section};
 
 /// The name of the file that `webdiff init` writes with no `--output`.
 /// webdiff reads a project file only with `--config`: the user decided on
@@ -424,11 +426,11 @@ mod tests {
     #[test]
     fn a_selector_that_is_not_valid_is_an_error_at_its_position() {
         let error = load_text(
-            "sites:\n  old:\n    url: https://www.old.example/\n    content:\n      exclude: [aside, \"div[\"]\n",
+            "sites:\n  old:\n    url: https://www.old.example/\n    content:\n      exclude:\n        - aside\n        - nav\n        - \"div[\"\n",
         )
         .unwrap_err();
-        // The position of the list: line 5, column 16.
-        assert!(error.contains("webdiff.yml:5:16:"), "{error}");
+        // The position of the item that is not valid: line 8.
+        assert!(error.contains("webdiff.yml:8:"), "{error}");
         assert!(
             error.contains("the selector `div[` is not valid"),
             "{error}"

@@ -61,6 +61,15 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     }
     if let Some(path) = &args.content_diff {
         check_output_dir(path, "--content-diff")?;
+        // The page would replace the report in the same file.
+        if let Some(output) = &args.output
+            && same_path(output, path)
+        {
+            return Err(format!(
+                "--output and --content-diff name the same file {}. Give two files.",
+                path.display()
+            ));
+        }
     }
     // Each site has its own options. The credentials of the command line
     // are for the new site (f0008).
@@ -169,15 +178,31 @@ fn fail_classes(classes: &[FailClass]) -> Result<Vec<FailClass>, String> {
     Ok(unique)
 }
 
-/// Fails before the crawls when the directory of `path` does not exist, so
-/// a long crawl does not end with a result that cannot be written.
+/// Fails before the crawls when `path` is a directory, or when its directory
+/// does not exist, so a long crawl does not end with a result that cannot be
+/// written. `option` names the option of the path in the message.
 pub(crate) fn check_output_dir(path: &std::path::Path, option: &str) -> Result<(), String> {
+    if path.is_dir() {
+        return Err(format!(
+            "{option} {} is a directory. Give a file.",
+            path.display()
+        ));
+    }
     match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() && !dir.is_dir() => Err(format!(
             "The directory of {option} {} does not exist.",
             path.display()
         )),
         _ => Ok(()),
+    }
+}
+
+/// True when `a` and `b` are the same path, after each is made absolute
+/// against the current directory.
+fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
+    match (std::path::absolute(a), std::path::absolute(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
     }
 }
 

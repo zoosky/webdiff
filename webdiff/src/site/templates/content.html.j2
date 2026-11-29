@@ -68,13 +68,15 @@
 <body>
 <header>
 <h1>Content changes</h1>
-<p class="meta">Old site: <a href="{{ sites.old.start }}">{{ sites.old.start }}</a><br>
-New site: <a href="{{ sites.new.start }}">{{ sites.new.start }}</a><br>
+{#- The start URLs are text, not links: a start URL with credentials shows
+    `***` in place of its password, and a link would send it. #}
+<p class="meta">Old site: {{ sites.old.start }}<br>
+New site: {{ sites.new.start }}<br>
 webdiff {{ tool.version }}</p>
 <ul class="summary">
 <li><strong>{{ content.compared }}</strong>{% if content.compared == 1 %}page pair{% else %}page pairs{% endif %} compared</li>
-<li><strong>{{ content.changed | length }}</strong>changed, with a score below {{ content.threshold }}</li>
-<li><strong>{{ content.edited | length }}</strong>edited</li>
+<li><strong>{{ page.changed }}</strong>changed, with a score below {{ content.threshold }}</li>
+<li><strong>{{ page.edited }}</strong>edited</li>
 <li><strong>{{ content.mojibake | length }}</strong>{% if content.mojibake | length == 1 %}page{% else %}pages{% endif %} with mojibake</li>
 </ul>
 <p class="legend">The score compares the words of the two texts, from 0 to 1. In a changed line, a removed word is
@@ -85,9 +87,9 @@ selector on a site. Their text comes from the whole page, with no header, nav, f
 {%- endif %}
 </header>
 <main>
-{%- for id, title, pairs, empty in [
-    ["changed", "Changed page pairs", content.changed, "No page pair has a score below the threshold."],
-    ["edited", "Edited page pairs", content.edited, "No page pair has a small text change."]
+{%- for id, title, pairs, total, empty in [
+    ["changed", "Changed page pairs", content.changed, page.changed, "No page pair has a score below the threshold."],
+    ["edited", "Edited page pairs", content.edited, page.edited, "No page pair has a small text change."]
 ] %}
 <section id="{{ id }}" aria-labelledby="{{ id }}-title">
 <h2 id="{{ id }}-title">{{ title }}</h2>
@@ -97,7 +99,7 @@ selector on a site. Their text comes from the whole page, with no header, nav, f
 <p class="meta">Score {{ pair.score }}. The text of the old page comes from
 {%- if pair.old_source == "main" %} its main element{% else %} the whole page{% endif %}, and the text of the new page from
 {%- if pair.new_source == "main" %} its main element{% else %} the whole page{% endif %}.
-{%- if pair.truncated %} A text was longer than 512 KiB, so the comparison has only its first part.{% endif %}</p>
+{%- if pair.truncated %} A text was longer than {{ page.max_text_kib }} KiB, so the comparison has only its first part.{% endif %}</p>
 <table class="diff">
 <thead><tr><th class="number" scope="col">Old</th><th class="number" scope="col">New</th><th class="kind" scope="col">Change</th><th scope="col">Text</th></tr></thead>
 {%- for hunk in pair.diff.hunks %}
@@ -117,12 +119,15 @@ selector on a site. Their text comes from the whole page, with no header, nav, f
 {%- endfor %}
 </table>
 {%- if pair.diff.truncated %}
-<p class="note">The diff has more than 200 lines. The page shows its first 200 lines.</p>
+<p class="note">The diff has more than {{ page.max_diff_lines }} lines. The page shows its first {{ page.max_diff_lines }} lines.</p>
 {%- endif %}
 </article>
 {%- else %}
 <p>{{ empty }}</p>
 {%- endfor %}
+{%- if total > page.max_pairs %}
+<p class="note">The page shows the first {{ page.max_pairs }} of {{ total }} page pairs. The JSON report lists all of them.</p>
+{%- endif %}
 </section>
 {%- endfor %}
 <section id="mojibake" aria-labelledby="mojibake-title">

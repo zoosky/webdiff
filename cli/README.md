@@ -6,7 +6,7 @@ Use webdiff as command line program.
 
 ```bash
 webdiff site [<OLD> <NEW>] [--map <RULE>]... [--strict-trailing-slash]
-             [--format text|json] [--output <FILE>] [--fail-on <CLASSES>]
+             [--format text|json] [--output <FILE>] [--content-diff <FILE>] [--fail-on <CLASSES>]
 ```
 
 The command crawls the old site and the new site at the same time, with the same crawl settings. Then it
@@ -140,7 +140,11 @@ in the project file.
 - Each page of the new site with mojibake, with the broken text marked in its line, and the repaired text.
 
 The page has inline CSS and loads nothing, so it opens with no network access. Each URL hides its password,
-as in the other output. The page writes the text of the sites as text, never as HTML.
+as in the other output, and the start URLs are text, not links. The page writes the text of the sites as
+text, never as HTML. Each section shows at most 500 page pairs, and the JSON report lists all of them.
+
+`--content-diff` and `--output` must name two files. A path that is a directory is an error before the
+crawl.
 
 ### Mapping rules
 

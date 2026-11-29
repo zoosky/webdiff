@@ -90,6 +90,51 @@ fn a_directory_of_the_content_diff_that_does_not_exist_is_an_error() {
 }
 
 #[test]
+fn a_content_diff_that_is_a_directory_is_an_error_before_the_crawl() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("reports")).unwrap();
+    let output = webdiff_in(
+        dir.path(),
+        &[
+            "site",
+            "http://127.0.0.1:9/",
+            "http://127.0.0.1:9/",
+            "--content-diff",
+            "reports",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("--content-diff reports is a directory. Give a file."),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn the_report_and_the_page_cannot_be_the_same_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = webdiff_in(
+        dir.path(),
+        &[
+            "site",
+            "http://127.0.0.1:9/",
+            "http://127.0.0.1:9/",
+            "--output",
+            "report.json",
+            "--content-diff",
+            "./report.json",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("--output and --content-diff name the same file"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
 fn the_project_file_gives_the_selectors_and_the_threshold() {
     let old = FixtureServer::start("site-a").expect("start site-a");
     let new = FixtureServer::start("site-b").expect("start site-b");

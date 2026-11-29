@@ -183,8 +183,21 @@ async fn the_content_diff_page_marks_the_changed_words() {
     ] {
         assert!(!page.contains(resource), "{resource}: {page}");
     }
-    // The same text in other markup is no result.
-    assert!(!page.contains("/de/produkte/"), "{page}");
+    // One article for each changed pair: the same text in other markup is
+    // no result. The page escapes `/` as `&#x2f;`, so a check for a path
+    // would not find it.
+    assert_eq!(page.matches("<article id=\"changed-").count(), 6, "{page}");
+    assert!(!page.contains("produkte"), "{page}");
+    // A start URL is text, not a link, so a password placeholder is never
+    // sent.
+    assert!(
+        page.contains("Old site: http:&#x2f;&#x2f;127.0.0.1"),
+        "{page}"
+    );
+    assert!(
+        page.contains("New site: http:&#x2f;&#x2f;127.0.0.1"),
+        "{page}"
+    );
 }
 
 #[cfg(feature = "content")]

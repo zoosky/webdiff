@@ -10,8 +10,9 @@ use webdiff::content::Selectors;
 use webdiff::inventory::MapRule;
 use webdiff::url::Url;
 
+use super::content::read_selectors;
 use super::reader::{Node, Reader};
-use super::{ContentSection, Crawl, RedirectsSection, SiteSection};
+use super::{Crawl, RedirectsSection, SiteSection};
 use crate::options::access;
 use crate::options::sub_command::{FailClass, RedirectClass};
 
@@ -75,38 +76,6 @@ pub(super) fn read_site(
         );
     }
     Ok((url, crawl, selectors))
-}
-
-/// The `content` section of a site: the selectors of its main text (f0010),
-/// `main_selector` and `exclude`. A selector that is not valid is an error at
-/// its position in the file.
-pub(super) fn read_selectors(reader: &Reader<'_>, node: &Node<'_>) -> Result<Selectors, String> {
-    let mut selectors = Selectors::default();
-    let mut exclude = None;
-    for (key, value) in reader.mapping(node, &["main_selector", "exclude"])? {
-        if key == "main_selector" {
-            selectors = Selectors::new(reader.string(&value)?)
-                .map_err(|error| reader.error(&value.path, &error.to_string()))?;
-        } else {
-            exclude = Some((reader.strings(&value)?, value));
-        }
-    }
-    match exclude {
-        Some((patterns, value)) => selectors
-            .with_exclude(&patterns)
-            .map_err(|error| reader.error(&value.path, &error.to_string())),
-        None => Ok(selectors),
-    }
-}
-
-/// The `content` section of the file: the threshold of a `changed` page
-/// pair (f0010).
-pub(super) fn read_content(reader: &Reader<'_>, node: &Node<'_>) -> Result<ContentSection, String> {
-    let mut section = ContentSection::default();
-    for (_, value) in reader.mapping(node, &["threshold"])? {
-        section.threshold = Some(reader.fraction(&value)?);
-    }
-    Ok(section)
 }
 
 /// An `http` or `https` URL.

@@ -284,10 +284,26 @@ The fixture comparison gives 6 `changed` pairs and the mojibake of
   computes nothing. An undefined value is an error, and a test renders the
   page of the fixture sites.
 
-The page of the fixture sites marks "Friday." as removed and "Saturday." as
-added, strikes through the removed paragraph of `/about.html`, and marks
-"Ã¶ÃŸ" in the line of `/faq.html`. It has no script, style sheet, image,
-or other resource.
+The page of the fixture sites shows the fixture differences:
+
+- "Friday." is marked as removed, and "Saturday." as added.
+- The removed paragraph of `/about.html` is struck through.
+- "Ã¶ÃŸ" is marked in its line of `/faq.html`.
+
+The page has no script, style sheet, image, or other resource.
+
+The code review of PR #45 gave these changes:
+
+- The start URLs of the page are text, not links. A start URL with
+  credentials shows `***` in place of its password, and a link would send
+  it.
+- Each section of the page has at most 500 pairs (`site::MAX_PAGE_PAIRS`).
+  The page takes its numbers from the library, not from the template.
+- `--content-diff` and `--output` cannot name the same file, and a path
+  that is a directory is an error before the crawl.
+- An `exclude` selector that is not valid is an error at its own line.
+- The notices and the crawled sites of `site/mod.rs`, and the content
+  readers of the project file, moved into their own modules (rule 10).
 
 ## Out of scope
 

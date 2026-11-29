@@ -106,6 +106,11 @@ The user decided on 2026-11-29 for step 3:
   The module `webdiff::site` exists when the features `crawl` and `seo` are
   on. No new feature.
 
+Note of 2026-11-29: b0022 moved serde to the feature `crawl` only. The
+feature `seo` alone uses no serde, and the library denies an unused
+dependency. Each user of serde needs `crawl`: the JSON reports, and the
+data of the HTML page of f0010. The decision "no new feature" stays.
+
 ## Step 2: the crawl of the library
 
 The crawl, the guard, and the sitemap reader moved from `cli/src/` to

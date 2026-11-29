@@ -8,7 +8,8 @@ description = "The Swiss Army knife for website quality."
 repository = "https://github.com/zoosky/webdiff"
 readme = "README.md"
 keywords = ["crawler", "website", "migration", "seo", "redirect"]
-categories = ["web-programming", "command-line-utilities"]
+# The library has no command. The `webdiff` command is in the package `cli`.
+categories = ["web-programming"]
 license = "MIT"
 documentation = "https://docs.rs/webdiff"
 edition = "2024"

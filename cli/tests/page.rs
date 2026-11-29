@@ -280,5 +280,12 @@ fn the_help_of_the_crawl_options_has_no_typo() {
     for typo in ["milli seconds", "seperated", "certficates", "tlds"] {
         assert!(!stdout.contains(typo), "{typo}: {stdout}");
     }
-    assert!(stdout.contains("in milliseconds"), "{stdout}");
+    // `--help` writes the help of an option on the line after the option.
+    let lines: Vec<&str> = stdout.lines().collect();
+    let option = lines
+        .iter()
+        .position(|line| line.trim_end().ends_with("--delay <MS>"))
+        .expect("the option --delay");
+    let help = lines.get(option + 1).copied().unwrap_or_default();
+    assert!(help.trim_end().ends_with("in milliseconds"), "{help}");
 }

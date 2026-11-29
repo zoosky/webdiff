@@ -64,10 +64,18 @@ grep -n "url_ckecker\|\[badges\]" webdiff/Cargo.toml examples/Cargo.toml
 - The fix of b0005 (PR #23) wrote new help texts for `--exclude` and
   `--accept-invalid-certs`, so "seperated" and "certficates" were gone.
   PR #41 corrects the help of `--delay`: "The wait between two requests of
-  a crawl, in milliseconds". It also replaces the help of `--tld`, "Allow
-  all tlds for domain.", with a description of what the option does.
+  a crawl, in milliseconds".
+- PR #41 also replaces the help of `--tld`, "Allow all tlds for domain.".
+  The option does not crawl the other top-level domains of the start host.
+  spider 2.54.2 follows a link to each host with the same root domain: the
+  last two labels of the host. So `www.example.com` gives each host that
+  ends in `.example.com`, and `www.example.co.uk` gives each host that ends
+  in `.co.uk`. The help, `crawl::Options::tld`, `cli/README.md`, the project
+  template, and the message of `NotStarted::CredentialsWithTld` say so now.
 - The keywords of `webdiff` are `crawler`, `website`, `migration`, `seo`,
-  and `redirect`. crates.io permits at most five.
+  and `redirect`. crates.io permits at most five. The category
+  `command-line-utilities` is gone: the library has no command.
 - The two `[badges]` tables are gone. The examples crate has
-  `publish = false`, so it has no keywords and no categories now.
+  `publish = false`, so it has no keywords, no categories, and no
+  documentation link now.
 - `cli/tests/page.rs` checks that `webdiff --help` has none of the typos.

@@ -63,8 +63,12 @@ pub struct Options {
     /// The `User-Agent` header of each request. The default is
     /// [`USER_AGENT`].
     pub user_agent: String,
-    /// True to crawl the other top-level domains of the start host, for
-    /// example `example.de` from `example.com`.
+    /// True to crawl also the other hosts of the root domain of the start
+    /// host: its last two labels. For `www.example.com`, this is each host
+    /// that ends in `.example.com`. For `example.com`, it is `example` with
+    /// each top-level domain, for example `example.de`. For
+    /// `www.example.co.uk`, it is each host that ends in `.co.uk`, also the
+    /// hosts of other owners.
     pub tld: bool,
     /// Regular expressions: when the list is not empty, the crawl follows
     /// only the links that match one. The start URL always passes.

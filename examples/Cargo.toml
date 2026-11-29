@@ -6,13 +6,11 @@ authors = [
 ]
 description = "The Swiss Army knife for website quality."
 repository = "https://github.com/zoosky/webdiff"
-readme = "README.md"
 license = "MIT"
-documentation = "https://docs.rs/webdiff"
 edition = "2024"
 rust-version = "1.100.1"
-# The examples are not on crates.io, so they have no keywords and no
-# categories.
+# The examples are not on crates.io, so they have no keywords, no
+# categories, and no documentation link.
 publish = false
 
 [[example]]

@@ -12,8 +12,14 @@ pub struct Cli {
     /// Build main sub commands
     #[clap(subcommand)]
     pub command: Commands,
-    /// Also crawl the other top-level domains of the start host, for example
-    /// `example.de` from `example.com`
+    /// Also crawl the other hosts of the root domain of the start host: its
+    /// last two labels
+    ///
+    /// For `www.example.com`, this is each host that ends in `.example.com`.
+    /// For `example.com`, it is `example` with each top-level domain, for
+    /// example `example.de`. For `www.example.co.uk`, it is each host that
+    /// ends in `.co.uk`, also the hosts of other owners. Crawl only the hosts
+    /// that you may test.
     #[clap(short, long)]
     pub tld: bool,
     /// Write log messages to stderr. stdout keeps only the result

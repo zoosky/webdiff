@@ -30,10 +30,8 @@ webdiff = { path = "../webdiff" }
 [[bench]]
 name = "inventory"
 harness = false
-
-# `cargo test` builds no bench target, so `criterion` and `webdiff`, which
-# only the bench target uses, look unused (b0018). Cargo has no key for one
-# dependency, so the lint is off for this package only. The other packages
-# keep it.
-[lints.cargo]
-unused_dependencies = "allow"
+# `cargo test` and nextest build the benchmarks too, and run each one one
+# time, in the test mode of criterion. Without it, `cargo test` builds no
+# bench target, and `criterion` and `webdiff`, which only this target uses,
+# give the warning `unused dependency` (b0018).
+test = true

@@ -58,23 +58,32 @@ cargo test --workspace --no-run 2>&1 | grep "unused dependency"
 
 ## Resolution
 
-The lint reference of Cargo
-(<https://doc.rust-lang.org/cargo/reference/lints.html>) documents
-`unused_dependencies`: a warn-by-default lint of the group `style`. It
-says that a package sets the level in its own `[lints.cargo]` table, with
-no `[workspace.lints]`. It has no key for one dependency.
-
-So `bench/Cargo.toml` has this table, with a comment that gives the reason:
+`bench/Cargo.toml` gives the bench target `test = true`, with a comment
+that gives the reason:
 
 ```toml
-[lints.cargo]
-unused_dependencies = "allow"
+[[bench]]
+name = "inventory"
+harness = false
+test = true
 ```
 
-The lint is off only for `webdiff-bench`, which has `publish = false`.
-Each other package keeps it. `cargo test --workspace --no-run` and
-`ci.sh test` give no warning now. Without the table, the two warnings come
-back.
+So `cargo test` and nextest build the benchmarks too, and run each one one
+time, in the test mode of criterion. The test mode writes no result into
+`target/criterion/`. The four benchmarks take about 0.6 s in nextest. The
+bench target uses `criterion` and `webdiff`, so the lint has no reason to
+warn. `cargo test --workspace --no-run` and `ci.sh test` give no warning
+now, and the lint stays on for each dependency of each package.
 
-A separate package for the criterion benchmarks does not help: its only
-target would be a bench target, which `cargo test` does not build either.
+The first fix of PR #43 was `[lints.cargo] unused_dependencies = "allow"`
+in `bench/Cargo.toml`. The lint reference of Cargo
+(<https://doc.rust-lang.org/cargo/reference/lints.html>) shows such a
+`[lints.cargo]` table, and it has no key for one dependency. So the table
+turned the lint off for each dependency of `webdiff-bench`, also for its
+normal dependencies. The review of PR #43 found the per-target option
+`test = true`, which keeps the lint on.
+
+The same page says, under the drawbacks of `unused_dependencies`: "As there
+is no way to select all cargo targets that use `[dev-dependencies]`, they
+are unchecked". cargo 1.100.1 checked the two dev-dependencies all the same.
+With `test = true`, the fix does not depend on that difference.

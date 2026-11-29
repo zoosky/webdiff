@@ -54,28 +54,11 @@
     </header>
 
     <main>
-        {# Topic pill navigation — collapsible. Open by default on index pages,
-           collapsed by default on deep child pages (e.g. 170-item feature list). #}
-        {% if page.children and (page.url | split("/") | list | length) <= 2 %}
-        <details class="docs-nav-details" open>
-            <summary class="docs-nav-summary">{{ page.title }} &mdash; {{ page.children | length }} pages</summary>
-            <nav class="docs-nav" aria-label="Section topics">
-                {% for p in page.children %}
-                <a href="{{ p.url }}" class="docs-nav-pill">{{ p.nav_title or p.title }}</a>
-                {% endfor %}
-            </nav>
-        </details>
-        {% elif page.siblings and page.parent and (page.url | split("/") | list | length) > 2 and (page.parent.url | split("/") | list | length) <= 2 %}
-        <details class="docs-nav-details">
-            <summary class="docs-nav-summary">{{ page.parent.nav_title or page.parent.title }} &mdash; {{ page.siblings | length + 1 }} pages &mdash; <span class="docs-nav-current">{{ page.title }}</span></summary>
-            <nav class="docs-nav" aria-label="Section topics">
-                {% for p in page.siblings %}
-                <a href="{{ p.url }}" class="docs-nav-pill">{{ p.nav_title or p.title }}</a>
-                {% endfor %}
-                <a href="{{ page.url }}" class="docs-nav-pill active" aria-current="page">{{ page.title }}</a>
-            </nav>
-        </details>
-        {% endif %}
+        {# Section navigation — collapsible. Open by default on index pages,
+           collapsed by default on deep child pages (e.g. the 600-page
+           feature list). Sections whose pages carry a state show Open and
+           Done tabs; see the partial. #}
+        {% include "partials/section-nav.html.jinja" %}
                 {% block content %}{% endblock %}
     </main>
 

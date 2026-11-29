@@ -2,6 +2,7 @@
 title: 'B0001: Clippy fails with two lints in the webdiff crate'
 alias: b0001
 state: resolved
+priority: p2
 fixed_in: 'PR #6'
 affects: webdiff crate, every clippy lane of the quality gate
 file_refs:

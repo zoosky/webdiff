@@ -3,6 +3,7 @@ title: 'B0020: A crawl with a concurrency limit below 4 loses pages'
 uid: 01a22631-c2dc-7368-acc4-a8ff61db310f
 alias: b0020
 state: open
+priority: p3
 affects: cli
 fixed_in: ""
 file_refs:

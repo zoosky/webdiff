@@ -2,6 +2,7 @@
 title: 'B0006: webdiff website creates an empty directory and discards the scrape'
 alias: b0006
 state: resolved
+priority: p2
 fixed_in: 'PR #10'
 affects: cli
 file_refs:

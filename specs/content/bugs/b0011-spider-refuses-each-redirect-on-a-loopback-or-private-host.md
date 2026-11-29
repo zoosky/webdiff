@@ -3,6 +3,7 @@ title: 'B0011: spider refuses each redirect on a loopback or private host'
 uid: 01a22122-5c8c-76a7-b5f4-8b27e947e485
 alias: b0011
 state: resolved
+priority: p2
 fixed_in: 'PR #17'
 affects: cli
 file_refs:

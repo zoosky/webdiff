@@ -2,6 +2,7 @@
 title: 'B0002: The cache feature does not compile'
 alias: b0002
 state: resolved
+priority: p3
 fixed_in: 'PR #6'
 affects: webdiff crate with `--features cache` or `--all-features`
 file_refs:

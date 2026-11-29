@@ -3,6 +3,7 @@ title: 'B0014: The redirect guard does not check the resolved address of a host 
 uid: 01a221d8-a386-702e-8b8d-a32a7ea217f1
 alias: b0014
 state: resolved
+priority: p2
 fixed_in: 'PR #19'
 affects: cli
 file_refs:

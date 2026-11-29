@@ -3,6 +3,7 @@ title: 'B0009: fetch_page_html_raw reports a redirect that did not happen'
 uid: 01a21f6f-3ed7-7244-bf49-6519e3145809
 alias: b0009
 state: resolved
+priority: p2
 fixed_in: 'PR #24'
 affects: webdiff library
 file_refs:

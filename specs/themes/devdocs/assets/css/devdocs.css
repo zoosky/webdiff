@@ -628,6 +628,220 @@ article .content tr:nth-child(even) {
     background: var(--color-pill-active-bg);
 }
 
+/* Section navigation with Open / Done tabs (Feature f468).
+   partials/section-nav.html.jinja renders it for a section whose pages
+   carry a state. The tabs are radio inputs: an input that is checked shows
+   the list with the same data-tab, through the sibling combinator. */
+
+.docs-nav-summary__text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.docs-nav-summary__counts {
+    font-weight: 500;
+    color: var(--color-text-faint);
+}
+
+/* Two classes, so the phone override of .docs-nav further down does not
+   put the pill padding back. */
+.docs-nav.docs-nav--tabbed {
+    display: block;
+    padding: 0;
+    overflow: visible;
+}
+
+.docs-nav-pinned {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.docs-nav-pinned__label {
+    margin-right: 4px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-faint);
+}
+
+/* Visually hidden, still focusable: the arrow keys move between the two
+   radios, and the focus ring shows on the label. */
+.docs-nav-tab-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.docs-nav-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 8px 0 0 10px;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    user-select: none;
+}
+
+.docs-nav-tab:hover {
+    color: var(--color-text);
+}
+
+.docs-nav-tab__n {
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--color-bg-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+}
+
+.docs-nav-tab-input:checked + .docs-nav-tab {
+    position: relative;
+    z-index: 1;
+    margin-bottom: -1px;
+    border-color: var(--color-border);
+    background: var(--color-bg);
+    color: var(--color-text);
+}
+
+.docs-nav-tab-input:checked + .docs-nav-tab .docs-nav-tab__n {
+    background: var(--color-pill-active-bg);
+    color: var(--color-link);
+}
+
+.docs-nav-tab-input:focus-visible + .docs-nav-tab {
+    outline: 2px solid var(--color-link);
+    outline-offset: -2px;
+}
+
+/* One column. A long section (600 features, 500 bugs) scrolls inside the
+   panel instead of pushing the page content down. */
+.docs-nav-list {
+    display: none;
+    position: relative;
+    max-height: min(60vh, 32rem);
+    margin: 0;
+    padding: 6px;
+    overflow-y: auto;
+    list-style: none;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-bg);
+    border-radius: 0 0 6px 6px;
+    overscroll-behavior: contain;
+}
+
+#docs-nav-tab-open:checked ~ .docs-nav-list[data-tab="open"],
+#docs-nav-tab-done:checked ~ .docs-nav-list[data-tab="done"] {
+    display: block;
+}
+
+.docs-nav-list li {
+    margin: 0;
+}
+
+.docs-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+.docs-nav-item:hover {
+    background: var(--color-pill-hover-bg);
+}
+
+.docs-nav-item.active {
+    color: var(--color-link);
+    background: var(--color-pill-active-bg);
+    font-weight: 600;
+}
+
+.docs-nav-item__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.docs-nav-item .status-badge {
+    flex: 0 0 auto;
+}
+
+/* Priority pill (Feature f469): P0 to P4 at the start of a row. A square
+   tag, so it does not read as one of the rounded state badges; fixed width,
+   so the titles of a list stay in one column. P0 is a solid fill, P1 and P2
+   are tints, P3 and P4 are quiet. */
+.priority-pill {
+    flex: 0 0 auto;
+    display: inline-flex;
+    justify-content: center;
+    min-width: 2.2rem;
+    padding: 0 4px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+}
+
+.priority-pill[data-priority="p0"] {
+    background: var(--color-badge-danger-fg);
+    color: var(--color-bg);
+    border-color: var(--color-badge-danger-fg);
+}
+
+.priority-pill[data-priority="p1"] {
+    background: var(--color-badge-pro-bg);
+    color: var(--color-badge-pro-fg);
+    border-color: var(--color-badge-pro-border);
+}
+
+.priority-pill[data-priority="p2"] {
+    background: var(--color-badge-attention-bg);
+    color: var(--color-badge-attention-fg);
+    border-color: var(--color-badge-attention-border);
+}
+
+.priority-pill[data-priority="p3"] {
+    background: var(--color-bg-muted);
+}
+
+.priority-pill[data-priority="p4"] {
+    color: var(--color-text-faint);
+    border-style: dashed;
+}
+
+.priority-pill--none {
+    visibility: hidden;
+}
+
+.docs-nav-empty {
+    padding: 8px 10px;
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+}
+
 /* Large tablet / small desktop: narrower sidebar */
 @media (max-width: 1024px) {
     .page-layout.has-toc {
@@ -1194,6 +1408,26 @@ article :is(h1, h2, h3, h4, h5, h6):focus-within .heading-anchor {
     background: var(--color-badge-success-bg);
     color: var(--color-badge-success-fg);
     border-color: var(--color-badge-success-border);
+}
+
+/* Priority P0 to P4 in the field rail (Feature f469), on the same scale as
+   the priority pill of the section navigation. */
+.model-badge.is-p0 {
+    background: var(--color-badge-danger-bg);
+    color: var(--color-badge-danger-fg);
+    border-color: var(--color-badge-danger-border);
+}
+
+.model-badge.is-p1 {
+    background: var(--color-badge-pro-bg);
+    color: var(--color-badge-pro-fg);
+    border-color: var(--color-badge-pro-border);
+}
+
+.model-badge.is-p2 {
+    background: var(--color-badge-attention-bg);
+    color: var(--color-badge-attention-fg);
+    border-color: var(--color-badge-attention-border);
 }
 
 .model-badge.is-pro {

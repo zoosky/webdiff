@@ -1,0 +1,143 @@
+{# Feature f467: the "Live counts" panel. It renders a model's computed
+   values (page.computed) as summary cards, not as a raw key/value list.
+
+   The values come from the frontmatter of each spec when the page renders,
+   so the panel cannot drift from the corpus. The hand-written tables below
+   it can drift, which is why the panel says where its numbers come from.
+
+   Shapes:
+   - `<subject>_total`, with an optional `<subject>_by_state` (a state to
+     count map) and an optional `<subject>_done`. On the Accent CMS site, the
+     tracker model declares four subjects (features, bugs, epics, research),
+     and the epic model declares one. The webdiff tracker model declares two
+     subjects (features, bugs), and webdiff has no epic model.
+   - Any other computed value shows as a plain stat tile, so a model that
+     declares a new shape still shows its numbers.
+
+   The bars are SVG with presentation attributes, not inline styles, so a
+   strict `style-src` policy does not block them. The colors come from the
+   `data-state` attribute (see css/tracker-summary.css).
+
+   Pages without computed values render nothing. #}
+
+{% macro state_attr(key) -%}{{ "absent" if key == "(absent)" else key }}{%- endmacro %}
+{% macro state_label(key) -%}{{ "not set" if key == "(absent)" else key | replace("_", " ") }}{%- endmacro %}
+
+{% macro card(subject, c, primary, href) %}
+  {%- set total = c[subject ~ "_total"] -%}
+  {%- set by = c[subject ~ "_by_state"] -%}
+  {%- set ns = namespace(keys=[], sum=0, done=0, x=0) -%}
+  {%- if by is mapping -%}
+    {# The lifecycle order of the bar segments and the legend: finished
+       work, active work, planned work, retired work, then pages with no
+       state. States outside this list follow in the order of the map. #}
+    {%- set order = ["done", "resolved", "in_progress", "open", "proposed", "draft", "research", "reference", "historical", "superseded", "(absent)"] -%}
+    {%- for k in order if by[k] -%}{%- set ns.keys = ns.keys + [k] -%}{%- endfor -%}
+    {%- for k, n in by | items if k not in order and n -%}{%- set ns.keys = ns.keys + [k] -%}{%- endfor -%}
+    {%- for k in ns.keys -%}
+      {%- set ns.sum = ns.sum + by[k] -%}
+      {%- if k in ["done", "resolved"] -%}{%- set ns.done = ns.done + by[k] -%}{%- endif -%}
+    {%- endfor -%}
+  {%- endif -%}
+  {%- if c[subject ~ "_done"] is number -%}{%- set ns.done = c[subject ~ "_done"] -%}{%- endif -%}
+  <article class="cv-card{% if primary %} is-primary{% endif %}{% if not total %} is-empty{% endif %}">
+    <p class="cv-card__label">
+      {%- if href -%}
+      <a class="cv-card__link" href="{{ href }}">{{ subject | replace("_", " ") | capitalize }} <span aria-hidden="true">&rarr;</span></a>
+      {%- else -%}
+      {{ subject | replace("_", " ") | capitalize }}
+      {%- endif -%}
+    </p>
+    <p class="cv-card__total">
+      <span class="cv-card__num">{{ total }}</span>
+      {%- if total %}
+      <span class="cv-card__done">{{ ns.done }} {{ "closed" if by is mapping and by["resolved"] else "done" }} &middot; {{ (ns.done * 100 / total) | round | int }}%</span>
+      {%- endif %}
+    </p>
+    {% if not total %}
+    <p class="cv-card__empty">None counted yet. The count reads the frontmatter of each spec, not the tables on this page.</p>
+    {% elif ns.sum %}
+    <svg class="cv-bar" viewBox="0 0 {{ ns.sum }} 1" preserveAspectRatio="none" role="img"
+         aria-label="{% for k in ns.keys %}{{ state_label(k) }} {{ by[k] }}{{ ", " if not loop.last }}{% endfor %}">
+      {%- for k in ns.keys %}
+      <rect class="cv-seg" data-state="{{ state_attr(k) }}" x="{{ ns.x }}" y="0" width="{{ by[k] }}" height="1"><title>{{ state_label(k) }}: {{ by[k] }}</title></rect>
+      {%- set ns.x = ns.x + by[k] -%}
+      {%- endfor %}
+    </svg>
+    <ul class="cv-legend">
+      {%- for k in ns.keys %}
+      <li data-state="{{ state_attr(k) }}"><span class="cv-dot" aria-hidden="true"></span>{{ state_label(k) }} <span class="cv-legend__n">{{ by[k] }}</span></li>
+      {%- endfor %}
+    </ul>
+    {% endif %}
+  </article>
+{% endmacro %}
+
+{% if page.computed %}
+  {% set c = page.computed %}
+  {% set ns = namespace(subjects=[], primary=none, extras=[]) %}
+  {% for name, value in c | items if name is endingwith("_total") %}
+    {% set subject = name[:-6] %}
+    {% set ns.subjects = ns.subjects + [subject] %}
+    {# The subject that matches the section of the page leads: the bug
+       tracker opens with the bugs.
+       webdiff change: the site has no trailing slash, so the section index
+       is `/bugs`, not `/bugs/`. That URL also selects the subject. #}
+    {% if page.url is startingwith("/" ~ subject ~ "/") or page.url == ("/" ~ subject) %}{% set ns.primary = subject %}{% endif %}
+  {% endfor %}
+  {% if ns.subjects | length == 1 %}{% set ns.primary = ns.subjects[0] %}{% endif %}
+  {# The cards read from the work items to the background: features, epics,
+     bugs, research. Subjects outside this list follow in map order. #}
+  {% set subject_order = ["features", "epics", "bugs", "research"] %}
+  {% set ns.subjects = (subject_order | select("in", ns.subjects) | list) + (ns.subjects | reject("in", subject_order) | list) %}
+
+  {# On a tracker page (and on the site root, which binds the tracker model
+     for its overview), each card links to the tracker of its subject: the
+     first `model: tracker` page in the subject's section, so f0000 wins over
+     the f0000a/f0000b mappings. A card does not link to the page it is on.
+     An epic page gets no links: its features card counts only the features
+     of that epic, and the feature tracker would not show that number. #}
+  {% set tracker_urls = all_pages | selectattr("model", "equalto", "tracker") | map(attribute="url") | sort | list %}
+  {% set on_tracker = page.url in tracker_urls %}
+  {% macro href_for(subject) -%}
+    {%- if on_tracker -%}
+      {%- set href = tracker_urls | select("startingwith", "/" ~ subject ~ "/") | first -%}
+      {%- if href and href != page.url %}{{ href }}{% endif -%}
+    {%- endif -%}
+  {%- endmacro %}
+  {% for name, value in c | items %}
+    {% set hit = namespace(v=false) %}
+    {% for s in ns.subjects if name in [s ~ "_total", s ~ "_by_state", s ~ "_done"] %}{% set hit.v = true %}{% endfor %}
+    {% if not hit.v %}{% set ns.extras = ns.extras + [name] %}{% endif %}
+  {% endfor %}
+
+  <section class="cv-summary" aria-labelledby="cv-summary-title">
+    <div class="cv-summary__head">
+      <p class="cv-summary__title" id="cv-summary-title">Live counts</p>
+      <p class="cv-summary__note">Counted from spec frontmatter when the page renders</p>
+    </div>
+    <div class="cv-cards">
+      {% if ns.primary %}{{ card(ns.primary, c, true, href_for(ns.primary)) }}{% endif %}
+      {% for s in ns.subjects if s != ns.primary %}{{ card(s, c, false, href_for(s)) }}{% endfor %}
+      {% for name in ns.extras %}
+      {% set value = c[name] %}
+      <article class="cv-card">
+        <p class="cv-card__label">{{ name | replace("_", " ") | capitalize }}</p>
+        {% if value is mapping %}
+        <ul class="cv-legend">
+          {%- for k, n in value | items %}
+          <li data-state="{{ state_attr(k) }}"><span class="cv-dot" aria-hidden="true"></span>{{ state_label(k) }} <span class="cv-legend__n">{{ n }}</span></li>
+          {%- endfor %}
+        </ul>
+        {% else %}
+        <p class="cv-card__total"><span class="cv-card__num">{{ value }}</span></p>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  {# Badges for the Status columns, count columns, and meters for the
+     hand-written "Progress: a/b done" lines in the content below. #}
+  <script nonce="{{ nonce }}" src="{{ url('/theme/assets/js/tracker-tables.js') }}" defer></script>
+{% endif %}

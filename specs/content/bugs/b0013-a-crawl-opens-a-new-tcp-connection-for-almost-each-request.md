@@ -3,6 +3,7 @@ title: 'B0013: A crawl opens a new TCP connection for almost each request'
 uid: 01a22177-7ec0-74a0-9951-900e2738101c
 alias: b0013
 state: resolved
+priority: p2
 affects: cli
 fixed_in: 'PR #12'
 file_refs:

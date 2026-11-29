@@ -2,6 +2,7 @@
 title: 'B0004: rust-version 1.85 is lower than the dependencies need'
 alias: b0004
 state: resolved
+priority: p2
 fixed_in: 'PR #6'
 affects: All crates
 file_refs:

@@ -2,7 +2,7 @@
 title: 'F0017: Write the user documentation'
 alias: f0017
 state: proposed
-priority: medium
+priority: p3
 complexity: low
 dependencies: [f0004, f0006]
 acceptance: []

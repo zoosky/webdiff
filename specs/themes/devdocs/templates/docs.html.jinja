@@ -28,7 +28,27 @@
         {{ page.content | safe }}
     </div>
 
-    {% if page.children %}
+    {# Feature f467: the Live counts of the tracker model. The site root binds
+       that model, so the home page shows the counts of all subjects. Each card
+       links to the tracker of its subject.
+       webdiff change: the panel shows only on the site root and on the index
+       of a counted subject (/features, /bugs). The Input index binds the
+       tracker model only to avoid the file name rule of the input model. The
+       counts of the features and bugs do not apply to it. #}
+    {% set cv_section = page.url | trim("/") | split("/") | first %}
+    {% if page.computed and (not cv_section or (cv_section ~ "_total") in page.computed) %}
+    {% include "partials/computed-summary.html.jinja" %}
+    {% endif %}
+
+    {# Feature f468: a section index can have pages with a state. Then the
+       Open and Done tabs of the section navigation already list each child,
+       and this listing does not show. A section without states keeps the
+       listing and the leads of its pages. #}
+    {% set listing = namespace(stateful=false) %}
+    {% if (page.url | split("/") | list | length) <= 2 %}
+    {% for child in page.children if child.custom and child.custom.state %}{% set listing.stateful = true %}{% endfor %}
+    {% endif %}
+    {% if page.children and not listing.stateful %}
     <ul class="docs-listing">
     {% for child in page.children %}
         <li>

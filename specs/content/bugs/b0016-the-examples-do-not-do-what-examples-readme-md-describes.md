@@ -3,6 +3,7 @@ title: 'B0016: The examples do not do what examples/README.md describes'
 uid: 01a221e8-9a6c-74b6-9fc6-133394a1e8c0
 alias: b0016
 state: open
+priority: p3
 affects: examples
 file_refs:
   - examples/example.rs

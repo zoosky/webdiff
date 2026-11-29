@@ -3,7 +3,7 @@ title: 'F0022: Mark the pages that robots.txt disallows in the report'
 uid: 01a2264b-a017-7498-870c-01275247f52e
 alias: f0022
 state: proposed
-priority: low
+priority: p3
 complexity: low
 dependencies: [f0008]
 acceptance: []

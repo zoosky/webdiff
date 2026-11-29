@@ -2,7 +2,7 @@
 title: 'F0001: Run the quality gate in CI'
 alias: f0001
 state: done
-priority: high
+priority: p2
 complexity: medium
 dependencies: [b0001, b0002, b0004]
 acceptance: []

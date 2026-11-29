@@ -3,6 +3,7 @@ title: 'B0021: A crawl sends no Basic Auth after the start URL'
 uid: 01a2264b-a00e-72b0-bc28-72b474449322
 alias: b0021
 state: resolved
+priority: p2
 affects: cli
 fixed_in: 'PR #28'
 file_refs:

@@ -3,7 +3,7 @@ title: 'F0018: Upgrade the project to Rust 1.100'
 uid: 01a2215e-b905-74ff-be1c-ecbc68d171a3
 alias: f0018
 state: done
-priority: critical
+priority: p1
 complexity: low
 dependencies: []
 acceptance: []

@@ -35,22 +35,6 @@
         </div>
         {% endif %}
 
-        {# Feature f416: the model's computed values -- an epic's live
-           feature counts, a tracker's corpus-wide groupings -- rendered
-           beside the prose, computed from frontmatter on every request. #}
-        {% if page.computed %}
-        <dl class="computed-values">
-            {% for name, value in page.computed | items %}
-            <dt>{{ name }}</dt>
-            {% if value is mapping %}
-            <dd>{% for bucket, n in value | items %}{{ bucket }}: {{ n }}{{ ", " if not loop.last }}{% endfor %}</dd>
-            {% else %}
-            <dd>{{ value }}</dd>
-            {% endif %}
-            {% endfor %}
-        </dl>
-        {% endif %}
-
         {% if page.parent %}
         <a href="{{ page.parent.url }}" class="back-link">&larr; {{ page.parent.title }}</a>
         {% endif %}
@@ -58,6 +42,12 @@
         {# Custom model fields (specs/models/*.yaml) for typed pages. Collapses
            to nothing on unmodeled pages. #}
         {% include "partials/model-fields.html.jinja" %}
+
+        {# Feature f416, f467: the model's computed values -- an epic's live
+           feature counts, a tracker's corpus-wide groupings -- as a panel of
+           summary cards, computed from frontmatter on every request.
+           Collapses to nothing on pages without computed values. #}
+        {% include "partials/computed-summary.html.jinja" %}
 
         {# TOC inline fallback for mobile — hidden on desktop via CSS #}
         {% if page.toc %}
@@ -77,7 +67,14 @@
             {{ page.content | safe }}
         </div>
 
-        {% if page.children %}
+        {# Feature f468: a section index whose pages carry a state lists them
+           in the Open and Done tabs of the section navigation; the listing
+           here would repeat it. See docs.html.jinja. #}
+        {% set listing = namespace(stateful=false) %}
+        {% if (page.url | split("/") | list | length) <= 2 %}
+        {% for child in page.children if child.custom and child.custom.state %}{% set listing.stateful = true %}{% endfor %}
+        {% endif %}
+        {% if page.children and not listing.stateful %}
         <h2>Pages</h2>
         <ul class="docs-listing">
         {% for child in page.children %}

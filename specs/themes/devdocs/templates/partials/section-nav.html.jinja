@@ -1,0 +1,150 @@
+{# Feature f468: the section navigation above the page, a disclosure that
+   lists the pages of the section.
+
+   - On a section index (`/features`) it lists the children and is open.
+   - On a page inside a section (`/features/f001-...`) it lists the page
+     and its siblings and is closed until the reader opens it.
+
+   When the pages of the section carry a lifecycle `state` (features, bugs,
+   epics, research, ...), the list splits into two tabs, Open and Done, and
+   each tab is one column. Done holds done, resolved, superseded, and
+   historical pages; Open holds the rest. A row gets a badge when its state
+   differs from the tab (in progress, proposed, superseded, ...), and a page
+   without a state shows "not set". The tracker pages of the
+   section (`model: tracker`, such as f0000 and b000) are pinned above the
+   tabs as the overview.
+
+   Open lists the newest page (the highest ID) first; Done keeps the ID
+   order.
+
+   The tabs are radio inputs and CSS, so they work without JavaScript, and
+   the arrow keys switch them. The tab that holds the current page is
+   selected. js/section-nav.js only scrolls the current page into the
+   middle of its list.
+
+   A section with no states (Demo, Design System) keeps the pill list.
+
+   webdiff changes:
+   - The pill list of a section index keeps the menu order of the pages.
+   - A page that is the only child of its section also gets the navigation.
+   - When the closed pages are resolved bugs, the tab says Closed, not Done.
+     b0000 and the Live counts use the same word. #}
+
+{# Feature f469: `show_priority` is true when any page of the section has a
+   `priority`. Each row then starts with its priority pill (P0 to P4), and a
+   row without one keeps an empty slot, so the titles stay in one column. #}
+{# The P0 to P4 scale, as the specs home page and the `priority` field of
+   the spec models state it. f470 proposes to read it from the model. #}
+{% set priority_meaning = {
+  "p0": "security, data loss, or a release blocker",
+  "p1": "a major function broken with no workaround, or all of CI blocked",
+  "p2": "important, but a workaround exists",
+  "p3": "minor, an edge case, or developer-only",
+  "p4": "a nice-to-have",
+} %}
+
+{% macro nav_row(p, current_url, show_state, show_priority) -%}
+  {%- set label = p.nav_title or p.title -%}
+  {%- set state = (p.custom.state if p.custom else none) or "" -%}
+  {%- set priority = (p.custom.priority if p.custom else none) or "" -%}
+  <li><a href="{{ p.url }}" class="docs-nav-item{% if p.url == current_url %} active{% endif %}"{% if p.url == current_url %} aria-current="page"{% endif %} title="{{ label }}">
+    {%- if show_priority %}
+    {%- if priority %}
+    <span class="priority-pill" data-priority="{{ priority }}" title="{{ priority | upper }}: {{ priority_meaning[priority] or 'priority' }}">{{ priority | upper }}</span>
+    {%- else %}
+    <span class="priority-pill priority-pill--none" aria-hidden="true"></span>
+    {%- endif %}
+    {%- endif %}
+    <span class="docs-nav-item__title">{{ label }}</span>
+    {%- if show_state %}
+    <span class="status-badge" data-state="{{ state or 'absent' }}">{{ state | replace("_", " ") if state else "not set" }}</span>
+    {%- endif %}
+  </a></li>
+{%- endmacro %}
+
+{% set depth = page.url | split("/") | list | length %}
+{% set nav = namespace(items=none, plain=none, title="", open=false, on_child=false) %}
+{% if page.children and depth <= 2 %}
+  {% set nav.items = page.children | sort(attribute="url") %}
+  {# webdiff change: the pill list keeps the menu order of the children. #}
+  {% set nav.plain = page.children %}
+  {% set nav.title = page.title %}
+  {% set nav.open = true %}
+{% elif page.parent and depth > 2 and (page.parent.url | split("/") | list | length) <= 2 %}
+  {# The siblings exclude the page itself; add it back in its place.
+     webdiff change: a page without siblings also gets the navigation. #}
+  {% set nav.items = ((page.siblings or []) + [page]) | sort(attribute="url") %}
+  {% set nav.plain = nav.items %}
+  {% set nav.title = page.parent.nav_title or page.parent.title %}
+  {% set nav.on_child = true %}
+{% endif %}
+
+{% if nav.items %}
+  {# Closed work. Everything else, a page without a state included, is open. #}
+  {% set done_states = ["done", "resolved", "superseded", "historical"] %}
+  {# `page.model` is empty in the context of a single page, so the trackers
+     come from `all_pages`, which carries the model of each page. #}
+  {% set tracker_urls = all_pages | selectattr("model", "equalto", "tracker") | map(attribute="url") | list %}
+  {% set ns = namespace(pinned=[], open=[], done=[], stateful=0, tab="open", priority=false, resolved=false) %}
+  {% for p in nav.items %}
+    {% set state = (p.custom.state if p.custom else none) or "" %}
+    {% if p.custom and p.custom.priority %}{% set ns.priority = true %}{% endif %}
+    {% if p.url in tracker_urls %}
+      {% set ns.pinned = ns.pinned + [p] %}
+    {% elif state in done_states %}
+      {% set ns.done = ns.done + [p] %}
+      {% set ns.stateful = ns.stateful + 1 %}
+      {% if state == "resolved" %}{% set ns.resolved = true %}{% endif %}
+      {% if p.url == page.url %}{% set ns.tab = "done" %}{% endif %}
+    {% else %}
+      {% set ns.open = ns.open + [p] %}
+      {% if state %}{% set ns.stateful = ns.stateful + 1 %}{% endif %}
+    {% endif %}
+  {% endfor %}
+  {% set tabbed = ns.stateful > 0 %}
+  {# webdiff change: resolved bugs are closed, as in b0000 and the Live
+     counts. The tab keeps the value "done" for the CSS and the script. #}
+  {% set done_label = "Closed" if ns.resolved else "Done" %}
+
+  <details class="docs-nav-details"{% if nav.open %} open{% endif %}>
+    {# One text element beside the marker, so the line wraps as text on a
+       narrow screen instead of as a row of flex items. #}
+    <summary class="docs-nav-summary"><span class="docs-nav-summary__text">
+      {{- nav.title }} &mdash; {{ nav.items | length }} pages
+      {%- if tabbed %} <span class="docs-nav-summary__counts">&middot; {{ ns.open | length }} open &middot; {{ ns.done | length }} {{ done_label | lower }}</span>{% endif %}
+      {%- if nav.on_child %} &mdash; <span class="docs-nav-current">{{ page.title }}</span>{% endif -%}
+    </span></summary>
+    {% if tabbed %}
+    <nav class="docs-nav docs-nav--tabbed" aria-label="Section topics">
+      {% if ns.pinned %}
+      <p class="docs-nav-pinned">
+        <span class="docs-nav-pinned__label">Overview</span>
+        {% for p in ns.pinned %}<a href="{{ p.url }}" class="docs-nav-pill{% if p.url == page.url %} active{% endif %}"{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title or p.title }}</a>{% endfor %}
+      </p>
+      {% endif %}
+      <input type="radio" class="docs-nav-tab-input" name="docs-nav-tab" id="docs-nav-tab-open" value="open"{% if ns.tab == "open" %} checked{% endif %}>
+      <label class="docs-nav-tab" for="docs-nav-tab-open">Open <span class="docs-nav-tab__n">{{ ns.open | length }}</span></label>
+      <input type="radio" class="docs-nav-tab-input" name="docs-nav-tab" id="docs-nav-tab-done" value="done"{% if ns.tab == "done" %} checked{% endif %}>
+      <label class="docs-nav-tab" for="docs-nav-tab-done">{{ done_label }} <span class="docs-nav-tab__n">{{ ns.done | length }}</span></label>
+      {# A badge marks a state that differs from the tab: "open" on every
+         row of Open, or "done" on every row of Done, says nothing. #}
+      <ul class="docs-nav-list" data-tab="open">
+        {# Newest first: the open work a reader looks for is usually the
+           latest filed (b519 before b146). The file names carry the ID, so
+           the reverse of the URL order is the reverse of the ID order. #}
+        {% for p in ns.open | reverse %}{{ nav_row(p, page.url, (p.custom.state or "") != "open", ns.priority) }}{% else %}<li class="docs-nav-empty">No open pages.</li>{% endfor %}
+      </ul>
+      <ul class="docs-nav-list" data-tab="done">
+        {% for p in ns.done %}{{ nav_row(p, page.url, (p.custom.state or "") in ["superseded", "historical"], ns.priority) }}{% else %}<li class="docs-nav-empty">No {{ done_label | lower }} pages yet.</li>{% endfor %}
+      </ul>
+    </nav>
+    <script nonce="{{ nonce }}" src="{{ url('/theme/assets/js/section-nav.js') }}" defer></script>
+    {% else %}
+    <nav class="docs-nav" aria-label="Section topics">
+      {% for p in nav.plain %}
+      <a href="{{ p.url }}" class="docs-nav-pill{% if p.url == page.url %} active{% endif %}"{% if p.url == page.url %} aria-current="page"{% endif %}>{{ p.nav_title or p.title }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+  </details>
+{% endif %}

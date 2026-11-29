@@ -27,9 +27,40 @@ pub struct Cli {
     pub limit: Option<u32>,
     /// A regular expression of the URLs that the crawl does not request, for
     /// example `/private/`. It applies to the links and to the redirects.
-    /// Give the option one time for each expression.
-    #[clap(short, long, value_name = "REGEX", value_parser = parse_pattern)]
-    pub blacklist_url: Vec<String>,
+    /// Give the option one time for each expression. `--blacklist-url` is
+    /// the old name.
+    #[clap(
+        short = 'b',
+        long,
+        alias = "blacklist-url",
+        value_name = "REGEX",
+        value_parser = parse_pattern
+    )]
+    pub exclude: Vec<String>,
+    /// A regular expression of the URLs that the crawl requests: with the
+    /// option, the crawl requests only the URLs that match, and the start
+    /// URL. Give the option one time for each expression.
+    #[clap(long, value_name = "REGEX", value_parser = parse_pattern)]
+    pub include: Vec<String>,
+    /// The maximum number of requests that the crawl of each site sends at
+    /// the same time. The default is 16. A crawl needs 4 or more, and the
+    /// redirect check 1 or more. A low value is polite to a small server,
+    /// and a high value finishes a large site sooner.
+    #[clap(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
+    pub concurrency: Option<u16>,
+    /// The `User-Agent` header of each request. The default is
+    /// `webdiff/<version>`.
+    #[clap(long, value_name = "TEXT", value_parser = parse_user_agent)]
+    pub user_agent: Option<String>,
+    /// Do not respect `robots.txt`. By default, the crawl requests no URL
+    /// that `robots.txt` disallows for its user agent. Use it only for a
+    /// site that you operate.
+    #[clap(long)]
+    pub ignore_robots: bool,
+    /// Also start the crawl from the URLs of `/sitemap.xml` of the start
+    /// origin, so the crawl finds the pages that no link reaches.
+    #[clap(long)]
+    pub from_sitemap: bool,
     /// The maximum number of path segments in a URL that the crawl requests.
     /// `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`.
     /// The crawl always requests the start URL. 0 means no limit. With no
@@ -49,7 +80,21 @@ pub struct Cli {
     pub config: Option<std::path::PathBuf>,
 }
 
-/// Reads a pattern of `--blacklist-url`. It must be a valid regular
+/// Reads the value of `--user-agent`: a text that is a valid value of an
+/// HTTP header, with no control character.
+///
+/// # Errors
+///
+/// Returns a message for clap when the text is not a valid header value.
+pub fn parse_user_agent(text: &str) -> Result<String, String> {
+    webdiff::reqwest::header::HeaderValue::from_str(text)
+        .map(|_| text.to_owned())
+        .map_err(|_| {
+            "not a valid value of an HTTP header: it must have no control character".to_owned()
+        })
+}
+
+/// Reads a pattern of `--exclude` or `--include`. It must be a valid regular
 /// expression of the `regex` crate.
 fn parse_pattern(text: &str) -> Result<String, String> {
     regex::Regex::new(text)

@@ -617,3 +617,41 @@ fn the_message_names_each_result_with_its_count() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("the check found 2 broken."), "{stderr}");
 }
+
+#[test]
+fn the_redirect_check_takes_a_concurrency_of_1_and_the_user_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = url_file(dir.path());
+    let site = FixtureServer::start("site-b").unwrap();
+    let host = site.url();
+
+    let mut args = vec![
+        "--concurrency",
+        "1",
+        "--user-agent",
+        "redirect-check/1.0",
+        "redirects",
+        "--from",
+        &file,
+        "--host",
+        &host,
+        "--fail-on",
+        "none",
+    ];
+    args.extend(RULES);
+    let output = webdiff(&args);
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let requests = site.requests();
+    assert!(!requests.is_empty());
+    assert!(requests.iter().all(|request| {
+        request.headers.iter().any(|(name, value)| {
+            name.eq_ignore_ascii_case("user-agent") && value == "redirect-check/1.0"
+        })
+    }));
+}

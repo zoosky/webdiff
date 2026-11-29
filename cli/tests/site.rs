@@ -73,14 +73,14 @@ fn assert_known_differences(output: &Output, old: &FixtureServer, new: &FixtureS
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         stdout.contains(&format!(
-            "Compared 9 pages of {}/ with 9 pages of {}/.",
+            "Compared 8 pages of {}/ with 8 pages of {}/.",
             old.url(),
             new.url()
         )),
         "{stdout}"
     );
     assert!(
-        stdout.contains("Matched: 8. Missing: 1. New: 1."),
+        stdout.contains("Matched: 7. Missing: 1. New: 1."),
         "{stdout}"
     );
 }

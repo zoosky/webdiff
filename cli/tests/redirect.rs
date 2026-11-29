@@ -38,7 +38,8 @@ fn a_start_url_that_redirects_on_the_same_host_is_followed() {
     let output = webdiff(&["site", &old.url(), &start, "--format", "json"]);
 
     let report = report(&output);
-    assert_eq!(report["sites"]["new"]["pages"], 9);
+    // robots.txt disallows /private/.
+    assert_eq!(report["sites"]["new"]["pages"], 8);
     assert_eq!(report["summary"]["missing"], 1);
     assert_eq!(report["summary"]["new"], 1);
     // With no mapping rule, the old /de/produkte/ matches through the
@@ -125,6 +126,6 @@ fn a_start_host_name_that_resolves_to_loopback_is_crawled() {
     ]);
 
     let report = report(&output);
-    assert_eq!(report["sites"]["old"]["pages"], 9);
+    assert_eq!(report["sites"]["old"]["pages"], 8);
     assert_eq!(report["summary"]["missing"], 0);
 }

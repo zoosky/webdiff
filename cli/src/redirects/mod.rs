@@ -27,9 +27,6 @@ use crate::site::{check_output_dir, write_result};
 use report::Checked;
 use source::Source;
 
-/// The number of chains that the command checks at the same time.
-const CONCURRENCY: usize = crate::crawl::CONCURRENCY;
-
 /// The number of redirects that a check follows (see
 /// [`Options::max_steps`]).
 const MAX_STEPS: usize = 10;
@@ -81,8 +78,8 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     } else {
         TrailingSlash::Ignore
     });
-    let user = RegexSet::new(&cli.blacklist_url)
-        .map_err(|error| format!("The patterns of --blacklist-url are not valid: {error}."))?;
+    let user = RegexSet::new(&cli.exclude)
+        .map_err(|error| format!("The patterns of --exclude are not valid: {error}."))?;
     let source = Source::of(args.from);
     let old_urls = source::old_urls(&source, cli, &normalizer, &user).await?;
 
@@ -97,7 +94,7 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
         normalizer,
     };
 
-    // A URL that matches --blacklist-url gets no request.
+    // A URL that matches --exclude gets no request.
     let (skipped, old_urls): (Vec<Url>, Vec<Url>) = old_urls
         .into_iter()
         .partition(|old| user.is_match(requests.map(old).as_str()));
@@ -107,7 +104,7 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
     // --target, which the user named.
     let builder = ClientBuilder::new()
         .danger_accept_invalid_certs(cli.accept_invalid_certs)
-        .user_agent(concat!("webdiff/", env!("CARGO_PKG_VERSION")))
+        .user_agent(crate::crawl::user_agent(cli))
         .timeout(TIMEOUT);
     let trusted_target = (target.origin() != args.host.origin()).then_some(target);
     let (builder, guard) = guard::apply(
@@ -135,7 +132,7 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
                 Checked { old, chain }
             }
         })
-        .buffered(CONCURRENCY)
+        .buffered(crate::crawl::concurrency(cli))
         .collect()
         .await;
 

@@ -84,12 +84,22 @@ impl Sites {
     }
 }
 
-/// The paths that `server` received, sorted, each one time.
+/// The paths that `server` received, sorted, each one time, with no
+/// `/robots.txt`, which the crawl reads first.
 fn paths(server: &FixtureServer) -> Vec<String> {
-    let mut paths = server.requested_paths();
+    let mut paths = requests(server);
     paths.sort();
     paths.dedup();
     paths
+}
+
+/// The paths that `server` received, in order, with no `/robots.txt`.
+fn requests(server: &FixtureServer) -> Vec<String> {
+    server
+        .requested_paths()
+        .into_iter()
+        .filter(|path| path != "/robots.txt")
+        .collect()
 }
 
 #[test]
@@ -103,7 +113,8 @@ fn limit_stops_the_crawl_of_each_site_after_that_number_of_pages() {
     // and the two crawls match.
     assert_eq!(output.status.code(), Some(0), "{stderr}");
     for server in [&sites.old, &sites.new] {
-        assert_eq!(server.requested_paths(), ["/", "/a/one.html"], "{stderr}");
+        // robots.txt is no page, so the limit does not count it.
+        assert_eq!(requests(server), ["/", "/a/one.html"], "{stderr}");
     }
     assert!(
         stderr.contains("stopped at the limit of 2 pages (--limit). The comparison is partial."),
@@ -229,7 +240,7 @@ fn a_blacklist_url_that_matches_the_start_url_is_an_error() {
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("its start URL matches the pattern `/de/` of --blacklist-url"),
+        stderr.contains("its start URL matches the pattern `/de/` of --exclude"),
         "{stderr}"
     );
 }

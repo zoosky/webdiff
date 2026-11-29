@@ -1,7 +1,7 @@
 ---
 title: 'F0008: Control the crawl and reach a staging site'
 alias: f0008
-state: proposed
+state: in_progress
 priority: high
 complexity: medium
 dependencies: [b0005, f0002]
@@ -9,14 +9,18 @@ acceptance: []
 file_refs:
   - cli/src/options/args.rs
   - cli/src/main.rs
-  - cli/src/crawl.rs
-related: [f0007, b0012, b0013]
+  - cli/src/crawl/mod.rs
+  - cli/src/sitemap.rs
+  - cli/src/project/mod.rs
+  - cli/tests/crawl_controls.rs
+related: [f0007, b0012, b0013, b0020]
 uid: 01a21f0e-67be-730d-b328-e93cc97b81d2
 ---
 
 # F0008: Control the crawl and reach a staging site
 
-**Status:** Proposed
+**Status:** In progress. Step 1, the crawl controls, is done (PR #27).
+Step 2, the staging access, is open.
 **Priority:** P2
 **Dependencies:** b0005, f0002
 
@@ -61,16 +65,19 @@ yet.
 ### Concurrency
 
 Since b0013, the crawl of each site sends at most 16 requests at the same
-time (`crawl::CONCURRENCY` in `cli/src/crawl.rs`). Without a limit, the
+time (`crawl::CONCURRENCY` in `cli/src/crawl/mod.rs`). Without a limit, the
 crawl opened a new TCP connection for almost each request.
 `--concurrency <N>` makes the limit a setting:
 
-- The default stays 16. N must be 1 or more. A value of 0 is a usage error
-  (exit status 2).
+- The default stays 16. A crawl needs 4 or more: it refuses a smaller
+  value with exit status 2 (b0020). The redirect check of
+  `webdiff redirects` has no crawl, so it accepts 1 or more.
 - The limit applies to each crawl. `webdiff site` crawls two sites at the
   same time, so it sends up to N requests to each host, and 2 × N in total.
-- No value of N can lose a page: the CLI collects each page in a callback
-  of `spider`, in the crawl task of the page, with no channel (b0012).
+- The collector of the CLI loses no page: it collects each page in a
+  callback of `spider`, in the crawl task of the page, with no channel
+  (b0012). But with N below 4, `spider` stops before it reaches each page
+  (b0020).
 - With a limit of N, a crawl opens about N connections for each site. b0013
   measured 4, 16 to 17, and 69 to 72 connections for N = 4, 16, and 64.
 - With N = 1, `spider` 2.54.2 crawled only 22 of the 1,021 pages of a
@@ -81,19 +88,44 @@ crawl opened a new TCP connection for almost each request.
 - The project file (f0007) can set the concurrency for each site, for
   example 4 for a staging host and 16 for the old production site.
 
+## Plan
+
+The user decided these points on 2026-11-29:
+
+- **Two steps, two pull requests.**
+  1. Crawl controls: `--concurrency`, `--user-agent`, the respect for
+     `robots.txt`, `--include` and `--exclude`, and `--from-sitemap`, also
+     as keys of the `crawl` section of the project file (f0007).
+  2. Staging access: `--header`, `--cookie`, and `--resolve`, and the
+     settings of one site in the project file.
+- **robots.txt:** the crawl respects it by default. `--ignore-robots`
+  disables it, for a site that you operate.
+- **`--exclude`** is the name of the option of b0005, and `--blacklist-url`
+  stays as an alias, so no script breaks. `--include <REGEX>` crawls only
+  the URLs that match, and the start URL.
+- **The settings of one site** are in the project file only:
+  `sites.old.crawl` and `sites.new.crawl` override `crawl` for that site.
+  The options of the command line apply to both sites.
+- `--basic-auth` of the proposal is not necessary: a URL with credentials
+  and `basic_auth` of the project file (f0007) give Basic Auth. The crawl
+  sends it only for the start URL (b0021). That bug must be fixed before
+  step 2.
+
 ## Acceptance criteria
 
-- [ ] Each flag has a test against the fixture server (f0002).
-- [ ] With `--concurrency 4`, a crawl of the generated sites of 1,000
+- [ ] Each flag has a test against the fixture server (f0002). Step 1:
+      done in `cli/tests/crawl_controls.rs`. Step 2: open.
+- [x] With `--concurrency 4`, a crawl of the generated sites of 1,000
       articles uses at most 8 connections for each site
       (`FixtureServer::connections`).
-- [ ] With `--concurrency 256`, a crawl of the same sites loses no page, and
+- [x] With `--concurrency 256`, a crawl of the same sites loses no page, and
       gives the counts of `generated::generate`.
-- [ ] `--concurrency 0` exits with status 2 and an error message.
-- [ ] `--concurrency 1` crawls all pages of the generated sites, or exits
-      with status 2 and an error message.
+- [x] `--concurrency 0` exits with status 2 and an error message.
+- [x] `--concurrency 1` crawls all pages of the generated sites, or exits
+      with status 2 and an error message. It exits with status 2: with
+      fewer than 4, `spider` 2.54.2 loses pages (b0020).
 - [x] A crawl with `--limit 10` sends no more than 10 page requests (b0005,
       tested with `--limit 2`).
 - [ ] `--resolve` reaches a fixture host name that has no DNS entry.
-- [ ] Without `--ignore-robots`, the crawl requests no path that
+- [x] Without `--ignore-robots`, the crawl requests no path that
       `robots.txt` disallows.

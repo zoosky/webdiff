@@ -83,7 +83,7 @@ struct Rules<'a> {
     /// True when a proxy name has no answer yet. Then the policy cannot tell
     /// if an IP address is an address of a proxy.
     proxy_pending: bool,
-    /// The patterns of `--blacklist-url` (b0005).
+    /// The patterns of `--exclude` (b0005).
     user: &'a RegexSet,
 }
 
@@ -107,7 +107,7 @@ struct Rules<'a> {
 /// - A redirect to an IP address while a proxy name has no answer, and a
 ///   redirect to an other port or scheme of a start host with no answer.
 ///   Then the policy does not have the facts for a decision.
-/// - A redirect to a URL that matches a pattern of `--blacklist-url`, also
+/// - A redirect to a URL that matches a pattern of `--exclude`, also
 ///   on the start service.
 fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect {
     if chain > rules.limit {
@@ -117,7 +117,7 @@ fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect 
         return Redirect::Refuse("a redirect to a scheme other than http and https");
     }
     if rules.user.is_match(target.as_str()) {
-        return Redirect::Refuse("a redirect to a URL that matches --blacklist-url");
+        return Redirect::Refuse("a redirect to a URL that matches --exclude");
     }
     if same_service(rules.start, target)
         || rules
@@ -217,7 +217,7 @@ pub(super) struct Context<'a> {
     pub(super) proxy_hosts: &'a [String],
     /// The record of the resolver.
     pub(super) learned: &'a Record,
-    /// The patterns of `--blacklist-url`.
+    /// The patterns of `--exclude`.
     pub(super) user: &'a RegexSet,
 }
 
@@ -556,7 +556,7 @@ mod tests {
         // The patterns of `decide`: `/logout`. Also on the start service.
         assert_eq!(
             first("https://www.old.example/", "https://www.old.example/logout"),
-            Redirect::Refuse("a redirect to a URL that matches --blacklist-url")
+            Redirect::Refuse("a redirect to a URL that matches --exclude")
         );
         assert_eq!(
             first("https://www.old.example/", "https://www.old.example/login"),

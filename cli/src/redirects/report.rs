@@ -20,7 +20,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub struct Input<'a> {
     /// The source of the old URLs, as `--from` named it, for a message.
     pub source: String,
-    /// The number of old URLs that match `--blacklist-url`, which got no
+    /// The number of old URLs that match `--exclude`, which got no
     /// request.
     pub skipped: usize,
     /// The origin that received the requests (`--host`).
@@ -199,7 +199,7 @@ pub fn text(input: &Input<'_>, checked: &[Checked]) -> String {
     if input.skipped > 0 {
         let _ = writeln!(
             out,
-            "The check sent no request for {}, because of --blacklist-url.",
+            "The check sent no request for {}, because of --exclude.",
             entries(input.skipped, "old URL")
         );
     }

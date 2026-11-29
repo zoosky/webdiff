@@ -16,7 +16,7 @@ use std::process::ExitCode;
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let mut cli = Cli::parse();
+    let cli = Cli::parse();
 
     if cli.verbose {
         use env_logger::Env;
@@ -36,37 +36,7 @@ async fn main() -> ExitCode {
     // line overrides the same value of the file.
     let project = match cli.config.clone() {
         Some(path) => match project::load(&path) {
-            Ok(project) => {
-                if project.crawl.accept_invalid_certs == Some(true) && !cli.accept_invalid_certs {
-                    eprintln!(
-                        "webdiff: the project file {} disables the check of TLS certificates (crawl.accept_invalid_certs).",
-                        path.display()
-                    );
-                }
-                // A file from an other person can send the requests to an
-                // address of its choice, so the user must see it.
-                if let Some(resolve) = &project.crawl.resolve
-                    && cli.resolve.is_empty()
-                {
-                    for entry in resolve {
-                        let addresses: Vec<String> =
-                            entry.addresses.iter().map(ToString::to_string).collect();
-                        eprintln!(
-                            "webdiff: the project file {} sends the requests for {} to {} (crawl.resolve).",
-                            path.display(),
-                            entry.host,
-                            addresses.join(", ")
-                        );
-                    }
-                }
-                if project.crawl.ignore_robots == Some(true) && !cli.ignore_robots {
-                    eprintln!(
-                        "webdiff: the project file {} disables the respect for robots.txt (crawl.ignore_robots).",
-                        path.display()
-                    );
-                }
-                project
-            }
+            Ok(project) => project,
             Err(message) => {
                 eprintln!("{message}");
                 return ExitCode::from(2);
@@ -74,16 +44,22 @@ async fn main() -> ExitCode {
         },
         None => project::Project::default(),
     };
-    project.apply_crawl(&mut cli);
-    if let Err(message) = check_resolve(&cli.resolve) {
-        eprintln!("{message}");
-        return ExitCode::from(2);
-    }
 
     // The exit status of f0006: 0 for no result over the thresholds, 1 for
     // a result over them, 2 for a failed run.
     let result = match &command {
-        Commands::Page { url1, url2 } => page::run(&cli, url1, url2).await.map(|()| false),
+        Commands::Page { url1, url2 } => {
+            if !cli.old_headers.is_empty() || !cli.old_cookies.is_empty() {
+                eprintln!(
+                    "--old-header and --old-cookie are for the old site of `webdiff site` and `webdiff redirects`. `webdiff page` has one site: use --header and --cookie."
+                );
+                return ExitCode::from(2);
+            }
+            match site_options(&project, &cli, &[(None, None)]) {
+                Ok(options) => page::run(&options[0], url1, url2).await.map(|()| false),
+                Err(message) => Err(message),
+            }
+        }
         Commands::Site {
             old,
             new,
@@ -114,7 +90,10 @@ async fn main() -> ExitCode {
                     return ExitCode::from(2);
                 }
             };
+            let placeholder = cli.clone();
             let args = site::SiteArgs {
+                old_options: &placeholder,
+                new_options: &placeholder,
                 old: &old,
                 new: &new,
                 rules: &rules,
@@ -124,7 +103,26 @@ async fn main() -> ExitCode {
                 output,
                 fail_on: &fail_on,
             };
-            site::run(&cli, &args).await
+            let options = match site_options(
+                &project,
+                &cli,
+                &[
+                    (Some(project::Site::Old), Some(&old)),
+                    (Some(project::Site::New), Some(&new)),
+                ],
+            ) {
+                Ok(options) => options,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::from(2);
+                }
+            };
+            let args = site::SiteArgs {
+                old_options: &options[0],
+                new_options: &options[1],
+                ..args
+            };
+            site::run(&args).await
         }
         Commands::Redirects {
             from,
@@ -178,7 +176,9 @@ async fn main() -> ExitCode {
                         RedirectClass::NotPermanent,
                     ]
                 });
+            let placeholder = cli.clone();
             let args = redirects::RedirectArgs {
+                source_options: &placeholder,
                 from: &from,
                 host: &host,
                 target: target.as_ref(),
@@ -190,7 +190,38 @@ async fn main() -> ExitCode {
                 output,
                 fail_on: &fail_on,
             };
-            redirects::run(&cli, &args).await
+            // The source of the old URLs is the old site, and the check goes
+            // to --host, the new site.
+            let source = webdiff::url::Url::parse(&from)
+                .ok()
+                .filter(|url| matches!(url.scheme(), "http" | "https"));
+            let unused = source
+                .as_ref()
+                .is_none_or(|source| source.origin() == host.origin());
+            if unused && (!cli.old_headers.is_empty() || !cli.old_cookies.is_empty()) {
+                eprintln!(
+                    "webdiff: --old-header and --old-cookie have no effect: the source of the old URLs is a file, or it is on the origin of --host."
+                );
+            }
+            let options = match site_options(
+                &project,
+                &cli,
+                &[
+                    (Some(project::Site::Old), source.as_ref()),
+                    (Some(project::Site::New), Some(&host)),
+                ],
+            ) {
+                Ok(options) => options,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::from(2);
+                }
+            };
+            let args = redirects::RedirectArgs {
+                source_options: &options[0],
+                ..args
+            };
+            redirects::run(&options[1], &args).await
         }
         Commands::Init { .. } => Ok(false),
     };
@@ -244,14 +275,97 @@ fn with_site_credentials(
     host
 }
 
-/// Checks the entries of `--resolve`: each host one time. Through a proxy,
-/// the proxy resolves the names, so a message on stderr says that the
-/// entries can have no effect.
+/// The options of each site that a command uses (f0008), in the order of
+/// `used`. Each entry is a site, or `None` for `webdiff page`, and the URL
+/// that the options are for (see `Project::cli_for`).
+///
+/// A message on stderr names each setting of the project file that disables
+/// a check or sends the requests to an address, one time. A project file can
+/// come from an other person, so the user must see it. Through a proxy, a
+/// message says that `--resolve` has no effect.
 ///
 /// # Errors
 ///
-/// Returns a message for the user when a host comes two times. The resolver
-/// would use only the first entry.
+/// Returns a message for the user when a host comes two times in the
+/// entries of `--resolve` of one site. The resolver would use only the
+/// first entry.
+fn site_options(
+    project: &project::Project,
+    cmd: &options::Cli,
+    used: &[(Option<project::Site>, Option<&webdiff::url::Url>)],
+) -> Result<Vec<options::Cli>, String> {
+    let mut notices: Vec<String> = Vec::new();
+    let mut options = Vec::new();
+    for (site, start) in used {
+        let cli = project.cli_for(*site, cmd, *start);
+        check_resolve(&cli.resolve)?;
+        if let Some(path) = &cmd.config {
+            for notice in file_notices(path, project, *site, &cli, cmd) {
+                if !notices.contains(&notice) {
+                    eprintln!("{notice}");
+                    notices.push(notice);
+                }
+            }
+        }
+        options.push(cli);
+    }
+    if options.iter().any(|cli| !cli.resolve.is_empty()) && !guard::proxy_hosts().is_empty() {
+        eprintln!(
+            "webdiff: a proxy is set, and a proxy resolves the host names itself. So --resolve has no effect for the requests through the proxy."
+        );
+    }
+    Ok(options)
+}
+
+/// The messages for the settings of the project file at `path` that `cli`,
+/// the options of `site`, has and `cmd`, the command line, does not set. A
+/// message names the section of the setting, for example `sites.new.crawl`.
+fn file_notices(
+    path: &std::path::Path,
+    project: &project::Project,
+    site: Option<project::Site>,
+    cli: &options::Cli,
+    cmd: &options::Cli,
+) -> Vec<String> {
+    let own = site.map(|site| project.section(site));
+    let key = |own_sets: fn(&project::Crawl) -> bool| match (site, own.is_some_and(own_sets)) {
+        (Some(project::Site::Old), true) => "sites.old.crawl",
+        (Some(project::Site::New), true) => "sites.new.crawl",
+        _ => "crawl",
+    };
+    let file = path.display();
+    let mut notices = Vec::new();
+    if cli.accept_invalid_certs && !cmd.accept_invalid_certs {
+        let key = key(|crawl| crawl.accept_invalid_certs.is_some());
+        notices.push(format!(
+            "webdiff: the project file {file} disables the check of TLS certificates ({key}.accept_invalid_certs)."
+        ));
+    }
+    if cmd.resolve.is_empty() {
+        let key = key(|crawl| crawl.resolve.is_some());
+        for entry in &cli.resolve {
+            let addresses: Vec<String> = entry.addresses.iter().map(ToString::to_string).collect();
+            notices.push(format!(
+                "webdiff: the project file {file} sends the requests for {} to {} ({key}.resolve).",
+                entry.host,
+                addresses.join(", ")
+            ));
+        }
+    }
+    if cli.ignore_robots && !cmd.ignore_robots {
+        let key = key(|crawl| crawl.ignore_robots.is_some());
+        notices.push(format!(
+            "webdiff: the project file {file} disables the respect for robots.txt ({key}.ignore_robots)."
+        ));
+    }
+    notices
+}
+
+/// Checks the entries of `--resolve` of one site: each host one time.
+///
+/// # Errors
+///
+/// Returns a message for the user when a host comes two times.
 fn check_resolve(resolve: &[options::access::Resolve]) -> Result<(), String> {
     for (index, entry) in resolve.iter().enumerate() {
         if resolve[..index]
@@ -259,15 +373,10 @@ fn check_resolve(resolve: &[options::access::Resolve]) -> Result<(), String> {
             .any(|other| other.host == entry.host)
         {
             return Err(format!(
-                "The host {} comes two times in --resolve. Give one entry for each host, with more than one address separated by commas.",
+                "The host {} comes two times in --resolve, or in the key resolve of the project file. Give one entry for each host, with more than one address separated by commas.",
                 entry.host
             ));
         }
-    }
-    if !resolve.is_empty() && !guard::proxy_hosts().is_empty() {
-        eprintln!(
-            "webdiff: a proxy is set, and a proxy resolves the host names itself. So --resolve has no effect for the requests through the proxy."
-        );
     }
     Ok(())
 }

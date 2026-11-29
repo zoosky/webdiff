@@ -82,23 +82,6 @@ impl Access {
     }
 }
 
-/// The headers of `cli` with no credentials, and `basic`, the Basic Auth of
-/// a start URL. The source of `webdiff redirects` on an other origin than
-/// `--host` gets them: the credential headers and the cookies are for
-/// `--host`. The user gave `basic` with the URL of the source, so it stays.
-pub fn access_public(cli: &Cli, basic: Option<HeaderValue>) -> Access {
-    let mut access = Access::default();
-    for header in cli.headers.iter().filter(|header| !header.is_credential()) {
-        access
-            .public
-            .append(header.name.clone(), header.value.clone());
-    }
-    if let Some(basic) = basic {
-        access.private.insert(AUTHORIZATION, basic);
-    }
-    access
-}
-
 /// The headers of `cli`, with `basic`, the Basic Auth of a start URL (see
 /// [`split`]). The cookies of `--cookie` are one `Cookie` header. Each value
 /// is sensitive, so no log shows it.
@@ -132,7 +115,7 @@ pub fn access(cli: &Cli, basic: Option<HeaderValue>) -> Result<Access, String> {
     if let Some(basic) = basic {
         if access.private.contains_key(AUTHORIZATION) {
             return Err(
-                "the start URL has a user name or a password, and --header gives an Authorization header. Give the credentials one time"
+                "the start URL has a user name or a password, and an Authorization header comes too. Give the credentials one time"
                     .to_owned(),
             );
         }
@@ -141,7 +124,8 @@ pub fn access(cli: &Cli, basic: Option<HeaderValue>) -> Result<Access, String> {
     if !cli.cookies.is_empty() {
         if access.private.contains_key(COOKIE) {
             return Err(
-                "give the cookies with --cookie or with a Cookie header, not both".to_owned(),
+                "the cookies come as a cookie option and as a Cookie header. Give them in one form only, not both"
+                    .to_owned(),
             );
         }
         // `parse_cookie` checked each cookie, so the joined text is valid.

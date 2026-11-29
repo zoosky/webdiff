@@ -350,7 +350,17 @@ fn the_file_cannot_disable_the_certificate_check_with_no_sign() {
     )
     .unwrap();
 
-    let output = webdiff_in(dir.path(), &["site", "--config", "webdiff.yml"]);
+    // The notice comes for the options that a crawl uses.
+    let output = webdiff_in(
+        dir.path(),
+        &[
+            "site",
+            "http://127.0.0.1:9/",
+            "http://127.0.0.1:9/",
+            "--config",
+            "webdiff.yml",
+        ],
+    );
 
     assert!(
         stderr(&output)

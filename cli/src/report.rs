@@ -69,6 +69,8 @@ pub struct Site {
     /// The number of crawled URLs on other hosts, which the comparison
     /// ignores.
     pub other_hosts: usize,
+    /// The page limit of the crawl of the site, or `null`.
+    pub limit: Option<u32>,
     /// True when the crawl stopped at `--limit`. Then the comparison is
     /// partial: a page that the crawl did not reach shows as missing or new.
     pub limit_reached: bool,
@@ -81,7 +83,8 @@ pub struct Options {
     pub rules: Vec<String>,
     /// `ignore` or `keep`: the rule for a trailing slash.
     pub trailing_slash: &'static str,
-    /// The page limit of `--limit` for each crawl, or `null`.
+    /// The page limit of both crawls, or `null` when there is none or when
+    /// each site has its own limit (see `Site::limit`).
     pub limit: Option<u32>,
 }
 
@@ -146,8 +149,10 @@ pub struct Input<'a> {
     /// The start URL and the inventory of the new site, and true when its
     /// crawl stopped at `--limit`.
     pub new: (&'a Url, &'a Inventory, bool),
-    /// The page limit of `--limit`.
-    pub limit: Option<u32>,
+    /// The page limits of the crawls of the old site and of the new site.
+    /// The section of a site in the project file can give each site its own
+    /// limit (f0008).
+    pub limits: (Option<u32>, Option<u32>),
     /// The mapping rules, in their text form.
     pub rules: Vec<String>,
     /// True for `--strict-trailing-slash`.
@@ -161,13 +166,16 @@ pub struct Input<'a> {
 impl Report {
     /// The report of `comparison`.
     pub fn new(input: Input<'_>, comparison: &Comparison) -> Self {
-        let site = |(start, inventory, limit_reached): (&Url, &Inventory, bool), pages| Site {
-            start: shown(start),
-            origin: shown(inventory.origin()),
-            pages,
-            other_hosts: inventory.other_hosts().len(),
-            limit_reached,
-        };
+        let site =
+            |(start, inventory, limit_reached): (&Url, &Inventory, bool), pages, limit| Site {
+                start: shown(start),
+                origin: shown(inventory.origin()),
+                pages,
+                other_hosts: inventory.other_hosts().len(),
+                limit,
+                limit_reached,
+            };
+        let (old_limit, new_limit) = input.limits;
         Self {
             schema_version: SCHEMA_VERSION,
             tool: Tool {
@@ -176,8 +184,8 @@ impl Report {
             },
             command: "site",
             sites: Sites {
-                old: site(input.old, comparison.old_pages),
-                new: site(input.new, comparison.new_pages),
+                old: site(input.old, comparison.old_pages, old_limit),
+                new: site(input.new, comparison.new_pages, new_limit),
             },
             options: Options {
                 rules: input.rules,
@@ -186,7 +194,7 @@ impl Report {
                 } else {
                     "ignore"
                 },
-                limit: input.limit,
+                limit: (old_limit == new_limit).then_some(old_limit).flatten(),
             },
             summary: Summary {
                 matched: comparison.matched.len(),

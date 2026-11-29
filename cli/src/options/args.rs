@@ -6,7 +6,7 @@ use clap::Parser;
 /// With no arguments, the program prints the help and exits with status 2.
 /// With options but no subcommand, clap gives a usage error, also with
 /// status 2 (b0007).
-#[derive(Parser)]
+#[derive(Parser, Clone)]
 #[clap(author, version, about, long_about = None, arg_required_else_help = true)]
 pub struct Cli {
     /// Build main sub commands
@@ -64,14 +64,25 @@ pub struct Cli {
     /// An HTTP header for each request, as `Name: value`, for example
     /// `X-Debug: 1`. Give the option one time for each header. With an
     /// `Authorization` or a `Cookie` header, the crawl stays on the origin of
-    /// its start URL.
+    /// its start URL. Such a header goes only to the new site, and an other
+    /// header goes to both sites.
     #[clap(short = 'H', long = "header", value_name = "NAME: VALUE", value_parser = super::access::Secret(super::access::parse_header))]
     pub headers: Vec<super::access::Header>,
-    /// A cookie for each request, as `name=value`. Give the option one time
-    /// for each cookie. With a cookie, the crawl stays on the origin of its
-    /// start URL.
+    /// A cookie for each request to the new site, as `name=value`. Give the
+    /// option one time for each cookie. With a cookie, the crawl stays on
+    /// the origin of its start URL.
     #[clap(long = "cookie", value_name = "NAME=VALUE", value_parser = super::access::Secret(super::access::parse_cookie))]
     pub cookies: Vec<String>,
+    /// An HTTP header for each request to the old site, as `Name: value`.
+    /// The old site of a CMS migration often needs other credentials than
+    /// the new site. It replaces a `--header` with the same name. Give the
+    /// option one time for each header.
+    #[clap(long = "old-header", value_name = "NAME: VALUE", value_parser = super::access::Secret(super::access::parse_header))]
+    pub old_headers: Vec<super::access::Header>,
+    /// A cookie for each request to the old site, as `name=value`. Give the
+    /// option one time for each cookie.
+    #[clap(long = "old-cookie", value_name = "NAME=VALUE", value_parser = super::access::Secret(super::access::parse_cookie))]
+    pub old_cookies: Vec<String>,
     /// The address of a host with no DNS entry, as in curl, for example
     /// `staging.example:443:10.0.0.5`. The address applies to each port of
     /// the host. Give the option one time for each host.

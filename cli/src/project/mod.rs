@@ -21,6 +21,7 @@
 //!     to: /de/products/
 //! ```
 
+mod apply;
 mod reader;
 mod sections;
 
@@ -31,6 +32,7 @@ use webdiff::url::Url;
 use yqr::fidelity::Path as NodePath;
 
 use crate::options::sub_command::{FailClass, Format, RedirectClass};
+pub use apply::Site;
 use reader::{Node, Reader};
 use sections::{read_crawl, read_redirects, read_rule, read_site, read_site_section};
 
@@ -55,6 +57,10 @@ pub struct Project {
     pub old: Option<Url>,
     /// The start URL of the new site, with its `basic_auth`.
     pub new: Option<Url>,
+    /// The `crawl` section of the old site, `sites.old.crawl`.
+    pub old_crawl: Crawl,
+    /// The `crawl` section of the new site, `sites.new.crawl`.
+    pub new_crawl: Crawl,
     /// The mapping rules, in order.
     pub map: Option<Vec<MapRule>>,
     /// The crawl settings.
@@ -66,7 +72,7 @@ pub struct Project {
 }
 
 /// The `crawl` section: the global crawl options.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Crawl {
     /// `--limit`.
     pub limit: Option<u32>,
@@ -130,59 +136,6 @@ pub struct RedirectsSection {
     pub output: Option<PathBuf>,
     /// `--fail-on`.
     pub fail_on: Option<Vec<RedirectClass>>,
-}
-
-impl Project {
-    /// Gives `cli` the values of the `crawl` section that its options do
-    /// not set. A flag of the command line can only turn a switch on, so
-    /// `tld: true` in the file stays on.
-    pub fn apply_crawl(&self, cli: &mut crate::options::Cli) {
-        cli.limit = cli.limit.or(self.crawl.limit);
-        cli.delay = cli.delay.or(self.crawl.delay_ms);
-        cli.depth = cli.depth.or(self.crawl.depth);
-        cli.tld |= self.crawl.tld.unwrap_or(false);
-        cli.accept_invalid_certs |= self.crawl.accept_invalid_certs.unwrap_or(false);
-        if cli.exclude.is_empty()
-            && let Some(exclude) = &self.crawl.exclude
-        {
-            cli.exclude.clone_from(exclude);
-        }
-        if cli.include.is_empty()
-            && let Some(include) = &self.crawl.include
-        {
-            cli.include.clone_from(include);
-        }
-        cli.concurrency = cli.concurrency.or(self.crawl.concurrency);
-        if cli.user_agent.is_none() {
-            cli.user_agent.clone_from(&self.crawl.user_agent);
-        }
-        cli.ignore_robots |= self.crawl.ignore_robots.unwrap_or(false);
-        cli.from_sitemap |= self.crawl.from_sitemap.unwrap_or(false);
-        // The cookies are one setting, also when they come as a `Cookie`
-        // header. A cookie of the command line replaces each cookie of the
-        // file, so the two do not give the error "not both".
-        let is_cookie = |header: &crate::options::access::Header| {
-            header.name == webdiff::reqwest::header::COOKIE
-        };
-        let cli_cookie = !cli.cookies.is_empty() || cli.headers.iter().any(is_cookie);
-        if cli.headers.is_empty()
-            && let Some(headers) = &self.crawl.headers
-        {
-            cli.headers = headers
-                .iter()
-                .filter(|header| !(cli_cookie && is_cookie(header)))
-                .cloned()
-                .collect();
-        }
-        if !cli_cookie && let Some(cookies) = &self.crawl.cookie {
-            cli.cookies.clone_from(cookies);
-        }
-        if cli.resolve.is_empty()
-            && let Some(resolve) = &self.crawl.resolve
-        {
-            cli.resolve.clone_from(resolve);
-        }
-    }
 }
 
 /// Reads the project file at `path`.
@@ -259,11 +212,13 @@ fn read_project(reader: &Reader<'_>, root: &Node<'_>) -> Result<Project, String>
         match key {
             "sites" => {
                 for (site, node) in reader.mapping(&node, &["old", "new"])? {
-                    let url = read_site(reader, &node)?;
+                    let (url, crawl) = read_site(reader, &node)?;
                     if site == "old" {
                         project.old = Some(url);
+                        project.old_crawl = crawl;
                     } else {
                         project.new = Some(url);
+                        project.new_crawl = crawl;
                     }
                 }
             }

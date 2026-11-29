@@ -4,7 +4,7 @@ uid: 01a2264b-a00e-72b0-bc28-72b474449322
 alias: b0021
 state: resolved
 affects: cli
-fixed_in: ""
+fixed_in: 'PR #28'
 file_refs:
   - cli/src/crawl/mod.rs
   - cli/src/crawl/credentials.rs
@@ -14,7 +14,7 @@ related: [f0007, f0008, b0011]
 
 # B0021: A crawl sends no Basic Auth after the start URL
 
-**Status:** Resolved (2026-11-29)
+**Status:** Resolved (2026-11-29, PR #28)
 **Priority:** P2. A staging site behind Basic Auth is a usual target of a
 migration check, and the crawl of such a site gets HTTP 401 for each page
 after the start URL.

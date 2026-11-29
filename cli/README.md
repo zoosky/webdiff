@@ -49,8 +49,8 @@ format, and nothing to stdout. The logs of `--verbose` go to stderr, so stdout h
 
 ### HTML report
 
-`--format html` writes one self-contained HTML page for a person who does not read JSON, for example a project
-manager, an editor, or a member of the SEO team. Open it in a browser, or send it as a file:
+`--format html` writes one self-contained HTML page for a person who does not read JSON. Examples are a project
+manager, an editor, or a member of the SEO team. Open the page in a browser, or send it as a file:
 
 ```bash
 webdiff site https://www.old.example/ https://www.new.example/ --format html --output report.html
@@ -58,13 +58,19 @@ webdiff site https://www.old.example/ https://www.new.example/ --format html --o
 
 - A summary gives the count of each result class, and which classes of `--fail-on` make the check fail.
 - A check box for each class shows or hides its results. The filter needs no script.
-- A table for each check: the missing pages, the new pages, the SEO differences of each field, the SEO
-  problems of the new site, and the matched pages. Each status is a text, not only a color.
+- A table for each check:
+  - the missing pages and the new pages,
+  - the SEO differences of each field, and the SEO problems of the new site,
+  - the matched pages.
+
+  Each status is a text, not only a color.
 - The content diffs, as on the content diff page (see [Content diff page](#content-diff-page)).
 
 The page has inline CSS and no script, and it loads nothing, so it opens with no network access. Each table
-shows at most 1,000 rows, and each content section at most 500 page pairs. The JSON report lists all of
-them. The exit status is the same as with the other formats.
+shows at most 1,000 rows, and each content section at most 500 page pairs. An SEO problem shows at most 20
+pages, and the mojibake section at most 200 pages with 5 findings each. The JSON report lists all of them.
+The filter hides sections only on a screen, so a printed report has all sections. The exit status is the
+same as with the other formats.
 
 ### SEO metadata
 

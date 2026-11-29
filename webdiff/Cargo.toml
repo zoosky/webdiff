@@ -48,8 +48,9 @@ quick-xml = { version = "0.41", optional = true, features = ["escape-html"] }
 # The crate has no dependencies with these features.
 similar = { version = "3", optional = true, default-features = false, features = ["std", "text", "inline"] }
 # The templates of the HTML pages of a site comparison (the feature `html`):
-# the content diff page of f0010. The templates read the serialized report,
-# so `serde` is on. f0003 decided on MiniJinja 3 for the report templates.
+# the content diff page of f0010 and the HTML report of f0014. The templates
+# read the serialized report, so `serde` is on. f0003 decided on MiniJinja 3
+# for the report templates.
 # `multi_template` gives `include`, for the partials that the pages share.
 minijinja = { version = "3", optional = true, default-features = false, features = ["serde", "builtins", "multi_template"] }
 # The crawler of the module `webdiff::crawl` (the feature `crawl`).
@@ -96,9 +97,10 @@ seo = ["dep:lol_html", "dep:serde_json", "dep:quick-xml"]
 # the text of an old page with its new page, and the check for mojibake
 # (f0010).
 content = ["dep:lol_html", "dep:quick-xml", "dep:similar"]
-# The HTML pages of a site comparison: `site::Report::content_html`, the page
-# that marks the changed words of each page pair (f0010). The HTML report of
-# f0014 will use it too.
+# The HTML pages of a site comparison: the HTML report
+# (`site::Report::to_html`, f0014), and the content diff page
+# (`site::Report::content_html`, f0010), which marks the changed words of
+# each page pair.
 html = ["crawl", "seo", "content", "dep:minijinja"]
 
 # docs.rs builds the API docs with each feature, so they show `webdiff::seo`.

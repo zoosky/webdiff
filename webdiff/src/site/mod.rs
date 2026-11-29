@@ -12,7 +12,8 @@
 //! - their `robots.txt` files and their sitemaps.
 //!
 //! The [`Report`] has the results, as JSON ([`Report::to_json`]) or as text
-//! ([`Report::text`]).
+//! ([`Report::text`]). With the feature `html`, it also gives the HTML report
+//! (`Report::to_html`) and the content diff page (`Report::content_html`).
 //!
 //! # Example
 //!
@@ -489,39 +490,6 @@ impl Report {
     /// describes the schema. Each URL hides its password.
     pub fn to_json(&self) -> String {
         json::json(self)
-    }
-
-    /// The content diff page: one self-contained HTML page with the page
-    /// pairs whose text differs, and the mojibake of the new site (f0010).
-    /// It marks the removed and the added words of each changed line. It
-    /// has inline CSS, and it loads nothing. Each URL hides its password.
-    /// Each section has at most [`MAX_PAGE_PAIRS`] pairs, and the JSON report
-    /// has all of them.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::Template`] when the template does not render, which
-    /// is a defect of webdiff.
-    #[cfg(feature = "html")]
-    pub fn content_html(&self) -> Result<String, Error> {
-        html::content(self)
-    }
-
-    /// The HTML report: one self-contained HTML page with all results, for a
-    /// person who does not read JSON (f0014). It has a summary with the
-    /// count and the status of each result class, a filter for each class,
-    /// and a table for each check. It has the content diffs of
-    /// [`Report::content_html`] too. It has inline CSS and no script, and it
-    /// loads nothing. Each URL hides its password. Each table has at most
-    /// [`MAX_TABLE_ROWS`] rows, and the JSON report has all of them.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::Template`] when the template does not render, which
-    /// is a defect of webdiff.
-    #[cfg(feature = "html")]
-    pub fn to_html(&self) -> Result<String, Error> {
-        html::report(self)
     }
 
     /// The text summary: a header line, the notes about the crawls, one line

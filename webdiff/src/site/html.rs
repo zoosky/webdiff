@@ -26,6 +26,17 @@ pub const MAX_PAGE_PAIRS: usize = 500;
 /// the matched pages. The JSON report lists all of them.
 pub const MAX_TABLE_ROWS: usize = 1000;
 
+/// The limit of the pages of one SEO problem in the HTML report, for example
+/// of the pages with the same title.
+const MAX_ROW_PAGES: usize = 20;
+
+/// The limit of the findings of one page with mojibake in an HTML page.
+const MAX_PAGE_FINDINGS: usize = 5;
+
+/// The limit of the pages with mojibake in an HTML page. With
+/// [`MAX_PAGE_FINDINGS`], the table has at most [`MAX_TABLE_ROWS`] rows.
+const MAX_MOJIBAKE_PAGES: usize = MAX_TABLE_ROWS / MAX_PAGE_FINDINGS;
+
 /// The templates, by name. The pages include the partials, whose names start
 /// with `_`.
 const TEMPLATES: [(&str, &str); 4] = [
@@ -74,6 +85,20 @@ struct PageFacts {
     new: usize,
     /// The number of SEO problems, also those over the limit.
     checks: usize,
+    /// [`MAX_ROW_PAGES`].
+    max_row_pages: usize,
+    /// For each SEO problem that the page shows: the number of its pages
+    /// over [`MAX_ROW_PAGES`].
+    check_more: Vec<usize>,
+    /// The number of pages with mojibake, also those over the limit.
+    mojibake: usize,
+    /// [`MAX_MOJIBAKE_PAGES`].
+    max_mojibake_pages: usize,
+    /// [`MAX_PAGE_FINDINGS`].
+    max_page_findings: usize,
+    /// For each page with mojibake that the page shows: the number of its
+    /// findings over [`MAX_PAGE_FINDINGS`].
+    mojibake_more: Vec<usize>,
     /// The number of SEO differences of all fields.
     seo_differences: usize,
     /// A table for each field of the SEO metadata, in the order of the JSON
@@ -114,6 +139,42 @@ struct ClassFacts {
     in_fail_on: bool,
     /// True when the class is in `fail_on` and has results.
     failing: bool,
+    /// The status of the class as a text: `fails`, `passes`, or `no
+    /// effect` for a class that is not in `fail_on`.
+    status: &'static str,
+}
+
+impl Report {
+    /// The content diff page: one self-contained HTML page with the page
+    /// pairs whose text differs, and the mojibake of the new site (f0010).
+    /// It marks the removed and the added words of each changed line. It
+    /// has inline CSS, and it loads nothing. Each URL hides its password.
+    /// Each section has at most [`MAX_PAGE_PAIRS`] pairs, and the JSON report
+    /// has all of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Template`] when the template does not render, which
+    /// is a defect of webdiff.
+    pub fn content_html(&self) -> Result<String, Error> {
+        content(self)
+    }
+
+    /// The HTML report: one self-contained HTML page with all results, for a
+    /// person who does not read JSON (f0014). It has a summary with the
+    /// count and the status of each result class, a filter for each class,
+    /// and a table for each check. It has the content diffs of
+    /// [`Report::content_html`] too. It has inline CSS and no script, and it
+    /// loads nothing. Each URL hides its password. Each table has at most
+    /// [`MAX_TABLE_ROWS`] rows, and the JSON report has all of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Template`] when the template does not render, which
+    /// is a defect of webdiff.
+    pub fn to_html(&self) -> Result<String, Error> {
+        report(self)
+    }
 }
 
 /// The content diff page of `report`.
@@ -122,7 +183,7 @@ struct ClassFacts {
 ///
 /// Returns [`Error::Template`] when the template does not render. That is a
 /// defect of the template: a test renders it with the fixture sites.
-pub(super) fn content(report: &Report) -> Result<String, Error> {
+fn content(report: &Report) -> Result<String, Error> {
     let (data, page) = prepare(report);
     render_page("content.html.j2", &data, page)
 }
@@ -133,7 +194,7 @@ pub(super) fn content(report: &Report) -> Result<String, Error> {
 ///
 /// Returns [`Error::Template`] when the template does not render, as
 /// [`content`] does.
-pub(super) fn report(report: &Report) -> Result<String, Error> {
+fn report(report: &Report) -> Result<String, Error> {
     let (data, page) = prepare(report);
     render_page("report.html.j2", &data, page)
 }
@@ -143,17 +204,40 @@ pub(super) fn report(report: &Report) -> Result<String, Error> {
 fn prepare(report: &Report) -> (json::Report, PageFacts) {
     let mut data = json::Report::new(report);
     let results = &mut data.results;
-    let class = |class: Option<FailClass>, name, label, section, count| ClassFacts {
-        name,
-        label,
-        section,
-        count,
-        can_fail: class.is_some(),
-        in_fail_on: class.is_some_and(|class| report.fail_on.contains(&class)),
-        failing: class.is_some_and(|class| report.failing.contains(&class)),
+    let class = |class: Option<FailClass>, name, label, section, count| {
+        let in_fail_on = class.is_some_and(|class| report.fail_on.contains(&class));
+        let failing = class.is_some_and(|class| report.failing.contains(&class));
+        ClassFacts {
+            name,
+            label,
+            section,
+            count,
+            can_fail: class.is_some(),
+            in_fail_on,
+            failing,
+            status: match (in_fail_on, failing) {
+                (_, true) => "fails",
+                (true, false) => "passes",
+                (false, false) => "no effect",
+            },
+        }
     };
     let redirected =
         |site: &super::Crawled| site.inventory.origin().origin() != site.start.origin();
+    let checks = results.seo.checks.len();
+    let check_more = truncate_nested(
+        &mut results.seo.checks,
+        MAX_TABLE_ROWS,
+        MAX_ROW_PAGES,
+        |check| &mut check.pages,
+    );
+    let mojibake = results.content.mojibake.len();
+    let mojibake_more = truncate_nested(
+        &mut results.content.mojibake,
+        MAX_MOJIBAKE_PAGES,
+        MAX_PAGE_FINDINGS,
+        |page| &mut page.findings,
+    );
     let page = PageFacts {
         changed: results.content.changed.len(),
         edited: results.content.edited.len(),
@@ -164,7 +248,13 @@ fn prepare(report: &Report) -> (json::Report, PageFacts) {
         matched: results.matched.len(),
         missing: results.missing.len(),
         new: results.new.len(),
-        checks: results.seo.checks.len(),
+        checks,
+        max_row_pages: MAX_ROW_PAGES,
+        check_more,
+        mojibake,
+        max_mojibake_pages: MAX_MOJIBAKE_PAGES,
+        max_page_findings: MAX_PAGE_FINDINGS,
+        mojibake_more,
         seo_differences: results.seo.fields.values().map(Vec::len).sum(),
         seo: results
             .seo
@@ -220,11 +310,32 @@ fn prepare(report: &Report) -> (json::Report, PageFacts) {
     results.matched.truncate(MAX_TABLE_ROWS);
     results.missing.truncate(MAX_TABLE_ROWS);
     results.new.truncate(MAX_TABLE_ROWS);
-    results.seo.checks.truncate(MAX_TABLE_ROWS);
     for differences in results.seo.fields.values_mut() {
         differences.truncate(MAX_TABLE_ROWS);
     }
     (data, page)
+}
+
+/// Keeps the first `max` entries of `items`, and the first `max_inner`
+/// entries of the inner list of each entry that it keeps. Returns, for each
+/// entry that it keeps, the number of inner entries over the limit, for the
+/// note of the page.
+fn truncate_nested<T, U>(
+    items: &mut Vec<T>,
+    max: usize,
+    max_inner: usize,
+    inner: impl Fn(&mut T) -> &mut Vec<U>,
+) -> Vec<usize> {
+    items.truncate(max);
+    items
+        .iter_mut()
+        .map(|item| {
+            let list = inner(item);
+            let more = list.len().saturating_sub(max_inner);
+            list.truncate(max_inner);
+            more
+        })
+        .collect()
 }
 
 /// The template `name`, rendered with `data` and the facts `page`.
@@ -269,6 +380,51 @@ mod tests {
             "{page}"
         );
         assert!(page.contains("&amp; B"), "{page}");
+    }
+
+    #[test]
+    fn a_nested_list_keeps_its_limits_and_counts_the_rest() {
+        let mut items = vec![vec![1, 2, 3], vec![1], vec![1, 2, 3, 4], vec![1, 2]];
+        let more = truncate_nested(&mut items, 3, 2, |item| item);
+        assert_eq!(items, vec![vec![1, 2], vec![1], vec![1, 2]]);
+        assert_eq!(more, vec![1, 0, 2]);
+    }
+
+    #[test]
+    fn the_mojibake_table_names_the_findings_over_its_limit() {
+        let data = serde_json::json!({
+            "results": { "content": {
+                "changed": [],
+                "edited": [],
+                "mojibake": [{
+                    "url": "https://b.example/",
+                    "on_old_page": false,
+                    "findings": [{ "line": 1, "before": "a ", "text": "x", "after": " b", "repaired": "y" }],
+                }],
+            }},
+            "page": {
+                "changed": 0,
+                "edited": 0,
+                "max_pairs": MAX_PAGE_PAIRS,
+                "max_diff_lines": MAX_DIFF_LINES,
+                "max_text_kib": 1,
+                "mojibake": MAX_MOJIBAKE_PAGES + 1,
+                "max_mojibake_pages": MAX_MOJIBAKE_PAGES,
+                "mojibake_more": [7],
+            },
+        });
+        let page = render("_content.html.j2", None, &data).unwrap();
+        assert!(
+            page.contains("and 7 more findings on this page in the JSON report"),
+            "{page}"
+        );
+        assert!(
+            page.contains(&format!(
+                "The page shows the first {MAX_MOJIBAKE_PAGES} of {} pages with mojibake.",
+                MAX_MOJIBAKE_PAGES + 1
+            )),
+            "{page}"
+        );
     }
 
     #[test]

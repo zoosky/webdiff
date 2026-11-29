@@ -59,6 +59,7 @@
 <thead><tr><th scope="col">Page</th><th scope="col">Line</th><th scope="col">The broken text in its line</th><th scope="col">Repaired</th></tr></thead>
 <tbody>
 {%- for broken in content.mojibake %}
+{%- set more = page.mojibake_more[loop.index0] %}
 {%- for finding in broken.findings %}
 <tr><td>
 {%- if loop.first %}<a href="{{ broken.url }}">{{ broken.url }}</a>
@@ -66,9 +67,16 @@
 {%- endif -%}
 </td><td>{{ finding.line }}</td><td>{{ finding.before }}<mark>{{ finding.text }}</mark>{{ finding.after }}</td><td>{{ finding.repaired or "" }}</td></tr>
 {%- endfor %}
+{%- if more %}
+<tr><td></td><td colspan="3" class="note">and {{ more }} more {% if more == 1 %}finding{% else %}findings{% endif %} on this page in the JSON report</td></tr>
+{%- endif %}
 {%- endfor %}
 </tbody>
 </table>
+{%- if page.mojibake > page.max_mojibake_pages %}
+<p class="note">The page shows the first {{ page.max_mojibake_pages }} of {{ page.mojibake }} pages with mojibake. The JSON
+report lists all of them.</p>
+{%- endif %}
 {%- else %}
 <p>No page of the new site has mojibake.</p>
 {%- endif %}

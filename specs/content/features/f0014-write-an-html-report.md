@@ -74,11 +74,30 @@ Checks:
   status 1 for the missing page.
 - The Lighthouse audit of Chrome DevTools, on the report of the fixture sites:
   accessibility 100, with the axe rules. Its two other findings are not
-  about the report: the meta description is for search engines, and the
-  console error is the request of the browser for `favicon.ico`.
+  about the report:
+  - The meta description is for search engines.
+  - The console error is the request of the browser for `favicon.ico`.
 - In the browser, a clear box of the SEO results hides both SEO sections,
   and a clear box of the content results hides the content sections. The
   page has no script.
+
+## Changes from the code review (PR #49)
+
+- The heading of the SEO field `title` had the same ID as the heading of
+  the SEO section. The fields have the prefix `seo-field-` now. A test
+  checks that each ID of the report is unique.
+- The mojibake section and the pages of an SEO problem have limits too:
+  at most 200 pages with mojibake, 5 findings for each page, and 20 pages
+  for each SEO problem. A note names the rest. The content diff page has
+  the same limits.
+- Each class of the summary has a status text: `fails`, `passes`, or `no
+  effect`.
+- The header gives the pages on other hosts, a singular for one page, the
+  count of compared pairs, the threshold, and the fallback note.
+- The filter hides sections only on a screen, so a printed report has all
+  sections.
+- `Report::content_html` and `Report::to_html` moved into `site/html.rs`,
+  so `site/mod.rs` has about 500 lines (rule 10).
 
 ## Acceptance criteria
 

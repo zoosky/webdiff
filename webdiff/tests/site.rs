@@ -237,8 +237,39 @@ async fn the_html_report_has_each_result_class() {
             )),
             "{class}"
         );
-        assert!(page.contains(&format!("class-{class}")), "{class}");
     }
+    // The class of each section, which the filter hides. The style block
+    // names each class too, so the test looks at the sections.
+    for (id, class) in [
+        ("missing", "missing"),
+        ("new", "new"),
+        ("seo", "seo"),
+        ("seo-problems", "seo"),
+        ("changed", "content"),
+        ("edited", "content"),
+        ("mojibake", "content"),
+        ("matched", "matched"),
+    ] {
+        assert!(
+            page.contains(&format!("<section id=\"{id}\" class=\"class-{class}\"")),
+            "{id}"
+        );
+    }
+    // Each ID is unique, also the ID of the SEO field `title` and of the SEO
+    // section.
+    let ids: Vec<&str> = page
+        .split(" id=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    let mut unique = ids.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(ids.len(), unique.len(), "{ids:?}");
+    assert!(page.contains("id=\"seo-field-title\""), "{page}");
+    // A status text for each class that can fail.
+    assert!(page.contains(">fails</td>"), "{page}");
+    assert!(page.contains(">no effect</td>"), "{page}");
     // The results of the fixture sites (`fixture-server/sites/README.md`).
     // MiniJinja escapes `/` as `&#x2f;`.
     assert!(page.contains("team.html"), "{page}");

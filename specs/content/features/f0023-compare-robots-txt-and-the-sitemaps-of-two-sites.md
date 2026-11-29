@@ -17,7 +17,7 @@ related: [f0009, f0022]
 
 # F0023: Compare robots.txt and the sitemaps of two sites
 
-**Status:** Done (2026-11-29)
+**Status:** Done (2026-11-29, PR #33)
 **Priority:** P2
 **Dependencies:** f0009 (the SEO metadata of matched pages)
 

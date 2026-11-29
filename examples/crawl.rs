@@ -1,6 +1,6 @@
 //! Crawls a site through the library, and writes the URL of each page to a file and to stdout.
 //! Usage: `cargo run --example crawl <URL>`. The file is `<sanitized-url>.txt`, for example
-//! `https_www.example.com.txt`. The exit status is 1 when the crawl finds no page.
+//! `https_www.example.com.txt`. The exit status is 1 for an error, also for a crawl that finds no page.
 
 use std::fs::File;
 use std::io::Write;
@@ -44,12 +44,23 @@ async fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let mut name = Url::parse(&start)?;
     let _ = name.set_username("");
     let _ = name.set_password(None);
-    let filename = name
+    // Each character other than a letter, a digit, `.`, or `-` becomes `_`,
+    // so the name is valid on each system, for example with no `:` of a port.
+    let safe: String = name
         .as_str()
         .trim_end_matches('/')
         .replace("://", "_")
-        .replace('/', "_")
-        + ".txt";
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(200)
+        .collect();
+    let filename = safe + ".txt";
     let mut file = File::create(filename)?;
     for page in &crawl.pages {
         writeln!(file, "{}", page.url)?;

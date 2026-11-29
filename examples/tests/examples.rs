@@ -71,7 +71,8 @@ fn the_crawl_example_writes_a_file_with_no_password() {
 
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stdout).ends_with("\n8 paths\n"));
-    let file = dir.path().join(format!("http_127.0.0.1:{port}.txt"));
+    // The `:` of the port is `_`, so the name is valid on each system.
+    let file = dir.path().join(format!("http_127.0.0.1_{port}.txt"));
     let text = std::fs::read_to_string(&file).expect("read the file of the crawl");
     assert_eq!(text.lines().count(), 8);
     assert!(!text.contains("secret"));

@@ -11,7 +11,6 @@ file_refs:
   - CONTRIBUTING.md
   - webdiff/README.md
   - cli/README.md
-  - examples/example.rs
 related: [f0016, f0007]
 uid: 01a21f0e-67c1-7776-a8de-50288e6e9197
 ---
@@ -29,7 +28,8 @@ uid: 01a21f0e-67c1-7776-a8de-50288e6e9197
 - `CONTRIBUTING.md` has template placeholders
   (`{{> githubAccount }}/{{ name }}`), emojis, and a reference to
   jsfiddle.net, which does not apply to a Rust CLI.
-- The `example` example prints "Hello, world!".
+- The `example` example printed "Hello, world!". f0015 and b0016 removed it,
+  and added the library examples `crawl` and `site`.
 
 ## Proposal
 
@@ -41,7 +41,8 @@ uid: 01a21f0e-67c1-7776-a8de-50288e6e9197
 - `CONTRIBUTING.md`: replace the placeholders, and remove the emojis and the
   jsfiddle text. Refer to AGENTS.md for the quality gate and to `specs/` for
   the work items.
-- Replace `examples/example.rs` with a real library example (f0015).
+- Replace `examples/example.rs` with a real library example (f0015). Done:
+  f0015 added `examples/site.rs`.
 - Write in ASD-STE100 Simplified Technical English, as AGENTS.md requires.
 
 ## Acceptance criteria

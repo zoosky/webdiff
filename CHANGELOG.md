@@ -196,6 +196,9 @@ From the examples:
 
 ### Fixed
 
+- `examples/README.md` describes what the examples do (b0016): their output, their exit statuses, and the
+  rule to crawl only sites that you may test. `.gitignore` ignores the output file of `crawl` in each
+  directory, and the file name has only letters, digits, `.`, `-`, and `_`.
 - A crawl sent Basic Auth only for its start URL (b0021). `spider` removes the credentials from each link
   that it finds, so each other page of a staging site got HTTP 401. Now the client of the crawl sends the
   Basic Auth of the start URL with each request. The crawl then stays on the origin of the start URL. It

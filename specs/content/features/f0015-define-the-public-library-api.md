@@ -24,8 +24,8 @@ uid: 01a21f0e-67c1-7776-a8de-50263ba43201
 
 # F0015: Define the public library API
 
-**Status:** Done. The four steps are in PR #34, PR #35, PR #36 and PR #38,
-and in the pull request of step 4. The release of 0.2.0 stays a step of
+**Status:** Done. The four steps are in PR #34, PR #35, PR #36, PR #38,
+and PR #39. The release of 0.2.0 stays a step of
 the user.
 **Priority:** P2
 **Dependencies:** f0003

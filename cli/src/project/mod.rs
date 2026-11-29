@@ -33,7 +33,7 @@ use webdiff::inventory::MapRule;
 use webdiff::url::Url;
 use yqr::fidelity::Path as NodePath;
 
-use crate::options::sub_command::{FailClass, Format, RedirectClass};
+use crate::options::sub_command::{FailClass, Format, RedirectClass, SiteFormat};
 pub use apply::Site;
 use content::read_content;
 use reader::{Node, Reader};
@@ -121,7 +121,7 @@ pub struct SiteSection {
     /// `--strict-trailing-slash`.
     pub strict_trailing_slash: Option<bool>,
     /// `--format`.
-    pub format: Option<Format>,
+    pub format: Option<SiteFormat>,
     /// `--output`, in the directory of the project file.
     pub output: Option<PathBuf>,
     /// `--content-diff`, in the directory of the project file.
@@ -384,7 +384,7 @@ mod tests {
             project.crawl.exclude,
             Some(vec!["/search".to_owned(), "/cart".to_owned()])
         );
-        assert_eq!(project.site.format, Some(Format::Json));
+        assert_eq!(project.site.format, Some(SiteFormat::Json));
         assert_eq!(
             project.site.fail_on,
             Some(vec![FailClass::Missing, FailClass::New])

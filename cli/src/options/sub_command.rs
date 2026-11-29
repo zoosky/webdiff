@@ -45,10 +45,10 @@ pub enum Commands {
         /// trailing slash does not change the page.
         #[clap(long)]
         strict_trailing_slash: bool,
-        /// The format of the result: a short text summary (the default), or
-        /// the full JSON report.
+        /// The format of the result: a short text summary (the default), the
+        /// full JSON report, or the HTML report, one page for a browser.
         #[clap(long, value_enum)]
-        format: Option<Format>,
+        format: Option<SiteFormat>,
         /// Write the result into this file, not to stdout.
         #[clap(long, value_name = "FILE")]
         output: Option<PathBuf>,
@@ -148,6 +148,19 @@ pub enum Format {
     Text,
     /// The full report as JSON, for a program or a CI job.
     Json,
+}
+
+/// The output format of `webdiff site`: the formats of [`Format`], and the
+/// HTML report (f0014).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum SiteFormat {
+    /// A short summary for a person.
+    Text,
+    /// The full report as JSON, for a program or a CI job.
+    Json,
+    /// The full report as one self-contained HTML page, for a person who
+    /// reads it in a browser.
+    Html,
 }
 
 /// A result class that can give exit status 1 (`--fail-on`).

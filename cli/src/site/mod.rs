@@ -10,7 +10,7 @@ use webdiff::site::{self, Check, Site};
 use webdiff::url::Url;
 
 use crate::crawl::{self, shown};
-use crate::options::{Cli, FailClass, Format};
+use crate::options::{Cli, FailClass, SiteFormat};
 use crate::output;
 
 /// The arguments of the `site` command.
@@ -24,7 +24,7 @@ pub struct SiteArgs<'a> {
     /// True when `/blog/` and `/blog` are different pages.
     pub strict_trailing_slash: bool,
     /// The output format.
-    pub format: Format,
+    pub format: SiteFormat,
     /// The output file, or `None` for stdout.
     pub output: Option<PathBuf>,
     /// The file of the content diff page, or `None` for no page.
@@ -111,8 +111,11 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
         .map_err(|error| crawl::error_message(&error))?;
 
     let rendered = match args.format {
-        Format::Text => report.text(),
-        Format::Json => report.to_json(),
+        SiteFormat::Text => report.text(),
+        SiteFormat::Json => report.to_json(),
+        SiteFormat::Html => report
+            .to_html()
+            .map_err(|error| crawl::error_message(&error))?,
     };
     write_result(args.output.as_ref(), &rendered)?;
     if let Some(path) = &args.content_diff {

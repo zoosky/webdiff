@@ -50,7 +50,8 @@ similar = { version = "3", optional = true, default-features = false, features =
 # The templates of the HTML pages of a site comparison (the feature `html`):
 # the content diff page of f0010. The templates read the serialized report,
 # so `serde` is on. f0003 decided on MiniJinja 3 for the report templates.
-minijinja = { version = "3", optional = true, default-features = false, features = ["serde", "builtins"] }
+# `multi_template` gives `include`, for the partials that the pages share.
+minijinja = { version = "3", optional = true, default-features = false, features = ["serde", "builtins", "multi_template"] }
 # The crawler of the module `webdiff::crawl` (the feature `crawl`).
 # `headers` keeps the response headers of each page, for the content type.
 # `dns_cache` gives the DNS cache that the guard of the crawl wraps (b0014).

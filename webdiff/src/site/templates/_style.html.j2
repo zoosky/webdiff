@@ -1,0 +1,68 @@
+{#- The CSS of the HTML pages of a site comparison (f0010, f0014). The pages
+    include it, so the CSS is inline and the pages load nothing. The colors
+    have no purple hue (AGENTS.md rule 7). Each status also has a text
+    label, so a page does not depend on color only. -#}
+<style>
+  :root {
+    --text: #1f2328;
+    --muted: #59636e;
+    --line: #d1d9e0;
+    --head: #f6f8fa;
+    --removed: #ffebe9;
+    --removed-word: #ffc1bc;
+    --added: #dafbe1;
+    --added-word: #a6ecb6;
+    --mark: #fff1a8;
+    --mark-line: #9a6700;
+    --fail: #b42318;
+    --pass: #1a7f37;
+  }
+  body {
+    margin: 0 auto;
+    max-width: 80rem;
+    padding: 1.5rem;
+    color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: #0550ae; }
+  h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
+  h2 { font-size: 1.25rem; margin-top: 2.5rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 1rem; margin: 1.75rem 0 0.25rem; overflow-wrap: anywhere; }
+  .meta, .note { color: var(--muted); }
+  .summary { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; margin: 1rem 0; padding: 0; list-style: none; }
+  .summary strong { font-size: 1.4rem; margin-right: 0.3rem; }
+  .legend del, .legend ins { padding: 0 0.2rem; }
+  table { width: 100%; border-collapse: collapse; }
+  .diff { margin: 0.5rem 0 1rem; border: 1px solid var(--line); font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .diff th, .diff td { padding: 0.15rem 0.5rem; text-align: left; vertical-align: top; }
+  .diff th { background: var(--head); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .diff tbody + tbody { border-top: 1px dashed var(--line); }
+  .diff .number { width: 3.5rem; color: var(--muted); text-align: right; white-space: nowrap; }
+  .diff .kind { width: 5rem; font-weight: 600; white-space: nowrap; }
+  .diff .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  tr.removed { background: var(--removed); }
+  tr.added { background: var(--added); }
+  del { background: var(--removed-word); text-decoration: line-through 2px; }
+  ins { background: var(--added-word); text-decoration: underline 2px; }
+  .findings th, .findings td, .results th, .results td {
+    padding: 0.3rem 0.5rem;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .findings th, .results th { background: var(--head); }
+  .results .count { text-align: right; white-space: nowrap; }
+  .status { font-weight: 600; white-space: nowrap; }
+  .status.fails { color: var(--fail); }
+  .status.passes { color: var(--pass); }
+  mark { background: var(--mark); outline: 1px solid var(--mark-line); }
+  .filters { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1rem 0; padding: 0.5rem 1rem; border: 1px solid var(--line); }
+  .filters legend { font-weight: 600; padding: 0 0.25rem; }
+  .filters label { white-space: nowrap; }
+  @media print {
+    body { max-width: none; padding: 0; }
+    .filters { display: none; }
+    tr.removed, tr.added, del, ins, mark { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
+</style>

@@ -1,0 +1,183 @@
+{#- The HTML report of a site comparison (f0014): one self-contained page for
+    project managers, editors, and SEO staff.
+
+    The template reads the data of the JSON report and the facts of the page,
+    and computes nothing (f0003). MiniJinja escapes each value, because the
+    text and the URLs come from the crawled sites. The page has inline CSS,
+    no script, and loads nothing: a link to a page of a site is a link, not a
+    resource.
+
+    The filter is a check box for each result class. CSS hides the sections
+    of a class when its box is clear, so the filter works with no script. -#}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="webdiff {{ tool.version }}">
+<title>Site comparison: {{ sites.old.start }} and {{ sites.new.start }}</title>
+{% include "_style.html.j2" %}
+<style>
+{%- for class in page.classes %}
+  body:has(#show-{{ class.name }}:not(:checked)) .class-{{ class.name }} { display: none; }
+{%- endfor %}
+</style>
+</head>
+<body>
+<header>
+<h1>Site comparison</h1>
+{#- The start URLs are text, not links: a start URL with credentials shows
+    `***` in place of its password, and a link would send it. #}
+<p class="meta">Old site: {{ sites.old.start }} ({{ sites.old.pages }} pages)<br>
+New site: {{ sites.new.start }} ({{ sites.new.pages }} pages)<br>
+webdiff {{ tool.version }}</p>
+{%- for side, site, redirected in [["old", sites.old, page.old_redirected], ["new", sites.new, page.new_redirected]] %}
+{%- if redirected %}
+<p class="note">The start URL of the {{ side }} site redirects to {{ site.origin }}. The comparison uses that origin.</p>
+{%- endif %}
+{%- if site.limit_reached %}
+<p class="note">The crawl of the {{ side }} site stopped at its limit of {{ site.limit }} pages. The comparison is
+partial: a page that the crawl did not reach shows as missing or new.</p>
+{%- endif %}
+{%- endfor %}
+</header>
+<main>
+<section id="summary" aria-labelledby="summary-title">
+<h2 id="summary-title">Summary</h2>
+<p class="status {% if failed %}fails{% else %}passes{% endif %}">
+{%- if failed %}The check fails: a class of fail_on has results.{% else %}The check passes: no class of fail_on has results.{% endif -%}
+</p>
+<table class="results">
+<thead><tr><th scope="col">Result class</th><th class="count" scope="col">Results</th><th scope="col">In fail_on</th><th scope="col">Status</th></tr></thead>
+<tbody>
+{%- for class in page.classes %}
+{%- if class.can_fail %}
+<tr><td><a href="#{{ class.section }}">{{ class.label }}</a></td><td class="count">{{ class.count }}</td><td>{% if class.in_fail_on %}yes{% else %}no{% endif %}</td>
+<td class="status {% if class.failing %}fails{% endif %}">{% if class.failing %}fails{% endif %}</td></tr>
+{%- else %}
+<tr><td><a href="#{{ class.section }}">{{ class.label }}</a></td><td class="count">{{ class.count }}</td><td>no</td><td></td></tr>
+{%- endif %}
+{%- endfor %}
+</tbody>
+</table>
+<fieldset class="filters">
+<legend>Show the results of</legend>
+{%- for class in page.classes %}
+<label><input type="checkbox" id="show-{{ class.name }}" checked> {{ class.label }} ({{ class.count }})</label>
+{%- endfor %}
+</fieldset>
+</section>
+
+<section id="missing" class="class-missing" aria-labelledby="missing-title">
+<h2 id="missing-title">Missing pages</h2>
+<p class="note">Pages of the old site that the new site does not have at their expected URL.</p>
+{%- if results.missing %}
+<table class="results">
+<thead><tr><th scope="col">Old page</th><th scope="col">Expected URL on the new site</th><th scope="col">Status</th></tr></thead>
+<tbody>
+{%- for row in results.missing %}
+<tr><td><a href="{{ row.old }}">{{ row.old }}</a></td><td>{{ row.expected }}</td><td class="status">
+{%- if row.status %}HTTP {{ row.status }}{% else %}not found in the crawl{% endif -%}
+</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+{%- if page.missing > page.max_rows %}
+<p class="note">The report shows the first {{ page.max_rows }} of {{ page.missing }} missing pages. The JSON report lists all of them.</p>
+{%- endif %}
+{%- else %}
+<p>No page is missing.</p>
+{%- endif %}
+</section>
+
+<section id="new" class="class-new" aria-labelledby="new-title">
+<h2 id="new-title">New pages</h2>
+<p class="note">Pages of the new site that no page of the old site maps to.</p>
+{%- if results.new %}
+<table class="results">
+<thead><tr><th scope="col">New page</th></tr></thead>
+<tbody>
+{%- for row in results.new %}
+<tr><td><a href="{{ row.url }}">{{ row.url }}</a></td></tr>
+{%- endfor %}
+</tbody>
+</table>
+{%- if page.new > page.max_rows %}
+<p class="note">The report shows the first {{ page.max_rows }} of {{ page.new }} new pages. The JSON report lists all of them.</p>
+{%- endif %}
+{%- else %}
+<p>No page is new.</p>
+{%- endif %}
+</section>
+
+<section id="seo" class="class-seo" aria-labelledby="seo-title">
+<h2 id="seo-title">SEO differences</h2>
+<p class="note">The differences of the SEO metadata of each matched page pair, for each field.</p>
+{%- for table in page.seo %}
+{%- if table.total %}
+<h3 id="seo-{{ table.field }}">{{ table.field }}</h3>
+<table class="results">
+<thead><tr><th scope="col">Old page</th><th scope="col">New page</th><th scope="col">Change</th><th scope="col">Old value</th><th scope="col">New value</th></tr></thead>
+<tbody>
+{%- for row in results.seo[table.field] %}
+<tr><td><a href="{{ row.old }}">{{ row.old }}</a></td><td><a href="{{ row.new }}">{{ row.new }}</a></td><td class="status">{{ row.change | replace("_", " ") }}</td><td>{{ row.old_value or "" }}</td><td>{{ row.new_value or "" }}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+{%- if table.total > page.max_rows %}
+<p class="note">The report shows the first {{ page.max_rows }} of {{ table.total }} differences. The JSON report lists all of them.</p>
+{%- endif %}
+{%- endif %}
+{%- endfor %}
+{%- if not page.seo_differences %}
+<p>No page pair has an SEO difference.</p>
+{%- endif %}
+</section>
+
+<section id="seo-problems" class="class-seo" aria-labelledby="seo-problems-title">
+<h2 id="seo-problems-title">SEO problems of the new site</h2>
+{%- if results.seo.checks %}
+<table class="results">
+<thead><tr><th scope="col">Check</th><th scope="col">Pages</th><th scope="col">Detail</th></tr></thead>
+<tbody>
+{%- for row in results.seo.checks %}
+<tr><td class="status">{{ row.check | replace("_", " ") }}</td><td>
+{%- for url in row.pages %}<a href="{{ url }}">{{ url }}</a>{% if not loop.last %}<br>{% endif %}{% endfor -%}
+</td><td>{{ row.detail }}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+{%- if page.checks > page.max_rows %}
+<p class="note">The report shows the first {{ page.max_rows }} of {{ page.checks }} problems. The JSON report lists all of them.</p>
+{%- endif %}
+{%- else %}
+<p>The new site has no SEO problem.</p>
+{%- endif %}
+</section>
+
+<p class="legend class-content">The content score compares the words of the two texts, from 0 to 1. In a changed line, a
+removed word is <del>struck through</del>, and an added word is <ins>underlined</ins>.</p>
+{%- include "_content.html.j2" %}
+
+<section id="matched" class="class-matched" aria-labelledby="matched-title">
+<h2 id="matched-title">Matched pages</h2>
+<p class="note">Pages of the old site that the new site has at their expected URL, or after a redirect.</p>
+{%- if results.matched %}
+<table class="results">
+<thead><tr><th scope="col">Old page</th><th scope="col">New page</th><th scope="col">Redirect to</th></tr></thead>
+<tbody>
+{%- for row in results.matched %}
+<tr><td><a href="{{ row.old }}">{{ row.old }}</a></td><td><a href="{{ row.new }}">{{ row.new }}</a></td><td>{{ row.redirect or "" }}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+{%- if page.matched > page.max_rows %}
+<p class="note">The report shows the first {{ page.max_rows }} of {{ page.matched }} matched pages. The JSON report lists all of them.</p>
+{%- endif %}
+{%- else %}
+<p>No page matched.</p>
+{%- endif %}
+</section>
+</main>
+</body>
+</html>

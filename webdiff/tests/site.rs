@@ -200,6 +200,68 @@ async fn the_content_diff_page_marks_the_changed_words() {
     );
 }
 
+#[cfg(feature = "html")]
+#[tokio::test]
+async fn the_html_report_has_each_result_class() {
+    let old = FixtureServer::start("site-a").expect("start site-a");
+    let new = FixtureServer::start("site-b").expect("start site-b");
+    let report = Check::new(
+        site(&old),
+        site(&new),
+        options(vec![FailClass::Missing, FailClass::Seo]),
+    )
+    .run()
+    .await
+    .expect("compare the sites");
+
+    let page = report.to_html().expect("render the report");
+    assert!(page.starts_with("<!doctype html>"), "{page}");
+    // A section and a filter for each result class of the JSON report.
+    for id in [
+        "summary",
+        "missing",
+        "new",
+        "seo",
+        "seo-problems",
+        "changed",
+        "edited",
+        "mojibake",
+        "matched",
+    ] {
+        assert!(page.contains(&format!("<section id=\"{id}\"")), "{id}");
+    }
+    for class in ["missing", "new", "seo", "content", "matched"] {
+        assert!(
+            page.contains(&format!(
+                "<input type=\"checkbox\" id=\"show-{class}\" checked>"
+            )),
+            "{class}"
+        );
+        assert!(page.contains(&format!("class-{class}")), "{class}");
+    }
+    // The results of the fixture sites (`fixture-server/sites/README.md`).
+    // MiniJinja escapes `/` as `&#x2f;`.
+    assert!(page.contains("team.html"), "{page}");
+    assert!(page.contains("not found in the crawl"), "{page}");
+    assert!(page.contains("blog&#x2f;"), "{page}");
+    assert!(page.contains("About Example Shop"), "{page}");
+    assert!(page.contains("canonical other host"), "{page}");
+    assert!(page.contains("<del>Friday.</del>"), "{page}");
+    assert!(page.contains("<mark>Ã¶ÃŸ</mark>"), "{page}");
+    // The summary says that the check fails, and why.
+    assert!(page.contains("The check fails"), "{page}");
+    assert!(
+        page.contains("Missing pages</a></td><td class=\"count\">1</td><td>yes</td>"),
+        "{page}"
+    );
+    // The report loads nothing, so it opens with no network access.
+    for resource in [
+        "<script", "<link", "<img", "<iframe", " src=", "url(", "@import",
+    ] {
+        assert!(!page.contains(resource), "{resource}");
+    }
+}
+
 #[cfg(feature = "content")]
 #[tokio::test]
 async fn a_higher_score_than_the_threshold_is_an_edit() {

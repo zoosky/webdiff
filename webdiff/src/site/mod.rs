@@ -56,7 +56,7 @@ use crate::utils::{shown, shown_text};
 pub use crawled::Crawled;
 use crawled::crawled;
 #[cfg(feature = "html")]
-pub use html::MAX_PAGE_PAIRS;
+pub use html::{MAX_PAGE_PAIRS, MAX_TABLE_ROWS};
 pub use notice::Notice;
 use notice::Notify;
 pub use text::TEXT_LIST_LIMIT;
@@ -488,6 +488,23 @@ impl Report {
     #[cfg(feature = "html")]
     pub fn content_html(&self) -> Result<String, Error> {
         html::content(self)
+    }
+
+    /// The HTML report: one self-contained HTML page with all results, for a
+    /// person who does not read JSON (f0014). It has a summary with the
+    /// count and the status of each result class, a filter for each class,
+    /// and a table for each check. It has the content diffs of
+    /// [`Report::content_html`] too. It has inline CSS and no script, and it
+    /// loads nothing. Each URL hides its password. Each table has at most
+    /// [`MAX_TABLE_ROWS`] rows, and the JSON report has all of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Template`] when the template does not render, which
+    /// is a defect of webdiff.
+    #[cfg(feature = "html")]
+    pub fn to_html(&self) -> Result<String, Error> {
+        html::report(self)
     }
 
     /// The text summary: a header line, the notes about the crawls, one line

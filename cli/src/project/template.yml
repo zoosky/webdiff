@@ -61,7 +61,7 @@ crawl:
 # The options of `webdiff site`.
 site:
   fail_on: [missing]      # missing, new, seo, content, or none
-  # format: json
+  # format: json         # text, json, or html
   # output: webdiff-report.json
   # content_diff: content-diff.html   # The HTML page of the text changes.
   # strict_trailing_slash: false

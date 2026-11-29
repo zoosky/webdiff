@@ -7,7 +7,7 @@ mod redirects;
 mod site;
 
 use clap::Parser;
-use options::sub_command::{FailClass, Format, RedirectClass};
+use options::sub_command::{FailClass, Format, RedirectClass, SiteFormat};
 use options::{Cli, Commands};
 use std::process::ExitCode;
 
@@ -108,7 +108,7 @@ async fn main() -> ExitCode {
                 rules: &rules,
                 strict_trailing_slash: *strict_trailing_slash
                     || project.site.strict_trailing_slash.unwrap_or(false),
-                format: format.or(project.site.format).unwrap_or(Format::Text),
+                format: format.or(project.site.format).unwrap_or(SiteFormat::Text),
                 output,
                 content_diff,
                 selectors: (

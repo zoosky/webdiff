@@ -265,7 +265,41 @@ fn the_output_hides_the_password_of_a_start_url() {
         "{stdout}"
     );
     assert!(
-        stdout.contains("Matched: 1. Missing: 0. New: 0."),
+        stdout.contains("Matched: 2. Missing: 0. New: 0."),
         "{stdout}"
     );
+}
+
+#[test]
+fn a_crawl_sends_basic_auth_to_each_page_of_the_start_origin() {
+    // b0021: spider removes the credentials from the links that it finds.
+    let staging = FixtureServer::start("staging").expect("start staging");
+    let start = format!("http://review:fixture@{}/", staging.addr());
+
+    let output = Command::new(env!("CARGO_BIN_EXE_webdiff"))
+        .args(["site", &start, &start, "--format", "json"])
+        .output()
+        .expect("run webdiff");
+
+    assert_success(&output);
+    let requests = staging.requests();
+    assert!(
+        requests.iter().any(|request| request.path == "/about.html"),
+        "{:?}",
+        staging.requested_paths()
+    );
+    for request in &requests {
+        assert!(
+            request
+                .headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("authorization")),
+            "{} had no Basic Auth",
+            request.path
+        );
+    }
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON report");
+    assert_eq!(report["summary"]["matched"], 2, "{report}");
+    // The report hides the password of each page.
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("fixture@"));
 }

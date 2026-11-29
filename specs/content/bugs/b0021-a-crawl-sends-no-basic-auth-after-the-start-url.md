@@ -2,17 +2,19 @@
 title: 'B0021: A crawl sends no Basic Auth after the start URL'
 uid: 01a2264b-a00e-72b0-bc28-72b474449322
 alias: b0021
-state: open
+state: resolved
 affects: cli
 fixed_in: ""
 file_refs:
   - cli/src/crawl/mod.rs
+  - cli/src/crawl/credentials.rs
+  - fixture-server/sites/staging/about.html
 related: [f0007, f0008, b0011]
 ---
 
 # B0021: A crawl sends no Basic Auth after the start URL
 
-**Status:** Open
+**Status:** Resolved (2026-11-29)
 **Priority:** P2. A staging site behind Basic Auth is a usual target of a
 migration check, and the crawl of such a site gets HTTP 401 for each page
 after the start URL.
@@ -54,3 +56,20 @@ so these requests have Basic Auth. The links of their pages have none.
   credentials.
 - Test: a crawl of a fixture site behind Basic Auth requests each page with
   `Authorization`, and finds each page with HTTP 200.
+
+## Resolution
+
+`cli/src/crawl/credentials.rs` gives `spider` a link callback
+(`with_on_link_find_callback`). `spider` calls it in the task of each
+request, after its checks. The callback gives each link on the origin of the
+start URL the credentials of the start URL. So the visited URLs keep the form
+with no credentials, and each request gets Basic Auth. A link to an other
+origin, also an other scheme or port of the start host, gets none.
+
+The staging fixture site has a second page, `/about.html`, so a test sees
+the requests after the start URL:
+
+- `cli/tests/site.rs`: each request of a crawl of the staging site has an
+  `Authorization` header, and the comparison matches 2 pages.
+- `cli/tests/crawl_controls.rs`: the same for `--from-sitemap`.
+- Without the callback, the three tests fail.

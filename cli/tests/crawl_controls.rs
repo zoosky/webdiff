@@ -558,19 +558,16 @@ fn from_sitemap_keeps_the_credentials_of_the_start_url() {
     let mut sorted = pages.clone();
     sorted.sort_unstable();
     assert_eq!(sorted, ["/linked.html", "/orphan.html"], "{pages:?}");
-    // The requests of the sitemap and of its page have Basic Auth. The
-    // request of /linked.html of the first run has none (b0021).
-    for path in ["/sitemap.xml", "/orphan.html"] {
-        let request = requests
-            .iter()
-            .find(|request| request.path == path)
-            .unwrap();
+    // Each request has Basic Auth, also the request of the link of the
+    // first run (b0021).
+    for request in &requests {
         assert!(
             request
                 .headers
                 .iter()
                 .any(|(name, _)| name.eq_ignore_ascii_case("authorization")),
-            "{path} had no Basic Auth"
+            "{} had no Basic Auth",
+            request.path
         );
     }
 }

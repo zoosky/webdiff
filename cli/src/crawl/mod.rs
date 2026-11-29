@@ -1,5 +1,6 @@
 //! The crawl of one site with `spider`, as a list of crawled pages.
 
+mod credentials;
 mod from_sitemap;
 mod robots;
 
@@ -226,6 +227,10 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
         })?;
         let include: Vec<CompactString> = include.into_iter().map(CompactString::from).collect();
         website.with_whitelist_url(Some(include));
+    }
+    // spider removes the credentials from the links that it finds (b0021).
+    if let Ok(base) = Url::parse(website.get_base_link().inner()) {
+        credentials::apply(&mut website, &base);
     }
     let sitemap = if cli.from_sitemap {
         Some(Sitemap {

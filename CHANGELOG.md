@@ -102,6 +102,9 @@ From the `webdiff` crate. These are breaking changes of its 0.1.0 API, but no co
 
 ### Fixed
 
+- A crawl sent Basic Auth only for its start URL (b0021). `spider` removes the credentials from each link
+  that it finds, so each other page of a staging site got HTTP 401. Now each request on the origin of the
+  start URL gets the user name and the password of the start URL. A request to an other origin gets none.
 - `fetch_page_html_raw` reported a redirect for a URL in an other form of the same URL, for example with no
   `/` path, with a host in upper case, or with a user name and a password (b0009). It now compares the
   parsed URLs, with no user name and no password.

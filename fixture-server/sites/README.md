@@ -8,7 +8,7 @@ site with `FixtureServer::start("site-a")`.
 |------|------|
 | `site-a` | The old site of a migration |
 | `site-b` | The new site, with the known differences below |
-| `staging` | A small site behind Basic Auth (`review` / `fixture`) |
+| `staging` | A small site behind Basic Auth (`review` / `fixture`): `/` and `/about.html`, which `/` links to |
 
 The checks of webdiff assert these differences. A change to a fixture site
 must update this file in the same commit, so a test and this list always

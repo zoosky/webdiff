@@ -109,11 +109,8 @@ fn landed(landed: Option<&Url>, start: &Url) -> Url {
 /// `base` that are not in `visited`, with no credentials. Also gives the
 /// number of URLs on other origins.
 ///
-/// `visited` has the start URL with its credentials, and each other URL with
-/// none: `spider` removes them from the links that it finds. So the check
-/// looks for both forms, and the run requests no visited page again. The
-/// link callback of the crawl gives each request the credentials of the
-/// start URL (see `credentials::apply`).
+/// `spider` has each URL with no credentials, also the start URL. Its client
+/// sends the Basic Auth of the start URL with each request (b0021).
 fn links(
     urls: Vec<Url>,
     base: &Url,
@@ -128,11 +125,9 @@ fn links(
         }
         let _ = url.set_username("");
         let _ = url.set_password(None);
-        let plain = CaseInsensitiveString::from(url.as_str());
-        with_credentials_of(&mut url, base);
-        let with_credentials = CaseInsensitiveString::from(url.as_str());
-        if !visited.contains(&plain) && !visited.contains(&with_credentials) {
-            links.insert(plain);
+        let link = CaseInsensitiveString::from(url.as_str());
+        if !visited.contains(&link) {
+            links.insert(link);
         }
     }
     (links, other_origins)
@@ -173,15 +168,14 @@ mod tests {
     }
 
     #[test]
-    fn the_links_skip_the_visited_urls_in_both_forms() {
+    fn the_links_have_no_credentials_and_skip_the_visited_urls() {
         let base = url("https://review:secret@staging.example/");
         let mut visited = HashSet::new();
-        visited.insert(CaseInsensitiveString::from(
-            "https://review:secret@staging.example/",
-        ));
+        visited.insert(CaseInsensitiveString::from("https://staging.example/"));
         visited.insert(CaseInsensitiveString::from(
             "https://staging.example/about.html",
         ));
+
         let urls = vec![
             url("https://staging.example/"),
             url("https://staging.example/about.html"),

@@ -118,9 +118,10 @@ The lists are sorted by URL. Each URL hides its password (`***`), as in the text
 
 The output hides the password of a URL with credentials, for example `https://review:***@staging.example/`.
 
-The user name and the password of a start URL go to each request on the origin of the start URL as Basic
-Auth, for example `https://review:secret@staging.example/` for a staging site. A request to an other origin
-gets no credentials.
+The user name and the password of a start URL go to each request of the crawl as Basic Auth. An example is
+`https://review:secret@staging.example/` for a staging site. The crawl then stays on the origin of the start
+URL. It follows no link to an other scheme or port of the start host, and `--tld` is an error. A redirect to
+an other origin gets no credentials, and no log shows them.
 
 The crawl of each site sends at most 16 requests at the same time (the default of `--concurrency`), and
 reuses its connections. It follows a

@@ -8,7 +8,9 @@ fixed_in: 'PR #28'
 file_refs:
   - cli/src/crawl/mod.rs
   - cli/src/crawl/credentials.rs
+  - cli/src/guard/links.rs
   - fixture-server/sites/staging/about.html
+  - fixture-server/sites/staging/team.html
 related: [f0007, f0008, b0011]
 ---
 
@@ -59,17 +61,38 @@ so these requests have Basic Auth. The links of their pages have none.
 
 ## Resolution
 
-`cli/src/crawl/credentials.rs` gives `spider` a link callback
-(`with_on_link_find_callback`). `spider` calls it in the task of each
-request, after its checks. The callback gives each link on the origin of the
-start URL the credentials of the start URL. So the visited URLs keep the form
-with no credentials, and each request gets Basic Auth. A link to an other
-origin, also an other scheme or port of the start host, gets none.
+The first fix of PR #28 gave each link the credentials in a link callback of
+`spider`. Its review found that `spider` resolves a relative link against
+the URL of its request. So a page had two forms in the visited set, and
+`--exclude` and `--include` saw the wrong form. Also, the log of `--verbose`
+showed the password.
 
-The staging fixture site has a second page, `/about.html`, so a test sees
-the requests after the start URL:
+The fix of PR #28 keeps the credentials out of the URLs of `spider`
+(`cli/src/crawl/credentials.rs`):
 
-- `cli/tests/site.rs`: each request of a crawl of the staging site has an
-  `Authorization` header, and the comparison matches 2 pages.
-- `cli/tests/crawl_controls.rs`: the same for `--from-sitemap`.
-- Without the callback, the three tests fail.
+- `spider` gets the start URL with no user name and no password.
+- The client of the crawl sends the Basic Auth of the start URL with each
+  request, as a default header. The header is sensitive, so no log shows it.
+  The value is the same as reqwest makes for a URL with credentials.
+- The crawl stays on the origin of the start URL. The guard refuses the
+  links to an other scheme or port of the start host, as for an internal
+  host (`Guard::with_credentials`). `--tld` with credentials is an error.
+- reqwest removes the header on a redirect to an other host, port, or
+  scheme.
+- The sitemap reader of `--from-sitemap` has its own client, so its start
+  URL keeps the credentials.
+
+The staging fixture site has three pages, with relative links and absolute
+paths. The tests:
+
+- `cli/tests/page.rs`: a crawl of the staging site requests each page one
+  time, each request has an `Authorization` header, and `--exclude` with a
+  full URL applies to a relative link. The log of `--verbose` has no
+  password, and `--tld` with credentials is an error.
+- `cli/tests/site.rs`: the comparison of the staging site matches 3 pages.
+- `cli/tests/crawl_controls.rs`: each request of `--from-sitemap` has Basic
+  Auth.
+- `cli/src/crawl/mod.rs` and `cli/src/guard/mod.rs`: a public start host
+  with credentials follows no link to an other scheme.
+- Mutation checks: without the header, with the credentials in the URL of
+  `spider`, or without the flag of the guard, the tests fail.

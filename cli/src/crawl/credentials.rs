@@ -1,43 +1,53 @@
 //! The credentials of a start URL with a user name and a password, for
 //! example of a staging site behind Basic Auth (b0021).
 //!
-//! `spider` removes the credentials from each link that it finds on a page,
-//! and reqwest sends Basic Auth only for a URL with credentials. So only the
-//! start URL had Basic Auth. The link callback of [`apply`] gives each link
-//! on the origin of the start URL the credentials of the start URL, before
-//! its request. A link to an other origin gets none, so the credentials do
-//! not leave the start origin.
+//! `spider` removes the credentials from each link that it finds, and
+//! reqwest sends Basic Auth only for a URL with credentials. So only the
+//! start URL had Basic Auth. Credentials in the URLs of `spider` are no fix:
+//! `spider` resolves a relative link against the URL of its request, so a
+//! page would have two forms, and its log would show the password.
+//!
+//! So `spider` gets the start URL with no credentials, and its client sends
+//! the Basic Auth of [`split`] with each request, as a default header.
+//! The header is sensitive, so no log shows it. The crawl stays on the
+//! origin of the start URL (see `Guard::with_credentials`). reqwest removes
+//! the header on a redirect to an other host, port, or scheme.
 
-use std::sync::Arc;
-
-use spider::CaseInsensitiveString;
-use spider::website::Website;
+use base64::Engine;
+use percent_encoding::percent_decode_str;
+use webdiff::reqwest::header::HeaderValue;
 use webdiff::url::Url;
 
-/// Gives the requests of `website` the credentials of `start`, when `start`
-/// has a user name or a password. `spider` calls the callback in the task
-/// of each request, after its checks: the visited URLs keep the form with no
-/// credentials, and the request gets the form with them.
-pub fn apply(website: &mut Website, start: &Url) {
-    if start.username().is_empty() && start.password().is_none() {
-        return;
+/// `url` with no user name and no password, and the value of the
+/// `Authorization` header of its credentials. A URL with no credentials,
+/// or a text that is not a URL, stays as it is, with no header.
+///
+/// The value is `Basic` and the Base64 form of `user:password`, as reqwest
+/// makes it for a URL with credentials. The `url` crate keeps the user name
+/// and the password percent-encoded, so they are decoded first.
+pub fn split(url: &str) -> (String, Option<HeaderValue>) {
+    let Ok(mut parsed) = Url::parse(url) else {
+        return (url.to_owned(), None);
+    };
+    if parsed.username().is_empty() && parsed.password().is_none() {
+        return (url.to_owned(), None);
     }
-    let start = start.clone();
-    website.with_on_link_find_callback(Some(Arc::new(
-        move |link: CaseInsensitiveString, html: Option<String>| (with_start(&start, link), html),
-    )));
-}
-
-/// `link` with the credentials of `start`, when `link` is on the origin of
-/// `start` and has none. Else `link` as it is.
-fn with_start(start: &Url, link: CaseInsensitiveString) -> CaseInsensitiveString {
-    match Url::parse(link.inner()) {
-        Ok(mut url) if url.origin() == start.origin() => {
-            with_credentials_of(&mut url, start);
-            CaseInsensitiveString::from(url.as_str())
-        }
-        _ => link,
-    }
+    let user = percent_decode_str(parsed.username()).decode_utf8_lossy();
+    let password = parsed
+        .password()
+        .map(|password| percent_decode_str(password).decode_utf8_lossy())
+        .unwrap_or_default();
+    let token = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"));
+    // Base64 has only visible ASCII characters, so the value is valid.
+    let Ok(mut value) = HeaderValue::from_str(&format!("Basic {token}")) else {
+        return (url.to_owned(), None);
+    };
+    value.set_sensitive(true);
+    // The URL has a host, because it has credentials, so these calls do not
+    // fail.
+    let _ = parsed.set_username("");
+    let _ = parsed.set_password(None);
+    (parsed.into(), Some(value))
 }
 
 /// Gives `url` the user name and the password of `from`, when `url` has
@@ -55,41 +65,43 @@ pub fn with_credentials_of(url: &mut Url, from: &Url) {
 mod tests {
     use super::*;
 
-    fn link(text: &str) -> CaseInsensitiveString {
-        CaseInsensitiveString::from(text)
+    #[test]
+    fn a_url_with_credentials_gives_a_basic_auth_header() {
+        let (url, value) = split("https://review:secret@staging.example/de/");
+
+        assert_eq!(url, "https://staging.example/de/");
+        let value = value.unwrap();
+        // base64("review:secret")
+        assert_eq!(value.to_str().unwrap(), "Basic cmV2aWV3OnNlY3JldA==");
+        assert!(value.is_sensitive());
     }
 
     #[test]
-    fn a_link_on_the_start_origin_gets_the_credentials() {
-        let start = Url::parse("https://review:secret@staging.example/").unwrap();
+    fn the_credentials_are_decoded_before_the_encoding() {
+        // `p@ss:w` in the URL is `p%40ss%3Aw`.
+        let (_, value) = split("https://us%20er:p%40ss%3Aw@staging.example/");
 
-        let result = with_start(&start, link("https://staging.example/about.html?a=1"));
+        // base64("us er:p@ss:w")
+        assert_eq!(value.unwrap().to_str().unwrap(), "Basic dXMgZXI6cEBzczp3");
+    }
 
+    #[test]
+    fn a_user_name_with_no_password_gives_an_empty_password() {
+        let (_, value) = split("https://review@staging.example/");
+
+        // base64("review:")
+        assert_eq!(value.unwrap().to_str().unwrap(), "Basic cmV2aWV3Og==");
+    }
+
+    #[test]
+    fn a_url_with_no_credentials_stays_as_it_is() {
         assert_eq!(
-            result.inner(),
-            "https://review:secret@staging.example/about.html?a=1"
+            split("https://staging.example/"),
+            ("https://staging.example/".to_owned(), None)
         );
-    }
-
-    #[test]
-    fn a_link_on_an_other_origin_gets_no_credentials() {
-        let start = Url::parse("https://review:secret@staging.example/").unwrap();
-
-        for other in [
-            "https://www.staging.example/about.html",
-            "http://staging.example/about.html",
-            "https://staging.example:8443/about.html",
-            "https://other.example/",
-        ] {
-            assert_eq!(with_start(&start, link(other)).inner(), other);
-        }
-    }
-
-    #[test]
-    fn a_link_with_its_own_credentials_keeps_them() {
-        let start = Url::parse("https://review:secret@staging.example/").unwrap();
-        let own = "https://other:pass@staging.example/about.html";
-
-        assert_eq!(with_start(&start, link(own)).inner(), own);
+        assert_eq!(
+            split("staging.example"),
+            ("staging.example".to_owned(), None)
+        );
     }
 }

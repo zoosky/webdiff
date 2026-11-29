@@ -151,7 +151,16 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
             shown_text(url)
         ));
     }
-    let mut website = Website::new(url);
+    // The credentials of the start URL go to the client as a header, not to
+    // spider (b0021, see `credentials`).
+    let (plain, auth) = credentials::split(url);
+    if auth.is_some() && cli.tld {
+        return Err(format!(
+            "The crawl of {} cannot start: a start URL with a user name or a password does not permit --tld. The crawl would send the credentials to the other top-level domains.",
+            shown_text(url)
+        ));
+    }
+    let mut website = Website::new(&plain);
 
     website.with_tld(cli.tld);
     website.with_concurrency_limit(Some(concurrency(cli)));
@@ -201,9 +210,9 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
             shown_text(url)
         )
     })?;
-    // `start` has no path (spider clears it), so check the start URL as the
-    // user gave it. spider checks the same text.
-    if let Some(index) = user.matches(url).iter().next() {
+    // `start` has no path (spider clears it), so check the start URL that
+    // spider got. spider checks the same text.
+    if let Some(index) = user.matches(&plain).iter().next() {
         return Err(format!(
             "The crawl of {} cannot start: its start URL matches the pattern `{}` of --exclude.",
             shown_text(url),
@@ -228,15 +237,18 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
         let include: Vec<CompactString> = include.into_iter().map(CompactString::from).collect();
         website.with_whitelist_url(Some(include));
     }
-    // spider removes the credentials from the links that it finds (b0021).
-    if let Ok(base) = Url::parse(website.get_base_link().inner()) {
-        credentials::apply(&mut website, &base);
-    }
     let sitemap = if cli.from_sitemap {
+        // The sitemap reader has its own client, so its start URL keeps the
+        // credentials.
+        let mut start = Url::parse(website.get_base_link().inner())
+            .map_err(|error| format!("The crawl of {} cannot start: {error}.", shown_text(url)))?;
+        if let Ok(given) = Url::parse(url)
+            && given.origin() == start.origin()
+        {
+            credentials::with_credentials_of(&mut start, &given);
+        }
         Some(Sitemap {
-            start: Url::parse(website.get_base_link().inner()).map_err(|error| {
-                format!("The crawl of {} cannot start: {error}.", shown_text(url))
-            })?,
+            start,
             exclude: user.clone(),
             accept_invalid_certs: cli.accept_invalid_certs,
             user_agent: user_agent(cli).to_owned(),
@@ -246,14 +258,17 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
     };
     website.configure_headers();
     let redirect_limit = website.configuration.redirect_limit;
-    let (builder, guard) = guard::apply(
-        website.configure_http_client_builder(),
-        &start,
-        None,
-        redirect_limit,
-        proxy_hosts,
-        user,
-    );
+    let mut builder = website.configure_http_client_builder();
+    if let Some(value) = &auth {
+        let mut headers = webdiff::reqwest::header::HeaderMap::new();
+        headers.insert(webdiff::reqwest::header::AUTHORIZATION, value.clone());
+        builder = builder.default_headers(headers);
+    }
+    let (builder, mut guard) =
+        guard::apply(builder, &start, None, redirect_limit, proxy_hosts, user);
+    if auth.is_some() {
+        guard.with_credentials();
+    }
     let client = builder
         .build()
         .map_err(|error| format!("The crawl of {} cannot start: {error}.", shown_text(url)))?;
@@ -431,6 +446,28 @@ mod tests {
             "http://10.0.0.5/private/a",
         ] {
             assert!(refused(&website, link), "{link}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_start_url_with_credentials_keeps_the_crawl_on_its_origin() {
+        // A public start host. The IP address needs no lookup in `learn`.
+        let other_scheme = "https://93.184.215.14/a";
+        for (start, expected) in [
+            ("http://93.184.215.14/", false),
+            ("http://review:secret@93.184.215.14/", true),
+        ] {
+            let Crawler {
+                mut website, guard, ..
+            } = prepare_with(start, &cli(false), Vec::new()).unwrap();
+            guard.learn().await;
+            refuse_links(&mut website, &guard, Vec::new()).unwrap();
+            website.configuration.configure_allowlist();
+
+            assert_eq!(refused(&website, other_scheme), expected, "{start}");
+            assert!(!refused(&website, "http://93.184.215.14/a"), "{start}");
+            // spider has the start URL with no credentials (b0021).
+            assert_eq!(website.get_base_link().inner(), "http://93.184.215.14/");
         }
     }
 

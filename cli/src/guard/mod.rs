@@ -150,6 +150,7 @@ fn apply_with(
         names,
         limit,
         user,
+        credentials: false,
     };
     (builder, guard)
 }
@@ -168,9 +169,19 @@ pub struct Guard {
     limit: usize,
     /// The patterns of `--exclude`.
     user: RegexSet,
+    /// True when the client sends the Basic Auth of the start URL with each
+    /// request (b0021). Then the crawl follows no link to an other scheme or
+    /// port of the start host (see [`Guard::link_blacklist`]).
+    credentials: bool,
 }
 
 impl Guard {
+    /// Tells the guard that the client sends the Basic Auth of the start URL
+    /// with each request. So the links of the crawl stay on its origin.
+    pub fn with_credentials(&mut self) {
+        self.credentials = true;
+    }
+
     /// Resolves the start host and each proxy name with the resolver of the
     /// client, before the crawl starts.
     ///
@@ -234,6 +245,7 @@ impl Guard {
             key: &self.resolver.start_host,
             class: policy::StartClass::of(&self.start, &learned),
             is_proxy,
+            credentials: self.credentials,
         };
         links::blacklist(&start, &self.resolver.proxy_hosts)
     }
@@ -323,6 +335,40 @@ mod tests {
         let addrs = literal_proxy_addrs(&hosts);
         assert!(addrs.contains(&ip("198.51.100.7")));
         assert_eq!(addrs.len(), 2, "the IPv6 form and the IPv4 form: {addrs:?}");
+    }
+
+    #[tokio::test]
+    async fn a_start_with_basic_auth_follows_no_link_to_an_other_scheme() {
+        // A public start host keeps its links to other schemes and ports,
+        // except when the client sends Basic Auth with each request (b0021).
+        let other_scheme = "http://staging.example/about.html";
+        let blocked = |credentials: bool| {
+            let (_builder, mut guard) = apply_with(
+                ClientBuilder::new(),
+                &url("https://staging.example/"),
+                None,
+                7,
+                Arc::new(Fixed(vec![ip("93.184.215.14")])),
+                Vec::new(),
+                RegexSet::empty(),
+            );
+            if credentials {
+                guard.with_credentials();
+            }
+            guard
+        };
+
+        for (credentials, expected) in [(false, false), (true, true)] {
+            let guard = blocked(credentials);
+            guard.learn().await;
+            let set = RegexSet::new(guard.link_blacklist()).unwrap();
+            assert_eq!(
+                set.is_match(other_scheme),
+                expected,
+                "credentials: {credentials}"
+            );
+            assert!(!set.is_match("https://staging.example/about.html"));
+        }
     }
 
     #[tokio::test]

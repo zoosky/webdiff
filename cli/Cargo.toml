@@ -37,6 +37,11 @@ webdiff = { path = "../webdiff", version = "0.1.0" }
 # A check of the link blacklist of the guard before the crawl (b0019).
 # spider uses an empty blacklist, with no error, when a pattern is not valid.
 regex = "1"
+# The Basic Auth header of a start URL with credentials (b0021): the Base64
+# form, and the decoded user name and password of the URL. Both crates are
+# in Cargo.lock already, for the fixture server and the library.
+base64 = "0.23"
+percent-encoding = "2"
 # Reads the project file webdiff.yml (f0007): the YAML tree, the line of
 # each node for an error, and the syntax diagnostics. No features: the
 # library only, with no CLI and no JSON Schema stack.

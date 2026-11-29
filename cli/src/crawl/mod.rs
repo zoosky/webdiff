@@ -264,8 +264,7 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
         headers.insert(webdiff::reqwest::header::AUTHORIZATION, value.clone());
         builder = builder.default_headers(headers);
     }
-    let (builder, mut guard) =
-        guard::apply(builder, &start, None, redirect_limit, proxy_hosts, user);
+    let (builder, guard) = guard::apply(builder, &start, None, redirect_limit, proxy_hosts, user);
     if auth.is_some() {
         guard.with_credentials();
     }

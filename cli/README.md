@@ -120,8 +120,13 @@ The output hides the password of a URL with credentials, for example `https://re
 
 The user name and the password of a start URL go to each request of the crawl as Basic Auth. An example is
 `https://review:secret@staging.example/` for a staging site. The crawl then stays on the origin of the start
-URL. It follows no link to an other scheme or port of the start host, and `--tld` is an error. A redirect to
-an other origin gets no credentials, and no log shows them.
+URL:
+
+- It follows no link and no redirect to an other host, scheme, or port. So give the start URL on its final
+  origin, for example `https://` and not `http://`.
+- `--tld` is an error.
+
+No log shows the credentials.
 
 The crawl of each site sends at most 16 requests at the same time (the default of `--concurrency`), and
 reuses its connections. It follows a

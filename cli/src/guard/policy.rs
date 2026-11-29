@@ -246,6 +246,11 @@ pub(super) fn decide(
         proxy_pending: !learned.proxy_pending.is_empty(),
         user: context.user,
     };
+    if learned.credentials && target.origin() != context.start.origin() {
+        return Err(
+            "the start URL has a user name or a password, and the crawl does not leave its origin",
+        );
+    }
     match redirect_decision(&rules, target, chain) {
         Redirect::Follow => Ok(()),
         Redirect::Refuse(reason) => Err(reason),

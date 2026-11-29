@@ -74,11 +74,14 @@ The fix of PR #28 keeps the credentials out of the URLs of `spider`
 - The client of the crawl sends the Basic Auth of the start URL with each
   request, as a default header. The header is sensitive, so no log shows it.
   The value is the same as reqwest makes for a URL with credentials.
-- The crawl stays on the origin of the start URL. The guard refuses the
-  links to an other scheme or port of the start host, as for an internal
-  host (`Guard::with_credentials`). `--tld` with credentials is an error.
-- reqwest removes the header on a redirect to an other host, port, or
-  scheme.
+- The crawl stays on the origin of the start URL (`Guard::with_credentials`):
+  - The guard refuses the links to an other scheme or port of the start
+    host, as for an internal host.
+  - The redirect policy refuses each redirect to an other origin. reqwest
+    removes the header on such a redirect, but `spider` would then crawl
+    the new host, and its requests would get the header again. A security
+    review of the commit found this.
+  - `--tld` with credentials is an error.
 - The sitemap reader of `--from-sitemap` has its own client, so its start
   URL keeps the credentials.
 
@@ -93,6 +96,7 @@ paths. The tests:
 - `cli/tests/crawl_controls.rs`: each request of `--from-sitemap` has Basic
   Auth.
 - `cli/src/crawl/mod.rs` and `cli/src/guard/mod.rs`: a public start host
-  with credentials follows no link to an other scheme.
+  with credentials follows no link to an other scheme, and no redirect to
+  an other host.
 - Mutation checks: without the header, with the credentials in the URL of
   `spider`, or without the flag of the guard, the tests fail.

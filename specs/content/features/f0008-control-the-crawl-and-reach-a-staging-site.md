@@ -23,8 +23,8 @@ uid: 01a21f0e-67be-730d-b328-e93cc97b81d2
 # F0008: Control the crawl and reach a staging site
 
 **Status:** In progress. Step 1, the crawl controls, is done (PR #27).
-Step 2a, the headers, the cookies, and `--resolve`, is done. Step 2b, the
-settings of one site, is open.
+Step 2a, the headers, the cookies, and `--resolve`, is done (PR #29). Step
+2b, the settings of one site, is open.
 **Priority:** P2
 **Dependencies:** b0005, f0002
 

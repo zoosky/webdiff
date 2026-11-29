@@ -4,7 +4,7 @@
 [![crates.io](https://img.shields.io/crates/v/webdiff.svg)](https://crates.io/crates/webdiff)
 [![docs.rs](https://img.shields.io/docsrs/webdiff)](https://docs.rs/webdiff)
 [![downloads](https://img.shields.io/crates/d/webdiff.svg)](https://crates.io/crates/webdiff)
-[![rust-version](https://img.shields.io/badge/rust--version-1.100-blue.svg)](webdiff/Cargo.toml)
+[![rust-version](https://img.shields.io/badge/rust--version-1.100.1-blue.svg)](webdiff/Cargo.toml)
 [![license](https://img.shields.io/crates/l/webdiff.svg)](LICENSE)
 
 Web Diff (`webdiff`) is a tool for website migration, redesign verification.

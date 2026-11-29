@@ -10,6 +10,9 @@ acceptance: []
 file_refs:
   - rust-toolchain.toml
   - Cargo.lock
+  - bench/Cargo.toml
+  - AGENTS.md
+  - CHANGELOG.md
   - webdiff/Cargo.toml
   - cli/Cargo.toml
   - examples/Cargo.toml
@@ -48,6 +51,10 @@ and no supported Rust version.
 
 ## Acceptance criteria
 
+The criteria below describe the state of PR #11. Since PR #30,
+`rust-version` is 1.100.1, and the `msrv` job runs on 1.100.1 (see
+[Later change](#later-change)).
+
 - [x] `rust-toolchain.toml` pins 1.100.1, and all manifests declare
       `rust-version = "1.100"`.
 - [x] `cargo update --dry-run` changes nothing. The remaining old versions
@@ -84,3 +91,13 @@ Delivered in PR #11 on 2026-11-28.
 - `/code-review` of the PR found 1 important problem and 6 nits, all in the
   docs. The PR corrects all of them. The important one: the merge command
   did not make sure that CI passed.
+
+## Later change
+
+On 2026-11-29, the user asked to update the toolchain to 1.100.1. The
+development toolchain was already 1.100.1, so PR #30 moves `rust-version`
+to 1.100.1. The user confirmed this reading on the same day, with the cost:
+the `webdiff` crate needs rustc 1.100.1, and the `msrv` job checks the same
+toolchain as `clippy` while the two versions are the same. So the `msrv` job checks the workspace on Rust
+1.100.1, and a machine needs no second toolchain for it. `cargo update`
+then updated `ipnet` to 2.12.3 and `ua_generator` to 0.5.92.

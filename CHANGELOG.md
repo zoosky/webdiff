@@ -246,6 +246,9 @@ From the examples:
 
 ### Fixed
 
+- `--from-sitemap` crawls the links of the sitemap pages after a start URL that redirects to an other host or
+  scheme (b0023). Before, the second crawl refused each link on the landed host, because `spider` 2.54.2
+  builds its scope from the start URL again.
 - A crawl accepts `--concurrency 2` and 3 (b0020). Only a limit of 1 can lose pages: `spider` 2.54.2 then
   ends the crawl after the first page with no new link (spider-rs/spider#460).
 - A build of the library with only the feature `seo` gives no warning about an unused `serde` (b0022). The

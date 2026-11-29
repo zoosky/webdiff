@@ -27,12 +27,9 @@ pub struct Sitemap {
 /// their pages. So the crawl finds the pages that no link reaches. `crawled`
 /// is the number of pages of the first run.
 ///
-/// The sitemap is `/sitemap.xml` of the base URL of `spider` after the first
-/// run. `spider` 2.54.2 keeps its start URL there, also after a redirect of
-/// the start page (b0023). So a start URL that redirects, for example from
-/// `http://` to `https://www.`, gives the sitemap of the start origin, and
-/// the reader follows its redirect. Both runs resolve the links against the
-/// start origin, so they have the same scope.
+/// The sitemap is `/sitemap.xml` of the origin where the start page landed,
+/// so a start URL that redirects, for example from `http://` to
+/// `https://www.`, gets the sitemap of the site that the first run crawled.
 ///
 /// The run uses the chained crawl of `spider` (`persist_links`): it keeps
 /// the visited URLs, and it does not request the start URL again. Each URL
@@ -93,9 +90,32 @@ pub async fn crawl(
         // has none, so it needs one more.
         website.with_limit(u32::try_from(remaining + 1).unwrap_or(u32::MAX));
     }
+    adopt_landed_url(website);
     website.set_extra_links(links);
     website.persist_links();
     website.crawl().await;
+}
+
+/// Gives `website` the URL where its start page landed, before a chained
+/// run (b0023). After a redirect of the start page to an other origin,
+/// `spider` 2.54.2 moves its base URL (`get_url_parsed`) to the redirect
+/// target, but it keeps its start URL (`get_url`). The first run takes its
+/// scope from the redirect target. A chained run builds its scope from the
+/// start URL again (`setup_selectors`), so it refuses each link on the
+/// landed host, and it gives each link the scheme of the start URL.
+///
+/// The URL of `spider` has no credentials (b0021), so the base URL is used
+/// as it is. A link back to the start host is then out of the scope of the
+/// chained run. The first run kept such a link, but the start host only
+/// redirects to the landed host.
+fn adopt_landed_url(website: &mut Website) {
+    let Some(landed) = website.get_url_parsed().as_deref().cloned() else {
+        return;
+    };
+    let start = Url::parse(website.get_url().inner()).ok();
+    if start.is_some_and(|start| start.origin() != landed.origin()) {
+        website.set_url_only(landed.as_str());
+    }
 }
 
 /// The base of the sitemap: `landed`, the start URL of `spider` after the
@@ -199,49 +219,56 @@ mod tests {
         assert_eq!(other_origins, 1);
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_chained_run_of_spider_keeps_the_scope_of_the_start_url() {
-        // b0023: the start page redirects to an other host. spider 2.54.2
-        // keeps the start URL for both runs, so the chained run resolves
-        // the links of a page on the redirect target against the start
-        // host, and requests them. If a release of spider moves
-        // `get_url_parsed` but not `get_url`, the sitemap run gets an other
-        // scope than the first run, and this test fails.
-        use webdiff_fixture_server::{FixtureServer, Options as Served};
-
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().join("redirect");
+    /// A site whose start page `/` redirects to an other host: from
+    /// `localhost` to `127.0.0.1`, on the same fixture server. Its orphan
+    /// page links to `/b.html` and to `{{origin}}/d.html`.
+    fn redirect_site(dir: &std::path::Path) -> webdiff_fixture_server::FixtureServer {
+        let root = dir.join("redirect");
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(
             root.join("_routes.toml"),
-            "[[redirect]]\nfrom = \"/\"\nto = \"{{origin}}/home.html\"\nstatus = 301\n",
+            "[[redirect]]\nfrom = \"/\"\nto = \"http://127.0.0.1:{{port}}/home.html\"\nstatus = 301\n",
         )
         .unwrap();
         std::fs::write(root.join("home.html"), r#"<a href="/a.html">a</a>"#).unwrap();
-        std::fs::write(root.join("a.html"), "no links").unwrap();
-        std::fs::write(root.join("orphan.html"), r#"<a href="/b.html">b</a>"#).unwrap();
-        std::fs::write(root.join("b.html"), "no links").unwrap();
-        let served = Served {
-            sites_dir: dir.path().to_path_buf(),
-            ..Served::default()
+        std::fs::write(
+            root.join("orphan.html"),
+            r#"<a href="/b.html">b</a> <a href="{{origin}}/d.html">d</a>"#,
+        )
+        .unwrap();
+        for page in ["a", "b", "d"] {
+            std::fs::write(root.join(format!("{page}.html")), "no links").unwrap();
+        }
+        let served = webdiff_fixture_server::Options {
+            sites_dir: dir.to_path_buf(),
+            ..Default::default()
         };
-        let server = FixtureServer::start_with("redirect", served).unwrap();
-        let port = server.addr().port();
+        webdiff_fixture_server::FixtureServer::start_with("redirect", served).unwrap()
+    }
 
-        // The start host is `localhost`, and the redirect target is
-        // `127.0.0.1`. The client of reqwest follows the redirect.
-        let start = format!("http://localhost:{port}/");
-        let mut website = Website::new(&start).build().unwrap();
+    /// The paths that `server` got on the host `127.0.0.1`, after a first
+    /// run from `localhost` and a chained run with the orphan page.
+    /// `adopt` gives spider the landed URL before the chained run.
+    async fn chained_run(adopt: bool) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let server = redirect_site(dir.path());
+        let port = server.addr().port();
+        // No guard here: it refuses a redirect to an other loopback name.
+        // The client of reqwest follows the redirect.
+        let mut website = Website::new(&format!("http://localhost:{port}/"))
+            .build()
+            .unwrap();
         website.set_http_client(spider::reqwest::Client::new());
         website.crawl().await;
-
-        assert_eq!(website.get_url().inner(), &start);
         assert_eq!(
             website.get_url_parsed().as_deref().map(Url::as_str),
-            Some(start.as_str())
+            Some(format!("http://127.0.0.1:{port}/").as_str()),
+            "spider moves its base URL to the redirect target"
         );
 
-        // The chained run, as `crawl` starts it.
+        if adopt {
+            adopt_landed_url(&mut website);
+        }
         let mut orphan = HashSet::new();
         orphan.insert(CaseInsensitiveString::from(format!(
             "http://127.0.0.1:{port}/orphan.html"
@@ -250,11 +277,44 @@ mod tests {
         website.persist_links();
         website.crawl().await;
 
-        let visited = website.get_links();
-        let expected = format!("http://localhost:{port}/b.html");
-        assert!(
-            visited.contains(&CaseInsensitiveString::from(expected.as_str())),
-            "{visited:?}"
+        let landed = format!("127.0.0.1:{port}");
+        let mut paths: Vec<String> = server
+            .requests()
+            .into_iter()
+            .filter(|request| request.header("host") == Some(landed.as_str()))
+            .map(|request| request.path)
+            .collect();
+        paths.sort();
+        paths
+    }
+
+    #[tokio::test]
+    async fn a_chained_run_after_a_redirect_crawls_the_links_on_the_landed_host() {
+        // b0023: without the landed URL, spider refuses the links of the
+        // orphan page, because their host is not the start host. When a
+        // release of spider fixes this, this check fails, and
+        // `adopt_landed_url` can go.
+        assert_eq!(
+            chained_run(false).await,
+            ["/a.html", "/home.html", "/orphan.html"]
         );
+        // With it, the chained run requests them on the landed host.
+        assert_eq!(
+            chained_run(true).await,
+            [
+                "/a.html",
+                "/b.html",
+                "/d.html",
+                "/home.html",
+                "/orphan.html"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_landed_url_changes_only_after_a_redirect_to_an_other_origin() {
+        let mut website = Website::new("http://old.example/").build().unwrap();
+        adopt_landed_url(&mut website);
+        assert_eq!(website.get_url().inner(), "http://old.example/");
     }
 }

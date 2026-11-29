@@ -2,10 +2,10 @@
 title: 'B0023: The sitemap run of from_sitemap reads the start URL before its redirect'
 uid: 01a22995-6982-7558-94c1-337af25758a6
 alias: b0023
-state: historical
+state: resolved
 priority: p2
 affects: the crawl with --from-sitemap
-fixed_in: ""
+fixed_in: 'PR #51'
 file_refs:
   - webdiff/src/crawl/from_sitemap.rs
 related: [f0008, b0020]
@@ -13,8 +13,7 @@ related: [f0008, b0020]
 
 # B0023: The sitemap run of from_sitemap reads the start URL before its redirect
 
-**Status:** Closed (2026-11-30, PR #51): not a bug in `spider` 2.54.2. A probe
-shows that both runs keep the scope of the start URL
+**Status:** Resolved (2026-11-30, PR #51)
 **Priority:** P2. The trigger is usual in a migration check: a start URL
 with `http://` or the bare domain that redirects to `https://` or `www.`.
 The inventory is then wrong. The workaround: give the landed URL as the
@@ -102,34 +101,40 @@ host `localhost:PORT`.
   first run does, or record the difference.
 - Add a test for each case: the scheme, and the host.
 
-## Result of the probe
+## Resolution
 
-A probe on 2026-11-30, with `spider` 2.54.2 alone and no guard. The start
-URL `http://localhost:PORT/` redirects to `http://127.0.0.1:PORT/home.html`
-on the same fixture server. Then a chained run requests the orphan page
-`http://127.0.0.1:PORT/orphan.html`, which links to `/b.html`.
+The review of PR #51 found that the first probe of b0023 was wrong. The
+fixture server builds `{{origin}}` from the `Host` header of the request, so
+its redirect from `localhost` went to `localhost` again. The host did not
+change, and the probe showed no bug. A probe with a real change of host,
+`to = "http://127.0.0.1:{{port}}/home.html"`, with `spider` 2.54.2 alone:
 
-- After the first run, `get_url()` and `get_url_parsed()` both give the
-  start URL. `domain_parsed` does not move to the redirect target either.
-  The `modify_selectors` call of `page.rs:4954` runs only with `ssg_map`.
-- Both runs resolve a link with an absolute path against the start host.
-  The first run requested `http://localhost:PORT/a.html`, and the chained run
-  requested `http://localhost:PORT/b.html`. So the scope of the two runs is
-  the same, and the chained run lost no page.
-- `set_url_only` with the landed URL would change nothing, because the
-  landed URL of `spider` is the start URL.
+- After the first run, `get_url()` gives the start URL `localhost`, and
+  `get_url_parsed()` gives the redirect target `127.0.0.1`.
+- The first run requested the links of the redirect target on the landed
+  host.
+- The chained run requested the orphan page, but not its links `/b.html`
+  and `{{origin}}/d.html`. They were lost, as the Problem section expects.
 
-So neither expected failure occurs: the sitemap run requests no page again
-over an other scheme, and it loses no page on an other host. The Problem
-section came from a review that read the source, with no run.
+So `from_sitemap.rs:53` reads the sitemap from the landed origin, which is
+correct. The chained run then loses the links of its pages.
 
-The probe showed one wrong statement in webdiff. The doc comment of
-`from_sitemap::crawl` said that the sitemap comes from the origin where the
-start page landed. It comes from the start origin, and its reader follows
-the redirect. The doc comment says so now.
+The fix: `adopt_landed_url` in `webdiff/src/crawl/from_sitemap.rs` gives
+`spider` the landed URL with `set_url_only` before the chained run, when
+the landed origin is not the origin of the start URL. The base URL of
+`spider` has no credentials (b0021), so the fix uses it as it is. A link
+back to the start host is then out of the scope of the chained run. The
+first run kept such a link, but the start host only redirects.
 
-`a_chained_run_of_spider_keeps_the_scope_of_the_start_url` in
-`webdiff/src/crawl/from_sitemap.rs` keeps the probe as a test. If a release
-of `spider` moves `get_url_parsed` but not `get_url`, the sitemap run gets
-an other scope than the first run. Then the test fails, and this bug can
-become real.
+Tests, with `spider` alone, because the guard refuses a redirect to an
+other loopback name:
+
+- `a_chained_run_after_a_redirect_crawls_the_links_on_the_landed_host`
+  crawls a start page that redirects from `localhost` to `127.0.0.1`. It
+  checks the requests of the server. Without the fix, the chained run gets
+  no link of the orphan page. With it, it gets both. When a release of
+  `spider` fixes the chained run, the first check fails, and the fix can go.
+- `the_landed_url_changes_only_after_a_redirect_to_an_other_origin`.
+
+The case of an other scheme has no test: a fixture server serves one
+scheme. The fix gives the chained run the scheme of the landed URL too.

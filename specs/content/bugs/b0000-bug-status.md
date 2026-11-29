@@ -41,4 +41,4 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0017](b0017-typos-in-the-help-texts-and-dead-metadata-in-the-manifests.md) | Typos in the help texts and dead metadata in the manifests | [PR #41](https://github.com/zoosky/webdiff/pull/41) |
 | [b0018](b0018-cargo-test-warns-about-unused-dependencies-of-webdiff-bench.md) | cargo test warns about unused dependencies of webdiff-bench | [PR #43](https://github.com/zoosky/webdiff/pull/43) |
 | [b0022](b0022-the-library-warns-about-an-unused-serde-with-only-the-seo-feature.md) | The library warns about an unused serde with only the seo feature | [PR #46](https://github.com/zoosky/webdiff/pull/46) |
-| [b0023](b0023-the-sitemap-run-of-from-sitemap-reads-the-start-url-before-its-redirect.md) | The sitemap run of from_sitemap reads the start URL before its redirect | Not a bug ([PR #51](https://github.com/zoosky/webdiff/pull/51)) |
+| [b0023](b0023-the-sitemap-run-of-from-sitemap-reads-the-start-url-before-its-redirect.md) | The sitemap run of from_sitemap reads the start URL before its redirect | [PR #51](https://github.com/zoosky/webdiff/pull/51) |

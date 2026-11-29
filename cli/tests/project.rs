@@ -76,7 +76,8 @@ fn the_project_file_runs_the_same_check_as_the_command_line() {
         stderr(&from_file)
     );
     assert_eq!(json(&from_file), json(&from_flags));
-    assert_eq!(json(&from_file)["summary"]["matched"], 8);
+    // robots.txt disallows /private/, so 7 of the 8 pages match.
+    assert_eq!(json(&from_file)["summary"]["matched"], 7);
 }
 
 #[test]

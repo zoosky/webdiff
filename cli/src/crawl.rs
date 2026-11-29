@@ -22,6 +22,20 @@ use crate::options::Cli;
 /// `cli/tests/large_site.rs` has a copy of this value. Change both.
 pub const CONCURRENCY: usize = 16;
 
+/// The concurrency limit of each crawl: `--concurrency`, else
+/// [`CONCURRENCY`].
+pub fn concurrency(cli: &Cli) -> usize {
+    cli.concurrency.map_or(CONCURRENCY, usize::from)
+}
+
+/// The `User-Agent` header of each request: `--user-agent`, else
+/// `webdiff/<version>`.
+pub fn user_agent(cli: &Cli) -> &str {
+    cli.user_agent
+        .as_deref()
+        .unwrap_or(concat!("webdiff/", env!("CARGO_PKG_VERSION")))
+}
+
 /// The result of one crawl.
 #[derive(Debug, Default)]
 pub struct Crawl {
@@ -94,11 +108,26 @@ pub struct Crawler {
     website: Website,
     /// The guard of the client (b0011, b0014).
     guard: guard::Guard,
-    /// The patterns of `--blacklist-url`. The crawl adds them to the
-    /// patterns of the guard (see [`refuse_links`]).
+    /// The patterns of `--exclude`. The crawl adds them to the patterns of
+    /// the guard (see [`refuse_links`]).
     blacklist: Vec<String>,
     /// The limit of `--limit`.
     limit: Option<u32>,
+    /// The sitemap of `--from-sitemap`, or `None` without the option.
+    from_sitemap: Option<Sitemap>,
+}
+
+/// The sitemap of `--from-sitemap` (f0008): the crawl also requests the
+/// URLs of `/sitemap.xml` of the start origin.
+struct Sitemap {
+    /// The start URL, in the form that spider stores.
+    start: Url,
+    /// The patterns of `--exclude`.
+    exclude: regex::RegexSet,
+    /// True for `--accept-invalid-certs`.
+    accept_invalid_certs: bool,
+    /// The `User-Agent` header.
+    user_agent: String,
 }
 
 /// Builds the crawl of the site at `url` with the global crawl options.
@@ -118,9 +147,14 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
     let mut website = Website::new(url);
 
     website.with_tld(cli.tld);
-    website.with_concurrency_limit(Some(CONCURRENCY));
-    // `configure_http_client_builder` below reads this setting.
+    website.with_concurrency_limit(Some(concurrency(cli)));
+    // `configure_http_client_builder` below reads these settings. With no
+    // user agent, spider sends a random user agent of a browser.
     website.with_danger_accept_invalid_certs(cli.accept_invalid_certs);
+    website.with_user_agent(Some(user_agent(cli)));
+    // spider reads robots.txt before the first page, and also applies its
+    // `Crawl-delay` (at most 60 s).
+    website.with_respect_robots_txt(!cli.ignore_robots);
 
     if let Some(delay) = cli.delay {
         website.with_delay(delay);
@@ -153,11 +187,11 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
                 shown_text(url)
             )
         })?;
-    // The patterns of `--blacklist-url` apply to the links (see
-    // `refuse_links`) and to the redirects (the policy of the guard).
-    let user = regex::RegexSet::new(&cli.blacklist_url).map_err(|error| {
+    // The patterns of `--exclude` apply to the links (see `refuse_links`)
+    // and to the redirects (the policy of the guard).
+    let user = regex::RegexSet::new(&cli.exclude).map_err(|error| {
         format!(
-            "The crawl of {} cannot start: the patterns of --blacklist-url are not valid: {error}.",
+            "The crawl of {} cannot start: the patterns of --exclude are not valid: {error}.",
             shown_text(url)
         )
     })?;
@@ -165,11 +199,41 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
     // user gave it. spider checks the same text.
     if let Some(index) = user.matches(url).iter().next() {
         return Err(format!(
-            "The crawl of {} cannot start: its start URL matches the pattern `{}` of --blacklist-url.",
+            "The crawl of {} cannot start: its start URL matches the pattern `{}` of --exclude.",
             shown_text(url),
-            cli.blacklist_url[index]
+            cli.exclude[index]
         ));
     }
+    if !cli.include.is_empty() {
+        // The crawl always requests its start URL, in the form that spider
+        // stores. spider 2.54.2 compiles the list only after the first page,
+        // so this pattern keeps the start URL if a later version does not.
+        let mut include = cli.include.clone();
+        include.push(format!(
+            "^{}$",
+            regex::escape(website.get_base_link().inner())
+        ));
+        regex::RegexSet::new(&include).map_err(|error| {
+            format!(
+                "The crawl of {} cannot start: the patterns of --include are not valid: {error}.",
+                shown_text(url)
+            )
+        })?;
+        let include: Vec<CompactString> = include.into_iter().map(CompactString::from).collect();
+        website.with_whitelist_url(Some(include));
+    }
+    let sitemap = if cli.from_sitemap {
+        Some(Sitemap {
+            start: Url::parse(website.get_base_link().inner()).map_err(|error| {
+                format!("The crawl of {} cannot start: {error}.", shown_text(url))
+            })?,
+            exclude: user.clone(),
+            accept_invalid_certs: cli.accept_invalid_certs,
+            user_agent: user_agent(cli).to_owned(),
+        })
+    } else {
+        None
+    };
     website.configure_headers();
     let redirect_limit = website.configuration.redirect_limit;
     let (builder, guard) = guard::apply(
@@ -187,8 +251,9 @@ fn prepare_with(url: &str, cli: &Cli, proxy_hosts: Vec<String>) -> Result<Crawle
     Ok(Crawler {
         website,
         guard,
-        blacklist: cli.blacklist_url.clone(),
+        blacklist: cli.exclude.clone(),
         limit: cli.limit,
+        from_sitemap: sitemap,
     })
 }
 
@@ -208,6 +273,7 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
         guard,
         blacklist,
         limit,
+        from_sitemap,
     } = crawler;
     guard.learn().await;
     if let Err(error) = refuse_links(&mut website, &guard, blacklist) {
@@ -230,6 +296,14 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
     }));
 
     website.crawl().await;
+    if let Some(sitemap) = &from_sitemap {
+        let crawled = collected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pages
+            .len();
+        crawl_sitemap(&mut website, sitemap, limit, crawled).await;
+    }
 
     // `website` holds the callback, and with it the other `Arc`.
     drop(website);
@@ -240,7 +314,7 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
 
 /// Gives `website` the blacklist of the links that the crawl must not
 /// follow: the patterns of the guard (b0019, see
-/// [`guard::Guard::link_blacklist`]) and the patterns of `--blacklist-url`
+/// [`guard::Guard::link_blacklist`]) and the patterns of `--exclude`
 /// in `user` (b0005). Call it after [`guard::Guard::learn`]. `spider`
 /// compiles the blacklist when the crawl starts.
 ///
@@ -261,6 +335,67 @@ fn refuse_links(
     let blacklist: Vec<CompactString> = patterns.into_iter().map(CompactString::from).collect();
     website.with_blacklist_url(Some(blacklist));
     Ok(())
+}
+
+/// The second run of a crawl with `--from-sitemap` (f0008): `website`
+/// crawls the URLs of `/sitemap.xml` of the start origin that the first run
+/// did not reach, and the links of their pages. So the crawl finds the pages
+/// that no link reaches. `crawled` is the number of pages of the first run.
+///
+/// The run uses the chained crawl of `spider` (`persist_links`): it keeps
+/// the visited URLs, and it does not request the start URL again. Each URL
+/// passes the checks of `spider`, so `robots.txt`, `--exclude`, `--include`,
+/// `--depth`, and the guard apply. With `--limit`, the two runs together
+/// request no more pages than the limit.
+///
+/// A sitemap that cannot be read gives a warning on stderr, and the crawl
+/// keeps the pages of the first run.
+async fn crawl_sitemap(
+    website: &mut Website,
+    sitemap: &Sitemap,
+    limit: Option<u32>,
+    crawled: usize,
+) {
+    let remaining = limit.map(|limit| (limit as usize).saturating_sub(crawled));
+    if remaining == Some(0) {
+        return;
+    }
+    let Ok(location) = sitemap.start.join("/sitemap.xml") else {
+        return;
+    };
+    let urls = match crate::sitemap::urls(
+        &location,
+        sitemap.accept_invalid_certs,
+        &sitemap.user_agent,
+        &sitemap.exclude,
+    )
+    .await
+    {
+        Ok(urls) => urls,
+        Err(message) => {
+            eprintln!("webdiff: {message} The crawl uses no URL of the sitemap.");
+            return;
+        }
+    };
+    let visited = website.get_links();
+    let links: spider::hashbrown::HashSet<spider::CaseInsensitiveString> = urls
+        .into_iter()
+        .filter(|url| url.origin() == sitemap.start.origin())
+        .map(|url| spider::CaseInsensitiveString::from(url.as_str()))
+        .filter(|link| !visited.contains(link))
+        .collect();
+    // With no extra links, `spider` would crawl the start URL again.
+    if links.is_empty() {
+        return;
+    }
+    if let Some(remaining) = remaining {
+        // The budget of `spider` counts the start URL of a run, and this run
+        // has none, so it needs one more.
+        website.with_limit(u32::try_from(remaining + 1).unwrap_or(u32::MAX));
+    }
+    website.set_extra_links(links);
+    website.persist_links();
+    website.crawl().await;
 }
 
 /// The crawled page of a `spider` page, or `None` when its URL is not
@@ -328,7 +463,7 @@ mod tests {
         for link in [
             "http://10.0.0.5:2375/containers/json",
             "http://169.254.169.254/latest/meta-data/",
-            // A pattern of `--blacklist-url`.
+            // A pattern of `--exclude`.
             "http://10.0.0.5/private/a",
         ] {
             assert!(refused(&website, link), "{link}");

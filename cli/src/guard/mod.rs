@@ -58,7 +58,7 @@ use resolver::GuardedResolver;
 /// `--target` of the redirect check. The guard trusts it as it trusts the
 /// start: its host can be internal, and a redirect to it passes.
 /// `proxy_hosts` are the hosts of the proxies of the client, as
-/// [`proxy_hosts`] gives them. `user` has the patterns of `--blacklist-url`:
+/// [`proxy_hosts`] gives them. `user` has the patterns of `--exclude`:
 /// the redirect policy refuses a redirect to a URL that matches one. Call
 /// [`Guard::learn`] on the returned guard before the crawl starts.
 pub fn apply(
@@ -166,7 +166,7 @@ pub struct Guard {
     names: Vec<String>,
     /// The redirect limit.
     limit: usize,
-    /// The patterns of `--blacklist-url`.
+    /// The patterns of `--exclude`.
     user: RegexSet,
 }
 

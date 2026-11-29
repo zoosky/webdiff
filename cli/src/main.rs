@@ -7,6 +7,7 @@ mod project;
 mod redirects;
 mod report;
 mod site;
+mod sitemap;
 
 use clap::Parser;
 use options::sub_command::{FailClass, Format, RedirectClass};
@@ -39,6 +40,12 @@ async fn main() -> ExitCode {
                 if project.crawl.accept_invalid_certs == Some(true) && !cli.accept_invalid_certs {
                     eprintln!(
                         "webdiff: the project file {} disables the check of TLS certificates (crawl.accept_invalid_certs).",
+                        path.display()
+                    );
+                }
+                if project.crawl.ignore_robots == Some(true) && !cli.ignore_robots {
+                    eprintln!(
+                        "webdiff: the project file {} turns off the respect for robots.txt (crawl.ignore_robots).",
                         path.display()
                     );
                 }

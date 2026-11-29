@@ -132,3 +132,47 @@ fn the_text_lists_the_first_20_entries_of_a_class() {
         "{stdout}"
     );
 }
+
+/// `webdiff <global> site OLD NEW --map MAP_RULE --fail-on none`.
+fn site_with_global(old: &FixtureServer, new: &FixtureServer, global: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_webdiff"))
+        .args(global)
+        .args([
+            "site",
+            &old.url(),
+            &new.url(),
+            "--map",
+            MAP_RULE,
+            "--fail-on",
+            "none",
+        ])
+        .output()
+        .expect("run webdiff")
+}
+
+#[test]
+fn concurrency_4_uses_at_most_8_connections_for_each_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let (expected, old, new) = servers(dir.path());
+
+    let output = site_with_global(&old, &new, &["--concurrency", "4"]);
+
+    assert_complete(&output, expected, &old, &new);
+    for server in [&old, &new] {
+        assert!(
+            server.connections() <= 8,
+            "{} connections",
+            server.connections()
+        );
+    }
+}
+
+#[test]
+fn concurrency_256_loses_no_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let (expected, old, new) = servers(dir.path());
+
+    let output = site_with_global(&old, &new, &["--concurrency", "256"]);
+
+    assert_complete(&output, expected, &old, &new);
+}

@@ -1,0 +1,134 @@
+//! The reader of a sitemap: the URLs of `sitemap.xml`, for the source of
+//! `webdiff redirects --from` (f0005) and for `--from-sitemap` (f0008).
+
+use std::time::Duration;
+
+use regex::RegexSet;
+use webdiff::reqwest::ClientBuilder;
+use webdiff::url::Url;
+use webdiff::utils::fetch_page_html_raw;
+
+use crate::crawl::shown;
+use crate::guard;
+
+/// The largest number of sitemaps that a sitemap index can give.
+const SITEMAP_LIMIT: usize = 50;
+
+/// The time limit of the fetch of one sitemap.
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The URLs of the sitemap at `url`. A sitemap index gives the URLs of its
+/// sitemaps, for one level and at most [`SITEMAP_LIMIT`] sitemaps.
+///
+/// One client fetches each sitemap. Its guard has `url` as the start, the
+/// URL that the user gave. A sitemap of an index is a URL of the site, so
+/// the guard decides about it as about a redirect: a sitemap on an internal
+/// service of an other host is an error.
+pub async fn urls(
+    url: &Url,
+    accept_invalid_certs: bool,
+    user_agent: &str,
+    user: &RegexSet,
+) -> Result<Vec<Url>, String> {
+    let builder = ClientBuilder::new()
+        .danger_accept_invalid_certs(accept_invalid_certs)
+        .user_agent(user_agent)
+        .timeout(TIMEOUT);
+    let (builder, guard) = guard::apply(builder, url, None, 10, guard::proxy_hosts(), user.clone());
+    let client = builder
+        .build()
+        .map_err(|error| format!("The sitemap {} cannot be read: {error}.", shown(url)))?;
+    guard.learn().await;
+
+    let document = fetch_sitemap(&client, url).await?;
+    if !document.contains("<sitemapindex") {
+        return Ok(locations(&document));
+    }
+    let mut urls = Vec::new();
+    for sitemap in locations(&document).into_iter().take(SITEMAP_LIMIT) {
+        guard.check_redirect(&sitemap, 1).map_err(|reason| {
+            format!(
+                "The sitemap index {} lists {}, and the guard refuses it: {reason}.",
+                shown(url),
+                shown(&sitemap)
+            )
+        })?;
+        let document = fetch_sitemap(&client, &sitemap).await?;
+        urls.extend(locations(&document));
+    }
+    Ok(urls)
+}
+
+/// The text of the sitemap at `url`.
+async fn fetch_sitemap(client: &webdiff::Client, url: &Url) -> Result<String, String> {
+    let fail = |reason: String| format!("The sitemap {} cannot be read: {reason}.", shown(url));
+    let page = fetch_page_html_raw(url.as_str(), client)
+        .await
+        .map_err(|error| fail(error.to_string()))?;
+    let Some(content) = page.content else {
+        return Err(fail(format!("HTTP {}", page.status_code)));
+    };
+    String::from_utf8(content.to_vec()).map_err(|_| fail("it is not UTF-8".to_owned()))
+}
+
+/// The URLs in the `<loc>` elements of a sitemap document.
+///
+/// The search reads the text, with no XML parser: the sitemap format has
+/// no nested `<loc>`. It decodes the five entities of XML and a CDATA
+/// section. A value that is not an `http` or `https` URL does not count.
+fn locations(document: &str) -> Vec<Url> {
+    let mut urls = Vec::new();
+    let mut rest = document;
+    while let Some(start) = rest.find("<loc>") {
+        rest = &rest[start + "<loc>".len()..];
+        let Some(end) = rest.find("</loc>") else {
+            break;
+        };
+        let value = rest[..end].trim();
+        let value = value
+            .strip_prefix("<![CDATA[")
+            .and_then(|inner| inner.strip_suffix("]]>"))
+            .unwrap_or(value);
+        let value = value
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&");
+        if let Ok(url) = Url::parse(value.trim())
+            && matches!(url.scheme(), "http" | "https")
+        {
+            urls.push(url);
+        }
+        rest = &rest[end..];
+    }
+    urls
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_locations_of_a_sitemap_are_its_urls() {
+        let document = r#"<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://www.old.example/</loc></url>
+  <url><loc>
+    https://www.old.example/a?x=1&amp;y=2
+  </loc><lastmod>2024-01-01</lastmod></url>
+  <url><loc><![CDATA[https://www.old.example/b]]></loc></url>
+  <url><loc>mailto:a@example.com</loc></url>
+  <url><loc>https://www.old.example/c
+</urlset>"#;
+        let urls: Vec<String> = locations(document).iter().map(Url::to_string).collect();
+        assert_eq!(
+            urls,
+            [
+                "https://www.old.example/",
+                "https://www.old.example/a?x=1&y=2",
+                "https://www.old.example/b"
+            ]
+        );
+    }
+}

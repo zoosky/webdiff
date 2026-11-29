@@ -30,6 +30,11 @@ crawl:
   # depth: 25             # The maximum number of path segments of a URL.
   # tld: false            # Also find the pages of other top-level domains.
   # accept_invalid_certs: false
+  # concurrency: 16       # The requests at the same time, from 4.
+  # user_agent: webdiff/VERSION
+  # ignore_robots: false  # Only for a site that you operate.
+  # from_sitemap: false   # Also crawl the URLs of /sitemap.xml.
+  # include: [/de/]       # Crawl only the URLs that match, and the start URL.
   exclude:                # The URLs that the crawl does not request.
     - /search
     - /cart

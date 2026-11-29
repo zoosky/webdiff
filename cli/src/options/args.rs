@@ -27,9 +27,39 @@ pub struct Cli {
     pub limit: Option<u32>,
     /// A regular expression of the URLs that the crawl does not request, for
     /// example `/private/`. It applies to the links and to the redirects.
-    /// Give the option one time for each expression.
-    #[clap(short, long, value_name = "REGEX", value_parser = parse_pattern)]
-    pub blacklist_url: Vec<String>,
+    /// Give the option one time for each expression. `--blacklist-url` is
+    /// the old name.
+    #[clap(
+        short = 'b',
+        long,
+        alias = "blacklist-url",
+        value_name = "REGEX",
+        value_parser = parse_pattern
+    )]
+    pub exclude: Vec<String>,
+    /// A regular expression of the URLs that the crawl requests: with the
+    /// option, the crawl requests only the URLs that match, and the start
+    /// URL. Give the option one time for each expression.
+    #[clap(long, value_name = "REGEX", value_parser = parse_pattern)]
+    pub include: Vec<String>,
+    /// The maximum number of requests that the crawl of each site sends at
+    /// the same time, from 4. The default is 16. A low value is polite to a
+    /// small server, and a high value finishes a large site sooner.
+    #[clap(long, value_name = "N", value_parser = parse_concurrency)]
+    pub concurrency: Option<u16>,
+    /// The `User-Agent` header of each request. The default is
+    /// `webdiff/<version>`.
+    #[clap(long, value_name = "TEXT")]
+    pub user_agent: Option<String>,
+    /// Do not respect `robots.txt`. By default, the crawl requests no URL
+    /// that `robots.txt` disallows for its user agent. Use it only for a
+    /// site that you operate.
+    #[clap(long)]
+    pub ignore_robots: bool,
+    /// Also start the crawl from the URLs of `/sitemap.xml` of the start
+    /// origin, so the crawl finds the pages that no link reaches.
+    #[clap(long)]
+    pub from_sitemap: bool,
     /// The maximum number of path segments in a URL that the crawl requests.
     /// `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`.
     /// The crawl always requests the start URL. 0 means no limit. With no
@@ -49,7 +79,24 @@ pub struct Cli {
     pub config: Option<std::path::PathBuf>,
 }
 
-/// Reads a pattern of `--blacklist-url`. It must be a valid regular
+/// The smallest value of `--concurrency`. With less, a crawl of `spider`
+/// 2.54.2 loses pages (b0020).
+pub const MIN_CONCURRENCY: u16 = 4;
+
+/// Reads the value of `--concurrency`: a number from [`MIN_CONCURRENCY`].
+fn parse_concurrency(text: &str) -> Result<u16, String> {
+    let value: u16 = text
+        .parse()
+        .map_err(|_| format!("not a number from {MIN_CONCURRENCY} to {}", u16::MAX))?;
+    if value < MIN_CONCURRENCY {
+        return Err(format!(
+            "must be {MIN_CONCURRENCY} or more: with less, a crawl loses pages (b0020)"
+        ));
+    }
+    Ok(value)
+}
+
+/// Reads a pattern of `--exclude` or `--include`. It must be a valid regular
 /// expression of the `regex` crate.
 fn parse_pattern(text: &str) -> Result<String, String> {
     regex::Regex::new(text)

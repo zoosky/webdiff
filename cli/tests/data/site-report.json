@@ -9,14 +9,14 @@
     "old": {
       "start": "http://old.test/",
       "origin": "http://old.test/",
-      "pages": 9,
+      "pages": 8,
       "other_hosts": 0,
       "limit_reached": false
     },
     "new": {
       "start": "http://new.test/",
       "origin": "http://new.test/",
-      "pages": 9,
+      "pages": 8,
       "other_hosts": 0,
       "limit_reached": false
     }
@@ -29,7 +29,7 @@
     "limit": null
   },
   "summary": {
-    "matched": 8,
+    "matched": 7,
     "missing": 1,
     "new": 1
   },
@@ -72,11 +72,6 @@
       {
         "old": "http://old.test/news/2024.html",
         "new": "http://new.test/news/2024.html",
-        "redirect": null
-      },
-      {
-        "old": "http://old.test/private/",
-        "new": "http://new.test/private/",
         "redirect": null
       }
     ],

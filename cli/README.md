@@ -153,7 +153,12 @@ The global options apply to the crawls of both sites. Put them before `site`, fo
 | `--delay <MS>` | The crawl waits this number of milliseconds between two requests |
 | `--limit <N>` | The crawl of each site requests at most N pages. N must be 1 or more. See the note below |
 | `--depth <N>` | The crawl requests no URL with more than N path segments, except the start URL. `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`. 0 means no limit, and the default is 25 |
-| `-b`, `--blacklist-url <REGEX>` | The crawl does not request a URL that matches the regular expression, for example `/private/`. This applies to the links and to the redirects. Give the option one time for each expression. A pattern that matches a start URL is an error |
+| `-b`, `--exclude <REGEX>` | The crawl does not request a URL that matches the regular expression, for example `/private/`. This applies to the links and to the redirects. Give the option one time for each expression. A pattern that matches a start URL is an error. `--blacklist-url` is the old name, and it stays as an alias |
+| `--include <REGEX>` | The crawl requests only the URLs that match one of the regular expressions, and the start URL. Give the option one time for each expression. `--exclude` applies first |
+| `--concurrency <N>` | The crawl of each site sends at most N requests at the same time. The default is 16, and N must be 4 or more. See the note below |
+| `--user-agent <TEXT>` | The `User-Agent` header of each request. The default is `webdiff/<version>` |
+| `--ignore-robots` | The crawl does not read `robots.txt`. Use it only for a site that you operate. See the note below |
+| `--from-sitemap` | The crawl also requests the URLs of `/sitemap.xml` of the start origin, and the links of their pages. So it finds the pages that no link reaches |
 | `-a`, `--accept-invalid-certs` | The crawl accepts a TLS certificate that is not valid, for example the self-signed certificate of a staging host |
 
 A crawl that stops at `--limit` does not reach each page. So the comparison is partial: a page that the
@@ -162,6 +167,20 @@ report has `limit_reached`. The exit status follows `--fail-on`, as for a comple
 
 `--accept-invalid-certs` disables a security check, and it applies to both sites, also to the production site.
 Use it only for sites that you trust.
+
+By default, the crawl reads `robots.txt` of each site first. It requests no URL that `robots.txt` disallows
+for its user agent, and it waits the `Crawl-delay` of the file (at most 60 seconds) between two requests. A
+disallowed page is not in the crawl, so it does not show as missing or new. `--ignore-robots` turns this
+off.
+
+`webdiff site` crawls the two sites at the same time, so it sends up to 2 × N requests in total. A low
+`--concurrency` is polite to a small server, and a high value finishes a large site sooner. With fewer than
+4, a crawl of `spider` 2.54.2 stops before it reaches each page (b0020), so webdiff refuses such a value.
+
+`--from-sitemap` runs a second crawl after the first one. It starts from the URLs of the sitemap that the
+first crawl did not reach. A sitemap index gives the URLs of at most 50 sitemaps. The two crawls together
+stay in `--limit`, and `robots.txt`, `--include`, `--exclude`, and `--depth` apply to both. A sitemap that
+cannot be read gives a message on stderr, and the comparison uses the pages of the first crawl.
 
 ## Check the redirects of the old URLs
 
@@ -215,8 +234,9 @@ is `broken`, with the reason. The user name and the password of `--host`, for ex
 `https://review:secret@staging.new.example`, go to each request as Basic Auth, also after a redirect on the
 same origin.
 
-`--accept-invalid-certs` applies to the requests. The check sends no request for an old URL that matches
-`--blacklist-url`, and the report counts it as `skipped`. The other global options apply to a crawl source.
+`--accept-invalid-certs`, `--user-agent`, and `--concurrency` apply to the requests. The check sends no
+request for an old URL that matches `--exclude`, and the report counts it as `skipped`. The other global
+options apply to a crawl source.
 
 The exit status is the same as for `site`. `--fail-on` names the results that give exit status 1, separated
 by commas. The default is each result other than `ok`, and `--fail-on none` gives exit status 0 for each
@@ -230,7 +250,7 @@ complete check.
 | `command` | `redirects` |
 | `source` | The source of the old URLs |
 | `options` | `host`, `target`, `rules`, `max_redirects`, and `trailing_slash` |
-| `summary` | `urls`, `skipped` (the URLs that match `--blacklist-url`, with no request), and the count of each result |
+| `summary` | `urls`, `skipped` (the URLs that match `--exclude`, with no request), and the count of each result |
 | `fail_on`, `failed` | As for `site` |
 | `results` | For each old URL: `old`, `request`, `expected`, `result`, `final` (the last URL), `error` (or `null`), and `steps`, each with `url`, `status` (or `null` with no response), and `location` (the next URL, or `null`) |
 
@@ -250,8 +270,8 @@ example of a cloned repository, does nothing until you name it. Then webdiff tru
 the hosts of the command line: a staging host can be internal. `OLD` and `NEW` of `site`, and `--from` and
 `--host` of `redirects`, are optional with a project file. An option of the command line overrides the same
 value of the file:
-`--map` replaces the rules of the file, and `--blacklist-url` replaces `crawl.exclude`. A switch, for
-example `--tld`, can only turn a value on.
+`--map` replaces the rules of the file, and `--exclude` replaces `crawl.exclude`. A switch, for example
+`--tld`, can only turn a value on.
 
 ```yaml
 sites:
@@ -272,6 +292,7 @@ map:
 crawl:
   limit: 5000
   delay_ms: 100
+  concurrency: 4
   exclude: [/search, /cart]
 
 site:
@@ -286,7 +307,7 @@ redirects:
 |-----|---------|
 | `sites.old`, `sites.new` | `url`, and an optional `basic_auth` with `user` and `password`. `site` compares the two sites |
 | `map` | The mapping rules, in order. Each rule has `prefix` or `regex`, and `to`. A regular expression starts with `^` |
-| `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` (a list of regular expressions), and `accept_invalid_certs`, as the global options |
+| `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` and `include` (lists of regular expressions), `accept_invalid_certs`, `concurrency`, `user_agent`, `ignore_robots`, and `from_sitemap`, as the global options |
 | `site` | `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `site` |
 | `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. A `host` on the origin of `sites.new` gets its `basic_auth` |
 
@@ -306,10 +327,11 @@ for your local files and your secrets:
 - A path in `redirects.from` has the same limits, and it is relative to the directory of the file too. So
   the file cannot print a local file in an error message, for example `/proc/self/environ`.
 - When the file sets `crawl.accept_invalid_certs`, a message on stderr says that the check of TLS
-  certificates is off.
+  certificates is off. When it sets `crawl.ignore_robots`, a message says that the crawl does not read
+  `robots.txt`.
 
 An unknown key or a value of the wrong type is an error that names its position, for example:
 
 ```text
-webdiff.yml:12:3: unknown key `limt` in `crawl`. The keys are: limit, delay_ms, depth, tld, exclude, accept_invalid_certs
+webdiff.yml:12:3: unknown key `limt` in `crawl`. The keys are: limit, delay_ms, depth, tld, exclude, include, accept_invalid_certs, concurrency, user_agent, ignore_robots, from_sitemap
 ```

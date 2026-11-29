@@ -200,3 +200,16 @@ The code review of PR #26 found these points too, and the PR closes them:
 - The usage lines of `cli/README.md` show `OLD`, `NEW`, `--from`, and
   `--host` as optional.
 
+## The keys that f0008 adds
+
+f0008 adds its crawl controls to the project file in two steps (the
+decision of the user of 2026-11-29):
+
+1. The crawl controls: `crawl.concurrency`, `crawl.user_agent`,
+   `crawl.ignore_robots`, `crawl.include`, and `crawl.from_sitemap`. The
+   existing `crawl.exclude` is the key of `--exclude`. Done: the reader
+   accepts these keys, and `cli/tests/crawl_controls.rs` tests them.
+2. The staging access: `crawl.headers`, `crawl.cookie`, and
+   `crawl.resolve`, and the settings of one site, `sites.old.crawl` and
+   `sites.new.crawl`, which override `crawl` for that site.
+

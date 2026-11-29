@@ -11,6 +11,15 @@
   `webdiff init` writes a commented example. The reader is the YAML library yqr, so each error names its
   line and column.
 - `webdiff site` takes `OLD` and `NEW` from the project file when the command line has none.
+- New crawl controls (f0008), as global options and as keys of the `crawl` section of the project file:
+  - `--concurrency <N>` sets the maximum number of requests of each crawl at the same time. The default
+    stays 16. A value below 4 is a usage error, because a crawl of `spider` 2.54.2 then loses pages (b0020).
+  - `--user-agent <TEXT>` sets the `User-Agent` header. The default is `webdiff/<version>`. Before, the
+    crawl sent a random user agent of a browser.
+  - `--include <REGEX>` crawls only the URLs that match, and the start URL.
+  - `--from-sitemap` also crawls the URLs of `/sitemap.xml`, so the crawl finds the pages that no link
+    reaches.
+  - `--ignore-robots` turns off the respect for `robots.txt`.
 - The `webdiff redirects` command checks the redirects of the old URLs (f0005). It sends the path of each
   old URL to `--host`, follows the chain one step at a time, and gives each URL one result: `ok`,
   `wrong_target`, `not_permanent`, `chain_too_long`, `broken`, or `loop`. The old URLs come from a sitemap,
@@ -45,6 +54,11 @@
 
 ### Changed
 
+- The crawl respects `robots.txt` by default (f0008). It requests no URL that `robots.txt` disallows, and
+  it waits the `Crawl-delay` of the file. A disallowed page is no longer in the comparison. `--ignore-robots`
+  gives the earlier behavior.
+- `--exclude` is the new name of `--blacklist-url` (f0008). `--blacklist-url` stays as an alias.
+- `--user-agent` and `--concurrency` also apply to the requests of `webdiff redirects`.
 - `webdiff::utils::fetch_page_html_raw` returns `Result<PageResponse, FetchError>` (b0008). A failed
   request, a URL that is not an `http` or `https` URL, or a body that cannot be read is an error. Before, the
   function gave `200 OK` with no content. An error status, for example 404, is not an error. The message of

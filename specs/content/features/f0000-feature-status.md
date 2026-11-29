@@ -44,7 +44,7 @@ The smallest useful product: compare two sites, verify redirects, report to peop
 | [f0005](f0005-verify-the-redirects-of-the-old-urls.md) | Verify the redirects of the old URLs | Done | P2 |
 | [f0006](f0006-write-a-json-report-and-set-the-exit-code.md) | Write a JSON report and set the exit code | Done | P1 |
 | [f0007](f0007-describe-a-migration-check-in-a-project-file.md) | Describe a migration check in a project file | Done | P2 |
-| [f0008](f0008-control-the-crawl-and-reach-a-staging-site.md) | Control the crawl and reach a staging site | Proposed | P2 |
+| [f0008](f0008-control-the-crawl-and-reach-a-staging-site.md) | Control the crawl and reach a staging site | In Progress | P2 |
 | [f0021](f0021-write-a-driller-plan-from-the-urls-of-a-check.md) | Write a driller plan from the URLs of a check | Proposed | P3 |
 
 **Progress: 4/6 done**
@@ -100,8 +100,8 @@ A public API, releases, user documentation, and the performance record across re
 | Group | Done | In Progress | Open or Proposed |
 |-------|------|-------------|------------------|
 | Foundation | 4 | 0 | 0 |
-| Migration check | 4 | 0 | 2 |
+| Migration check | 4 | 1 | 1 |
 | Page comparison | 0 | 0 | 4 |
 | Visual and regression | 0 | 0 | 3 |
 | Library and distribution | 1 | 0 | 3 |
-| **Total** | **9** | **0** | **12** |
+| **Total** | **9** | **1** | **11** |

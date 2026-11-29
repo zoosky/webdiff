@@ -196,6 +196,9 @@ From the examples:
 
 ### Fixed
 
+- The examples do what `examples/README.md` describes (b0016). The placeholder `example` is gone. `crawl`
+  crawls through the library, with its limits and its guard. `site` compares two sites through the library.
+  The README names the output file of `crawl` and the rule to crawl only sites that you may test.
 - A crawl sent Basic Auth only for its start URL (b0021). `spider` removes the credentials from each link
   that it finds, so each other page of a staging site got HTTP 401. Now the client of the crawl sends the
   Basic Auth of the start URL with each request. The crawl then stays on the origin of the start URL. It

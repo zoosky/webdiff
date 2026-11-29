@@ -1,11 +1,16 @@
 # Examples
 
-First `git clone https://github.com/zoosky/webdiff.git` and `cd webdiff`. Use the release flag for the best performance `--release` when running the examples below.
+The examples use the library `webdiff`. First `git clone https://github.com/zoosky/webdiff.git` and
+`cd webdiff`. For the best performance, add `--release` to the commands below.
+
+The examples send real requests to the sites that you name. Crawl only sites that you own or have permission
+to test.
 
 ## Crawl
 
 - `cargo run --example crawl <http://example.com>` crawls a site through `webdiff::crawl` ([crawl.rs](./crawl.rs)).
-  It writes the URL of each page to a `<sanitized-url>.txt` file and to stdout. The crawl obeys `robots.txt`.
+  It writes the URL of each page to a `<sanitized-url>.txt` file in the current directory, and to stdout.
+  `.gitignore` ignores the file. The crawl obeys `robots.txt`.
   A crawl that finds no page gives exit status 1.
 
 ## Site comparison
@@ -16,5 +21,3 @@ site, and 2 for an error.
 
 - `cargo run --example site <OLD> <NEW> [FROM=TO ...]`
 - For example: `cargo run --example site https://www.old.example/ https://www.new.example/ /de/produkte/=/de/products/`
-
-Crawl only sites that you own or have permission to test.

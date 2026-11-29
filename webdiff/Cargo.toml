@@ -43,6 +43,10 @@ serde = { version = "1", optional = true, features = ["derive"] }
 # The HTML5 entities of a page, for example `&eacute;`. spider has the crate
 # in the tree already.
 quick-xml = { version = "0.41", optional = true, features = ["escape-html"] }
+# The diff of the main text of a page pair, and its similarity score (f0010,
+# the feature `content`). `inline` marks the changed words of a changed line.
+# The crate has no dependencies with these features.
+similar = { version = "3", optional = true, default-features = false, features = ["std", "text", "inline"] }
 # The crawler of the module `webdiff::crawl` (the feature `crawl`).
 # `headers` keeps the response headers of each page, for the content type.
 # `dns_cache` gives the DNS cache that the guard of the crawl wraps (b0014).
@@ -63,7 +67,7 @@ tokio = { version = "1", optional = true, features = ["macros", "fs"] }
 futures-util = { version = "0.3", optional = true, default-features = false, features = ["alloc"] }
 
 [features]
-default = ["crawl", "seo"]
+default = ["crawl", "seo", "content"]
 # The module `webdiff::crawl`: the crawl of a site with the guard against
 # requests to internal services, and the reader of a sitemap. Disable it
 # with `default-features = false` for the inventory comparison only.
@@ -82,6 +86,10 @@ crawl = [
 # of an old page with its new page. With `crawl`, also the module
 # `webdiff::site` and its JSON report.
 seo = ["dep:lol_html", "dep:serde_json", "dep:quick-xml", "dep:serde"]
+# The module `webdiff::content`: the main text of a page, the comparison of
+# the text of an old page with its new page, and the check for mojibake
+# (f0010).
+content = ["dep:lol_html", "dep:quick-xml", "dep:similar"]
 
 # docs.rs builds the API docs with each feature, so they show `webdiff::seo`.
 [package.metadata.docs.rs]

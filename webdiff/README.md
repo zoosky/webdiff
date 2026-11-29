@@ -74,6 +74,25 @@ assert!(!robots.allows("webdiff/0.1", "/private/a.html"));
 assert_eq!(robots.decision("webdiff/0.1", "/private/a.html").unwrap().line(), "Disallow: /private/");
 ```
 
+The `content` module (the Cargo feature `content`, on by default) reads the main text of a page, and compares
+the text of an old page with its new page. The text has one line for each block element, so a redesign with
+other markup and the same text gives the same lines. `compare` gives a similarity score of the words, from 0
+to 1, and a line diff that marks the changed words. `Text::mojibake` finds broken special characters, for
+example `Ã¤` in place of `ä`.
+
+```rust
+use webdiff::content::{self, Selectors, Text};
+
+// The main text is in the element `#content` of the old site, and in `main` of the new site.
+let old_site = Selectors::new(Some("#content"), &[".cookie-banner"]).unwrap();
+let old = Text::extract(b"<div id=\"content\"><p>We ship in two days.</p></div>", &old_site);
+let new = Text::extract(b"<main><p>We ship in five days.</p></main>", &Selectors::default());
+
+let comparison = content::compare(&old, &new);
+assert!(comparison.score < 1.0);
+assert_eq!(Text::from_lines(["GrÃ¶ÃŸe"]).mojibake()[0].repaired.as_deref(), Some("Größe"));
+```
+
 The `site` module (the features `crawl` and `seo`) compares an old site with a new site. It crawls both sites,
 and it compares:
 

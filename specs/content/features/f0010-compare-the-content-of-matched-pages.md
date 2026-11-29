@@ -1,19 +1,21 @@
 ---
 title: 'F0010: Compare the content of matched pages'
 alias: f0010
-state: proposed
+state: in_progress
 priority: p3
 complexity: high
 dependencies: [f0004]
 acceptance: []
-file_refs: []
-related: [f0009, f0012, f0014]
+file_refs:
+  - webdiff/src/content/
+  - webdiff/src/html.rs
+related: [f0009, f0012, f0014, f0015]
 uid: 01a21f0e-67be-730d-b328-e93e670a5277
 ---
 
 # F0010: Compare the content of matched pages
 
-**Status:** Proposed
+**Status:** In Progress. Step 1 (the module `webdiff::content`) is done.
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -42,9 +44,174 @@ changes all the markup, so every page is different.
 - Report mojibake, for example `Ã¤` in place of `ä`, for each page on B that
   has it.
 
+## Decisions
+
+The user decided on 2026-11-29:
+
+- **Extraction (option 1A).** The crawl reads the main text of each page in
+  its callback, from the HTML that spider has already, as f0009 does for the
+  metadata. It sends no extra request, and it keeps no HTML. The parser is
+  `lol_html`, which f0009 uses already.
+- **Score (option 2).** The score compares the words of the two texts. Every
+  pair whose words differ is in the report, sorted by the score:
+  - `changed`: the score is below the threshold (default 0.95).
+  - `edited`: the score is at the threshold or above it, and below 1.
+
+  The diff shows the lines, and it marks the changed words in a changed line.
+- **Noise (option 3B).** The content check is on by default. `content` is
+  not in the default `fail_on`. The report counts the pairs that used the
+  `body` fallback, and it gives one notice for them.
+- **Mojibake (option 4B).** A general check, not a list of known sequences.
+  The report marks a page whose old page has the same problem.
+- **Diff page.** The user also asked for a page that marks the diffs, for a
+  visual inspection. It is the first part of the HTML report of f0014.
+
+## Design
+
+### The main text of a page
+
+`content::Selectors` has the selectors of one site. Each site has its own,
+because a redesign changes the markup.
+
+- `main`: the selector of the content element. The default is `main`. When
+  no element matches, the text comes from the whole document (the `body`
+  fallback).
+- `exclude`: the selectors of the elements to remove from the text, for
+  example a cookie banner.
+- The extraction always removes `script`, `style`, `noscript`, `template`,
+  and `title`.
+- The `body` fallback also removes `header`, `nav`, `footer`, and `aside`.
+  A redesign changes these parts first, and with them each page would be
+  different.
+- `Selectors::new` checks each selector, so a selector that is not valid is
+  an error before the crawl, not a panic of the parser. The parser supports
+  type, class, ID, and attribute selectors, `E F`, `E > F`, `:not`, and
+  `:nth-child`. It does not support `+`, `~`, and `:has`.
+
+`content::Text::extract(html, &selectors)` gives the text:
+
+- One line for each block element: `p`, `h1` to `h6`, `li`, `td`, `th`,
+  `div`, `br`, and the other block elements. So the line diff has real
+  lines.
+- The HTML entities are decoded, and each run of white space is one space.
+  Empty lines are removed.
+- `Text::source` tells whether the text came from the main selector or from
+  the `body` fallback.
+- The parse records each text chunk, and each start and end of a block
+  element, at its byte position in the HTML. The parser calls no end tag
+  handler for an element that closes implicitly, for example a `p` with no
+  `</p>`. So the extraction uses no depth counter, which such an element
+  would break.
+- The text of a page is limited to 512 KiB. `Text::truncated` tells when
+  the limit cut the text.
+
+### The comparison of a pair
+
+`content::compare(&old, &new)` gives a `Comparison`:
+
+- `score`: the similarity of the words of the two texts, from 0 to 1
+  (the diff ratio of `similar`). Two texts with the same words have the score
+  1, also when their lines differ. So a pair with other markup and the same
+  text is not in the report.
+- `diff`: the changed lines, in hunks with two lines of context. A changed
+  line has spans, and each span tells whether its words changed.
+- A deadline limits the time of each diff. The diff has at most 200 lines
+  for each pair, and `Diff::truncated` tells when the limit cut it.
+
+### Mojibake
+
+`Text::mojibake()` gives the mojibake of a text. It does the check of the
+tool ftfy:
+
+- A run of characters of Latin-1 or Windows-1252 that gives valid UTF-8 when
+  it is encoded back to its bytes is mojibake. For example, "GrÃ¶ÃŸe" gives
+  "Größe".
+- Each U+FFFD (the replacement character) is a finding too.
+
+Each finding has its line, the broken text, and the repaired text when the
+check knows it. The check runs on each page of the new site, also on a new
+page. A finding gives `fail_on: content` only when the old page of the pair
+does not have mojibake.
+
+### The site check and the report (step 2)
+
+- The crawl reads the text with `Crawler::with_content(selectors)`, as it
+  reads the metadata with `with_metadata()`.
+- `site::Site` gets the selectors of its site. `site::Options` gets the
+  threshold.
+- `FailClass::Content` counts the `changed` pairs and the mojibake that the
+  old page does not have.
+- The JSON report gets `results.content`: the `changed` and `edited` pairs
+  with their score and diff, the mojibake, and the count of the pairs with
+  the `body` fallback. The text output lists the pairs with their score.
+
+### The diff page (step 3)
+
+- `site::Report::content_html()` gives one self-contained HTML page. It has
+  inline CSS, and it makes no external request.
+- For each pair, sorted by score: the two URLs, the score, and the diff.
+  The page shows a removed word as struck-through text on a red background,
+  and an added word as underlined text on a green background. A label tells
+  each line as removed or added, so the page does not use color only.
+- A section lists the mojibake, with the broken text marked.
+- The template is MiniJinja 3, embedded with `include_str!`. It reads the
+  data of the JSON report and computes nothing, as f0003 defines. f0014
+  then adds the other sections of the HTML report.
+- The CLI writes the page with `--content-diff <FILE>`, or with the key
+  `site.content_diff` of the project file.
+
+### Options of the CLI and the project file (step 3)
+
+- `sites.old.content` and `sites.new.content`: `main_selector` and
+  `exclude`, for each site.
+- `content.threshold`: the threshold of `changed`, from 0 to 1.
+- `fail_on` accepts `content`.
+
+### Steps
+
+1. The module `webdiff::content`, behind the new Cargo feature `content`
+   (on by default): the extraction, the comparison, and the mojibake check,
+   with unit tests and property tests.
+2. The site check: the crawl, `FailClass::Content`, the JSON report, the
+   text output, and the fixtures.
+3. The CLI: the options, the project file, the diff page, and the docs.
+
+## Step 1: the module webdiff::content
+
+The module `webdiff::content` has the extraction, the comparison, and the
+mojibake check, behind the feature `content`, on by default. `webdiff site`
+does not use it yet.
+
+- `Selectors`, `Text`, `Source`, `compare`, `Comparison`, `Diff`, `Hunk`,
+  `DiffLine`, `LineKind`, `Span`, `Mojibake`, and `MojibakeKind`. A selector
+  that is not valid is `Error::Selector`.
+- The new crate `similar` 3 gives the diff and the score. It has no
+  dependencies with the features that webdiff uses.
+- The decode of the HTML entities and the collapse of white space moved
+  from `seo` to the crate-private module `html`, because `seo` and
+  `content` both use them.
+- The mojibake check counts a run only when each repaired character is a
+  Latin, Greek, or Cyrillic letter, a Latin-1 symbol, typographic
+  punctuation, a currency sign, a CJK or Hangul character, or an emoji.
+  Without this rule, German text such as "Straß“" is a finding: `ß` and
+  `“` give the bytes of a character of the NKo script.
+- The quality gate lints the library with the feature `content` alone, and
+  builds its docs with it.
+
+## Out of scope
+
+- Unicode normalization (NFC). Two texts with the same characters in other
+  forms show as different. No crate for it is in the tree of the library.
+- The text of attributes, for example `alt` and `title`.
+- A detection of the main content without a selector, for example the
+  method of Readability. It can choose other parts of the old and the new
+  template, and give false diffs.
+
 ## Acceptance criteria
 
 - [ ] The fixture pair with a removed paragraph is reported, with the diff of
       that paragraph.
 - [ ] A pair with different markup and the same text has the score 1.
 - [ ] A fixture page with mojibake is reported.
+- [ ] The content diff page marks the removed and added words, and it opens
+      with no network access.

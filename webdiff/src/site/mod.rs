@@ -37,6 +37,7 @@ pub mod seo;
 mod text;
 
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::Arc;
 
 use url::Url;
@@ -47,18 +48,28 @@ use crate::inventory::{
     Comparison, CrawledPage, Inventory, MapRule, Normalizer, TrailingSlash, compare,
 };
 use crate::seo::Metadata;
-use crate::utils::shown;
+use crate::utils::{shown, shown_text};
 pub use text::TEXT_LIST_LIMIT;
 
 /// A site of a comparison: its start URL, and the options of its crawl. Each
 /// site has its own options, for example the credentials of a staging site.
-#[derive(Clone, Debug)]
+/// Its `Debug` form hides the password and the secrets of the options.
+#[derive(Clone)]
 pub struct Site {
     /// The start URL. A user name and a password in it go with each request
     /// of the crawl, as Basic Auth.
     pub start: Url,
     /// The options of the crawl.
     pub options: crawl::Options,
+}
+
+impl fmt::Debug for Site {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Site")
+            .field("start", &shown(&self.start))
+            .field("options", &self.options)
+            .finish()
+    }
 }
 
 impl Site {
@@ -212,7 +223,10 @@ impl Check {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::NotStarted`] when a crawl cannot start, and
+    /// Returns [`Error::NotHttp`] when a start URL is not an `http` or
+    /// `https` URL with a host, for example `staging.example:8080/`, which
+    /// parses with the scheme `staging.example`. Returns
+    /// [`Error::NotStarted`] when a crawl cannot start, and
     /// [`Error::NoPage`] when a crawl finds no page with a 2xx status on the
     /// origin of its site. Then the site cannot be reached, and a comparison
     /// would report each page of the other site as missing or new.
@@ -223,6 +237,13 @@ impl Check {
             options,
             notify,
         } = self;
+        for site in [&old, &new] {
+            if !matches!(site.start.scheme(), "http" | "https") || !site.start.has_host() {
+                return Err(Error::NotHttp {
+                    url: shown_text(site.start.as_str()),
+                });
+            }
+        }
         let prepare = |site: &Site| -> Result<Crawler, Error> {
             let notify = notify.clone();
             Ok(Crawler::new(site.start.as_str(), &site.options)?
@@ -309,8 +330,8 @@ impl Check {
     }
 }
 
-/// One crawled site of a comparison.
-#[derive(Debug)]
+/// One crawled site of a comparison. Its `Debug` form hides the password
+/// of the start URL, and gives only the number of pages.
 #[non_exhaustive]
 pub struct Crawled {
     /// The start URL.
@@ -324,6 +345,18 @@ pub struct Crawled {
     pub limit_reached: Option<u32>,
     /// The SEO metadata of each page, by the URL where the page is.
     pub metadata: HashMap<Url, Metadata>,
+}
+
+impl fmt::Debug for Crawled {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Crawled")
+            .field("start", &shown(&self.start))
+            .field("origin", &shown(self.inventory.origin()))
+            .field("pages", &self.inventory.pages().len())
+            .field("limit", &self.limit)
+            .field("limit_reached", &self.limit_reached)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The crawled site of `site`, from its `crawl`.
@@ -360,8 +393,8 @@ fn crawled(site: &Site, crawl: Crawl) -> Result<Crawled, Error> {
     })
 }
 
-/// The results of a comparison of two sites.
-#[derive(Debug)]
+/// The results of a comparison of two sites. Its `Debug` form gives the
+/// sites and the counts, with no password.
 pub struct Report {
     /// The old site.
     old: Crawled,
@@ -379,6 +412,20 @@ pub struct Report {
     fail_on: Vec<FailClass>,
     /// The classes of `fail_on` with an entry.
     failing: Vec<FailClass>,
+}
+
+impl fmt::Debug for Report {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Report")
+            .field("old", &self.old)
+            .field("new", &self.new)
+            .field("matched", &self.comparison.matched.len())
+            .field("missing", &self.comparison.missing.len())
+            .field("new_pages", &self.comparison.new.len())
+            .field("seo", &self.seo.count())
+            .field("failing", &self.failing)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Report {

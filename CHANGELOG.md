@@ -118,10 +118,12 @@
 - `--exclude` is the new name of `--blacklist-url` (f0008). `--blacklist-url` stays as an alias.
 - `--user-agent` and `--concurrency` also apply to the requests of `webdiff redirects`.
 - The feature `seo` of the library is on by default (f0015). It adds `serde` for the JSON report.
-- `webdiff site` compares the sites through the library (f0015). In its text output, a crawl that stopped at
-  its limit gives "stopped at its limit of N pages", and a long list ends with "The JSON report lists all of
-  them", with no option names. The field `tool.version` of the JSON report is the version of the library,
-  which is the version of the CLI.
+- `webdiff site` compares the sites through the library (f0015). Its text output names no option:
+  - A crawl that stopped at its limit gives "stopped at its limit of N pages".
+  - A long list ends with "The JSON report lists all of them".
+
+  The field `tool.version` of the JSON report is the version of the library. It is also the version of the
+  CLI.
 - The CLI crawls through the library, so it has no `spider` dependency (f0015). A redirect that the guard
   refuses for `--exclude` gives the reason "a redirect to a URL that matches a pattern of `exclude`". A
   sitemap index that lists a URL that the guard refuses gives "The sitemap ... cannot be read: the index

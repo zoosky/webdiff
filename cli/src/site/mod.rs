@@ -111,11 +111,12 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
             .iter()
             .map(|class| {
                 let noun = match class {
-                    site::FailClass::Missing => "missing page",
-                    site::FailClass::Seo => "SEO result",
-                    _ => "new page",
+                    site::FailClass::Missing => "missing page".to_owned(),
+                    site::FailClass::New => "new page".to_owned(),
+                    site::FailClass::Seo => "SEO result".to_owned(),
+                    other => format!("{} result", other.name()),
                 };
-                entries(report.count(*class), noun)
+                entries(report.count(*class), &noun)
             })
             .collect();
         let names: Vec<&str> = report.failing().iter().map(|class| class.name()).collect();

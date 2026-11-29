@@ -59,11 +59,14 @@ async fn the_check_compares_the_fixture_sites() {
         text.ends_with("Matched: 7. Missing: 1. New: 1. SEO: 11.\n"),
         "{text}"
     );
-    // Both sites have their robots.txt and their sitemap, and the crawls
-    // find each page that robots.txt allows.
+    // Each start page links to /private/, which robots.txt disallows. So
+    // each crawl gives one notice, and the files give none.
     let notices = notices.lock().unwrap().clone();
+    assert_eq!(notices.len(), 2, "{notices:?}");
     assert!(
-        notices.iter().all(|notice| notice.contains("robots.txt")),
+        notices
+            .iter()
+            .all(|notice| notice.contains("disallows 1 URLs that the crawl found")),
         "{notices:?}"
     );
 }
@@ -85,8 +88,29 @@ async fn a_comparison_with_no_fail_class_does_not_fail() {
 #[tokio::test]
 async fn a_site_with_no_page_is_an_error() {
     let old = FixtureServer::start("site-a").expect("start site-a");
-    // A port with no server: the crawl finds no page.
-    let new = Site::new(Url::parse("http://127.0.0.1:9/").unwrap());
+    // The port of a stopped server: the crawl finds no page.
+    let stopped = FixtureServer::start("site-b").expect("start site-b");
+    let closed = site(&stopped);
+    drop(stopped);
+    let expected = closed.start.to_string();
+
+    let error = Check::new(site(&old), closed, options(Vec::new()))
+        .run()
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(&error, Error::NoPage { url, .. } if *url == expected),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_start_url_that_is_not_http_is_an_error_with_no_password() {
+    let old = FixtureServer::start("site-a").expect("start site-a");
+    // `review` is the scheme of this URL, so the password is not one for
+    // the parser.
+    let new = Site::new(Url::parse("review:secret@staging.example/").unwrap());
 
     let error = Check::new(site(&old), new, options(Vec::new()))
         .run()
@@ -94,7 +118,22 @@ async fn a_site_with_no_page_is_an_error() {
         .unwrap_err();
 
     assert!(
-        matches!(&error, Error::NoPage { url, .. } if url == "http://127.0.0.1:9/"),
+        matches!(&error, Error::NotHttp { url } if url == "***@staging.example/"),
         "{error:?}"
+    );
+    assert!(old.requests().is_empty(), "no crawl starts");
+}
+
+#[test]
+fn the_debug_forms_show_no_password() {
+    let mut site = Site::new(Url::parse("https://review:secret@staging.example/").unwrap());
+    site.options.cookies = vec!["session=cookie-1".to_owned()];
+
+    let text = format!("{site:?}");
+
+    assert!(text.contains("review:***@staging.example"), "{text}");
+    assert!(
+        !text.contains("secret") && !text.contains("cookie-1"),
+        "{text}"
     );
 }

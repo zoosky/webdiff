@@ -74,9 +74,14 @@ assert!(!robots.allows("webdiff/0.1", "/private/a.html"));
 assert_eq!(robots.decision("webdiff/0.1", "/private/a.html").unwrap().line(), "Disallow: /private/");
 ```
 
-The `site` module (the features `crawl` and `seo`) compares an old site with a new site: it crawls both, and
-compares their page inventories, the SEO metadata of each page pair, and their `robots.txt` files and
-sitemaps. The report gives JSON or text, as `webdiff site` writes them.
+The `site` module (the features `crawl` and `seo`) compares an old site with a new site. It crawls both sites,
+and it compares:
+
+- their page inventories,
+- the SEO metadata of each page pair,
+- their `robots.txt` files and their sitemaps.
+
+The report gives JSON or text, as `webdiff site` writes them.
 
 ```rust
 use webdiff::site::{Check, FailClass, Options, Site};

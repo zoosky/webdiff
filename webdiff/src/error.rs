@@ -69,8 +69,11 @@ pub enum Error {
     },
     /// A crawl found no page with a 2xx status on the origin of its site
     /// (see [`site::Check::run`](crate::site::Check::run)).
-    #[cfg(feature = "crawl")]
-    #[error("the crawl of {url} found no page: {reason}")]
+    #[cfg(all(feature = "crawl", feature = "seo"))]
+    #[error(
+        "the crawl of {url} found no page: {reason}{}",
+        hint.map(|hint| format!(". {hint}")).unwrap_or_default()
+    )]
     NoPage {
         /// The start URL, with its password hidden.
         url: String,

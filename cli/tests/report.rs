@@ -118,6 +118,36 @@ fn output_writes_the_report_into_a_file() {
 }
 
 #[test]
+fn format_html_writes_the_html_report() {
+    let old = FixtureServer::start("site-a").expect("start site-a");
+    let new = FixtureServer::start("site-b").expect("start site-b");
+    let dir = tempfile::tempdir().expect("create a temporary directory");
+    let file = dir.path().join("report.html");
+
+    let output = webdiff(&[
+        "site",
+        &old.url(),
+        &new.url(),
+        "--map",
+        "/de/produkte/=/de/products/",
+        "--format",
+        "html",
+        "--output",
+        file.to_str().expect("a UTF-8 path"),
+    ]);
+
+    // The missing page gives exit status 1, also with HTML.
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let page = std::fs::read_to_string(&file).expect("read the report");
+    assert!(page.starts_with("<!doctype html>"), "{page}");
+    assert!(page.contains("<h1>Site comparison</h1>"), "{page}");
+    assert!(page.contains("The check fails"), "{page}");
+    assert!(page.contains("<del>Friday.</del>"), "{page}");
+    assert!(!page.contains("<script"), "{page}");
+}
+
+#[test]
 fn output_into_a_missing_directory_fails_before_the_crawl() {
     let old = FixtureServer::start("site-a").expect("start site-a");
     let dir = tempfile::tempdir().expect("create a temporary directory");

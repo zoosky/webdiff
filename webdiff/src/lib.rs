@@ -17,8 +17,9 @@
 //!   the check for mojibake (`content`, with the Cargo feature `content`, on
 //!   by default).
 //! - The comparison of an old site and a new site, with a report as JSON or
-//!   as text (`site`, with the features `crawl` and `seo`), and an HTML page
-//!   of the content changes (with the feature `html`, on by default).
+//!   as text (`site`, with the features `crawl` and `seo`). With the feature
+//!   `html`, on by default, also as an HTML report, and as an HTML page of
+//!   the content changes.
 
 /// The fetch of one page ([`utils::fetch_page_html_raw`]).
 pub mod utils;

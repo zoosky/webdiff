@@ -1,0 +1,83 @@
+{#- The content sections of a site comparison (f0010): the changed and the
+    edited page pairs with their diffs, and the mojibake of the new site. The
+    content diff page and the HTML report (f0014) include them. Each section
+    has the class `class-content`, for the filter of the report.
+
+    A removed word is struck through on a red background, and an added word
+    is underlined on a green background. Each changed line also has the label
+    "removed" or "added", so the page does not depend on color only. -#}
+{%- set content = results.content -%}
+{%- for id, title, pairs, total, empty in [
+    ["changed", "Changed page pairs", content.changed, page.changed, "No page pair has a score below the threshold."],
+    ["edited", "Edited page pairs", content.edited, page.edited, "No page pair has a small text change."]
+] %}
+<section id="{{ id }}" class="class-content" aria-labelledby="{{ id }}-title">
+<h2 id="{{ id }}-title">{{ title }}</h2>
+{%- for pair in pairs %}
+<article id="{{ id }}-{{ loop.index }}">
+<h3><a href="{{ pair.old }}">{{ pair.old }}</a> &rarr; <a href="{{ pair.new }}">{{ pair.new }}</a></h3>
+<p class="meta">Score {{ pair.score }}. The text of the old page comes from
+{%- if pair.old_source == "main" %} its main element{% else %} the whole page{% endif %}, and the text of the new page from
+{%- if pair.new_source == "main" %} its main element{% else %} the whole page{% endif %}.
+{%- if pair.truncated %} A text was longer than {{ page.max_text_kib }} KiB, so the comparison has only its first part.{% endif %}</p>
+<table class="diff">
+<thead><tr><th class="number" scope="col">Old</th><th class="number" scope="col">New</th><th class="kind" scope="col">Change</th><th scope="col">Text</th></tr></thead>
+{%- for hunk in pair.diff.hunks %}
+<tbody>
+{%- for line in hunk %}
+<tr class="{{ line.kind }}"><td class="number">{{ line.old_line or "" }}</td><td class="number">{{ line.new_line or "" }}</td><td class="kind">
+{%- if line.kind == "removed" %}removed{% elif line.kind == "added" %}added{% endif -%}
+</td><td class="text">
+{%- for span in line.spans -%}
+{%- if span.changed and line.kind == "removed" %}<del>{{ span.text }}</del>
+{%- elif span.changed %}<ins>{{ span.text }}</ins>
+{%- else %}{{ span.text }}{% endif -%}
+{%- endfor -%}
+</td></tr>
+{%- endfor %}
+</tbody>
+{%- endfor %}
+</table>
+{%- if pair.diff.truncated %}
+<p class="note">The diff has more than {{ page.max_diff_lines }} lines. The page shows its first {{ page.max_diff_lines }} lines.</p>
+{%- endif %}
+</article>
+{%- else %}
+<p>{{ empty }}</p>
+{%- endfor %}
+{%- if total > page.max_pairs %}
+<p class="note">The page shows the first {{ page.max_pairs }} of {{ total }} page pairs. The JSON report lists all of them.</p>
+{%- endif %}
+</section>
+{%- endfor %}
+<section id="mojibake" class="class-content" aria-labelledby="mojibake-title">
+<h2 id="mojibake-title">Mojibake</h2>
+{%- if content.mojibake %}
+<p class="note">Broken special characters of the new site, for example GrÃ¶ÃŸe in place of Größe. The broken text is
+<mark>marked</mark>.</p>
+<table class="findings">
+<thead><tr><th scope="col">Page</th><th scope="col">Line</th><th scope="col">The broken text in its line</th><th scope="col">Repaired</th></tr></thead>
+<tbody>
+{%- for broken in content.mojibake %}
+{%- set more = page.mojibake_more[loop.index0] %}
+{%- for finding in broken.findings %}
+<tr><td>
+{%- if loop.first %}<a href="{{ broken.url }}">{{ broken.url }}</a>
+{%- if broken.on_old_page %}<br><span class="note">The old page has the same mojibake.</span>{% endif %}
+{%- endif -%}
+</td><td>{{ finding.line }}</td><td>{{ finding.before }}<mark>{{ finding.text }}</mark>{{ finding.after }}</td><td>{{ finding.repaired or "" }}</td></tr>
+{%- endfor %}
+{%- if more %}
+<tr><td></td><td colspan="3" class="note">and {{ more }} more {% if more == 1 %}finding{% else %}findings{% endif %} on this page in the JSON report</td></tr>
+{%- endif %}
+{%- endfor %}
+</tbody>
+</table>
+{%- if page.mojibake > page.max_mojibake_pages %}
+<p class="note">The page shows the first {{ page.max_mojibake_pages }} of {{ page.mojibake }} pages with mojibake. The JSON
+report lists all of them.</p>
+{%- endif %}
+{%- else %}
+<p>No page of the new site has mojibake.</p>
+{%- endif %}
+</section>

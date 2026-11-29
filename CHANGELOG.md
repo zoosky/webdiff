@@ -4,6 +4,10 @@
 
 ### Added
 
+- `webdiff site --format html` writes the HTML report (f0014): one self-contained page for a person who does
+  not read JSON. It has a summary with the status of each result class, a filter for each class, and a table
+  for each check. It also has the content diffs. The page has no script and loads nothing. In the library,
+  `site::Report::to_html` gives it, with the feature `html`.
 - The project file `webdiff.yml` describes a migration check (f0007): the sites, the mapping rules, the
   crawl settings, and the options of `site` and `redirects`. webdiff reads it only with `--config`, so a
   file of a cloned repository does nothing until you name it. An option of the command line overrides the same value of the file. A placeholder

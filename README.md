@@ -26,7 +26,8 @@ Matched: 8. Missing: 1. New: 1. SEO: 1. Content: 1.
 ```
 
 A missing page gives exit status 1, so a CI job fails. `--format json` writes the full report, and
-`--content-diff diff.html` writes an HTML page that marks the changed words of each page. See
+`--format html` writes it as one HTML page for a browser. `--content-diff diff.html` writes an HTML page that
+marks the changed words of each page. See
 [`cli/README.md`](cli/README.md) for the mapping rules, the JSON report, and the options. Crawl only sites that you own or
 have permission to test.
 

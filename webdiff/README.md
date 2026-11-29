@@ -105,8 +105,9 @@ and it compares:
 
 The report gives JSON or text, as `webdiff site` writes them. `Check::with_selectors` gives the selectors of
 the main text of each site, and `Check::with_content_threshold` the score below which a pair is `changed`
-(default 0.95). With the feature `html`, `Report::content_html` gives the content diff page: one HTML page
-that marks the removed and the added words of each page pair.
+(default 0.95). With the feature `html`, `Report::to_html` gives the HTML report: one self-contained page with
+all results. `Report::content_html` gives the content diff page, which marks the removed and the added words
+of each page pair.
 
 ```rust
 use webdiff::site::{Check, FailClass, Options, Site};

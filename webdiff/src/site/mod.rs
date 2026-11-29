@@ -12,7 +12,8 @@
 //! - their `robots.txt` files and their sitemaps.
 //!
 //! The [`Report`] has the results, as JSON ([`Report::to_json`]) or as text
-//! ([`Report::text`]).
+//! ([`Report::text`]). With the feature `html`, it also gives the HTML report
+//! (`Report::to_html`) and the content diff page (`Report::content_html`).
 //!
 //! # Example
 //!
@@ -56,7 +57,7 @@ use crate::utils::{shown, shown_text};
 pub use crawled::Crawled;
 use crawled::crawled;
 #[cfg(feature = "html")]
-pub use html::MAX_PAGE_PAIRS;
+pub use html::{MAX_PAGE_PAIRS, MAX_TABLE_ROWS};
 pub use notice::Notice;
 use notice::Notify;
 pub use text::TEXT_LIST_LIMIT;
@@ -489,22 +490,6 @@ impl Report {
     /// describes the schema. Each URL hides its password.
     pub fn to_json(&self) -> String {
         json::json(self)
-    }
-
-    /// The content diff page: one self-contained HTML page with the page
-    /// pairs whose text differs, and the mojibake of the new site (f0010).
-    /// It marks the removed and the added words of each changed line. It
-    /// has inline CSS, and it loads nothing. Each URL hides its password.
-    /// Each section has at most [`MAX_PAGE_PAIRS`] pairs, and the JSON report
-    /// has all of them.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::Template`] when the template does not render, which
-    /// is a defect of webdiff.
-    #[cfg(feature = "html")]
-    pub fn content_html(&self) -> Result<String, Error> {
-        html::content(self)
     }
 
     /// The text summary: a header line, the notes about the crawls, one line

@@ -8,6 +8,9 @@ dependencies: [b0005, f0002]
 acceptance: []
 file_refs:
   - cli/src/options/args.rs
+  - cli/src/options/access.rs
+  - cli/src/crawl/credentials.rs
+  - cli/tests/staging_access.rs
   - cli/src/main.rs
   - cli/src/crawl/mod.rs
   - cli/src/sitemap.rs
@@ -20,7 +23,8 @@ uid: 01a21f0e-67be-730d-b328-e93cc97b81d2
 # F0008: Control the crawl and reach a staging site
 
 **Status:** In progress. Step 1, the crawl controls, is done (PR #27).
-Step 2, the staging access, is open.
+Step 2a, the headers, the cookies, and `--resolve`, is done (PR #29). Step
+2b, the settings of one site, is open.
 **Priority:** P2
 **Dependencies:** b0005, f0002
 
@@ -110,10 +114,38 @@ The user decided these points on 2026-11-29:
   and `basic_auth` of the project file (f0007) give Basic Auth. Before
   b0021, the crawl sent it only for the start URL.
 
+The user decided these points of step 2 on 2026-11-29:
+
+- **Headers:** only an `Authorization` header, a `Cookie` header, and
+  `--cookie` keep the crawl on the origin of its start URL, as Basic Auth
+  does since b0021. Each other header goes to each host of the crawl.
+- **`--resolve`:** an entry replaces the DNS answer of its host for each
+  port, because the DNS override of reqwest has no port. The guard checks
+  the address as a DNS answer.
+
+Step 2 has two pull requests, because it is large:
+
+- 2a: `--header`, `--cookie`, and `--resolve`, and the keys
+  `crawl.headers`, `crawl.cookie`, and `crawl.resolve`.
+- 2b: the settings of one site, `sites.old.crawl` and `sites.new.crawl`.
+
+The user decided these points after the review of PR #29, on 2026-11-29:
+
+- **The credentials of the command line are for the new site.** In a CMS
+  migration, the old site and the new site have different tokens, headers,
+  and cookies. So in `webdiff site`, `--cookie` and the `Authorization`,
+  `Cookie`, and `Proxy-Authorization` headers of the command line go only to
+  the new site. The old site gets the other headers. This replaces "the
+  options of the command line apply to both sites" for the credentials.
+- **The old site gets its own credentials** in step 2b, in two ways: the
+  keys of `sites.old.crawl` in the project file, and options of the command
+  line for the old site, for example `--old-header` and `--old-cookie`.
+
 ## Acceptance criteria
 
-- [ ] Each flag has a test against the fixture server (f0002). Step 1:
-      done in `cli/tests/crawl_controls.rs`. Step 2: open.
+- [x] Each flag has a test against the fixture server (f0002). Step 1:
+      `cli/tests/crawl_controls.rs`. Step 2a:
+      `cli/tests/staging_access.rs`.
 - [x] With `--concurrency 4`, a crawl of the generated sites of 1,000
       articles uses at most 8 connections for each site
       (`FixtureServer::connections`).
@@ -125,6 +157,7 @@ The user decided these points on 2026-11-29:
       fewer than 4, `spider` 2.54.2 loses pages (b0020).
 - [x] A crawl with `--limit 10` sends no more than 10 page requests (b0005,
       tested with `--limit 2`).
-- [ ] `--resolve` reaches a fixture host name that has no DNS entry.
+- [x] `--resolve` reaches a fixture host name that has no DNS entry
+      (`staging.invalid`).
 - [x] Without `--ignore-robots`, the crawl requests no path that
       `robots.txt` disallows.

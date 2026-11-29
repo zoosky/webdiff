@@ -21,6 +21,18 @@
   - `--from-sitemap` also crawls the URLs of `/sitemap.xml`, so the crawl finds the pages that no link
     reaches.
   - `--ignore-robots` disables the respect for `robots.txt`.
+- The access to a staging site (f0008), as global options and as keys of the `crawl` section:
+  - `-H`, `--header <NAME: VALUE>` and `--cookie <NAME=VALUE>` go with each request. An `Authorization`
+    header, a `Cookie` header, or a cookie keeps the crawl on the origin of its start URL. Each other header
+    goes to each host of the crawl. No log shows the values.
+  - `--resolve <HOST:PORT:ADDRESS>` gives the address of a host with no DNS entry, as in curl. The guard
+    checks the address as a DNS answer.
+  - In `webdiff site`, `--cookie` and the `Authorization` and `Cookie` headers go only to the new site.
+    The old site and the new site of a CMS migration have different credentials.
+  - The redirect check sends a header with credentials only to the origin of `--host`. The source of the
+    old URLs gets no header with credentials and no cookie, unless it is on that origin.
+- `webdiff::redirects::Options` has `origin_headers`: the headers for each request on the origin of the
+  request URL.
 - The `webdiff redirects` command checks the redirects of the old URLs (f0005). It sends the path of each
   old URL to `--host`, follows the chain one step at a time, and gives each URL one result: `ok`,
   `wrong_target`, `not_permanent`, `chain_too_long`, `broken`, or `loop`. The old URLs come from a sitemap,

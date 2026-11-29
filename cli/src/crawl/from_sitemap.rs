@@ -16,10 +16,8 @@ pub struct Sitemap {
     pub start: Url,
     /// The patterns of `--exclude`.
     pub exclude: regex::RegexSet,
-    /// True for `--accept-invalid-certs`.
-    pub accept_invalid_certs: bool,
-    /// The `User-Agent` header.
-    pub user_agent: String,
+    /// The settings of the client of the sitemap reader.
+    pub fetch: crate::sitemap::Fetch,
 }
 
 /// The second run of a crawl with `--from-sitemap`: `website` crawls the
@@ -51,21 +49,16 @@ pub async fn crawl(website: &mut Website, sitemap: &Sitemap, limit: Option<u32>,
     };
     // The guard of the sitemap has the start URL of the user as its start, so
     // the landed origin gets no trust of its own.
-    let urls = match crate::sitemap::urls(
-        &location,
-        &sitemap.start,
-        sitemap.accept_invalid_certs,
-        &sitemap.user_agent,
-        &sitemap.exclude,
-    )
-    .await
-    {
-        Ok(urls) => urls,
-        Err(message) => {
-            eprintln!("webdiff: {message} The crawl uses no URL of the sitemap.");
-            return;
-        }
-    };
+    let urls =
+        match crate::sitemap::urls(&location, &sitemap.start, &sitemap.fetch, &sitemap.exclude)
+            .await
+        {
+            Ok(urls) => urls,
+            Err(message) => {
+                eprintln!("webdiff: {message} The crawl uses no URL of the sitemap.");
+                return;
+            }
+        };
     let listed = urls.len();
     let (links, other_origins) = links(urls, &base, &website.get_links());
     if listed > 0 && other_origins == listed {

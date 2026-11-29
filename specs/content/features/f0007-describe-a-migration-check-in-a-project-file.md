@@ -211,5 +211,8 @@ decision of the user of 2026-11-29):
    accepts these keys, and `cli/tests/crawl_controls.rs` tests them.
 2. The staging access: `crawl.headers`, `crawl.cookie`, and
    `crawl.resolve`, and the settings of one site, `sites.old.crawl` and
-   `sites.new.crawl`, which override `crawl` for that site.
+   `sites.new.crawl`, which override `crawl` for that site. Done for the
+   three keys (step 2a): `crawl.headers` is a mapping of names to values,
+   and `crawl.cookie` and `crawl.resolve` are lists. The settings of one
+   site are open (step 2b).
 

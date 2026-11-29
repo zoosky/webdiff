@@ -15,8 +15,10 @@
 
 use base64::Engine;
 use percent_encoding::percent_decode_str;
-use webdiff::reqwest::header::HeaderValue;
+use webdiff::reqwest::header::{AUTHORIZATION, COOKIE, HeaderMap, HeaderValue};
 use webdiff::url::Url;
+
+use crate::options::Cli;
 
 /// `url` with no user name and no password, and the value of the
 /// `Authorization` header of its credentials. A URL with no credentials,
@@ -49,6 +51,106 @@ pub fn split(url: &str) -> (String, Option<HeaderValue>) {
     let _ = parsed.set_username("");
     let _ = parsed.set_password(None);
     (parsed.into(), Some(value))
+}
+
+/// The headers of a crawl or a check, from `--header` and `--cookie`, and
+/// the Basic Auth of a start URL (f0008, b0021).
+#[derive(Clone, Debug, Default)]
+pub struct Access {
+    /// The headers that go to each request, also to an other origin. The
+    /// user decided on 2026-11-29 that a header with no credentials, for
+    /// example `X-Debug: 1`, goes to each host of the crawl.
+    pub public: HeaderMap,
+    /// The headers with credentials: `Authorization`, `Cookie`, and
+    /// `Proxy-Authorization`. They go only to the origin of the start URL.
+    pub private: HeaderMap,
+}
+
+impl Access {
+    /// True when a request has credentials in a header.
+    pub fn has_credentials(&self) -> bool {
+        !self.private.is_empty()
+    }
+
+    /// The public and the private headers in one map.
+    pub fn all(&self) -> HeaderMap {
+        let mut all = self.public.clone();
+        for (name, value) in &self.private {
+            all.append(name.clone(), value.clone());
+        }
+        all
+    }
+}
+
+/// The headers of `cli` with no credentials, and `basic`, the Basic Auth of
+/// a start URL. The source of `webdiff redirects` on an other origin than
+/// `--host` gets them: the credential headers and the cookies are for
+/// `--host`. The user gave `basic` with the URL of the source, so it stays.
+pub fn access_public(cli: &Cli, basic: Option<HeaderValue>) -> Access {
+    let mut access = Access::default();
+    for header in cli.headers.iter().filter(|header| !header.is_credential()) {
+        access
+            .public
+            .append(header.name.clone(), header.value.clone());
+    }
+    if let Some(basic) = basic {
+        access.private.insert(AUTHORIZATION, basic);
+    }
+    access
+}
+
+/// The headers of `cli`, with `basic`, the Basic Auth of a start URL (see
+/// [`split`]). The cookies of `--cookie` are one `Cookie` header. Each value
+/// is sensitive, so no log shows it.
+///
+/// # Errors
+///
+/// Returns a message for the user when a header name comes two times, or
+/// when the credentials come two times: Basic Auth and an `Authorization`
+/// header, or `--cookie` and a `Cookie` header.
+pub fn access(cli: &Cli, basic: Option<HeaderValue>) -> Result<Access, String> {
+    let mut access = Access::default();
+    for (index, header) in cli.headers.iter().enumerate() {
+        // The default headers of reqwest keep one value for each name, so a
+        // second value would replace the first with no message.
+        if cli.headers[..index]
+            .iter()
+            .any(|other| other.name == header.name)
+        {
+            return Err(format!(
+                "the header `{}` comes two times. Give it one time",
+                header.name
+            ));
+        }
+        let map = if header.is_credential() {
+            &mut access.private
+        } else {
+            &mut access.public
+        };
+        map.append(header.name.clone(), header.value.clone());
+    }
+    if let Some(basic) = basic {
+        if access.private.contains_key(AUTHORIZATION) {
+            return Err(
+                "the start URL has a user name or a password, and --header gives an Authorization header. Give the credentials one time"
+                    .to_owned(),
+            );
+        }
+        access.private.insert(AUTHORIZATION, basic);
+    }
+    if !cli.cookies.is_empty() {
+        if access.private.contains_key(COOKIE) {
+            return Err(
+                "give the cookies with --cookie or with a Cookie header, not both".to_owned(),
+            );
+        }
+        // `parse_cookie` checked each cookie, so the joined text is valid.
+        let mut cookie = HeaderValue::from_str(&cli.cookies.join("; "))
+            .map_err(|_| "the cookies are not a valid header value".to_owned())?;
+        cookie.set_sensitive(true);
+        access.private.insert(COOKIE, cookie);
+    }
+    Ok(access)
 }
 
 /// Gives `url` the user name and the password of `from`, when `url` has

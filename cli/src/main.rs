@@ -43,6 +43,22 @@ async fn main() -> ExitCode {
                         path.display()
                     );
                 }
+                // A file from an other person can send the requests to an
+                // address of its choice, so the user must see it.
+                if let Some(resolve) = &project.crawl.resolve
+                    && cli.resolve.is_empty()
+                {
+                    for entry in resolve {
+                        let addresses: Vec<String> =
+                            entry.addresses.iter().map(ToString::to_string).collect();
+                        eprintln!(
+                            "webdiff: the project file {} sends the requests for {} to {} (crawl.resolve).",
+                            path.display(),
+                            entry.host,
+                            addresses.join(", ")
+                        );
+                    }
+                }
                 if project.crawl.ignore_robots == Some(true) && !cli.ignore_robots {
                     eprintln!(
                         "webdiff: the project file {} disables the respect for robots.txt (crawl.ignore_robots).",
@@ -59,6 +75,10 @@ async fn main() -> ExitCode {
         None => project::Project::default(),
     };
     project.apply_crawl(&mut cli);
+    if let Err(message) = check_resolve(&cli.resolve) {
+        eprintln!("{message}");
+        return ExitCode::from(2);
+    }
 
     // The exit status of f0006: 0 for no result over the thresholds, 1 for
     // a result over them, 2 for a failed run.
@@ -222,6 +242,34 @@ fn with_site_credentials(
         let _ = host.set_password(site.password());
     }
     host
+}
+
+/// Checks the entries of `--resolve`: each host one time. Through a proxy,
+/// the proxy resolves the names, so a message on stderr says that the
+/// entries can have no effect.
+///
+/// # Errors
+///
+/// Returns a message for the user when a host comes two times. The resolver
+/// would use only the first entry.
+fn check_resolve(resolve: &[options::access::Resolve]) -> Result<(), String> {
+    for (index, entry) in resolve.iter().enumerate() {
+        if resolve[..index]
+            .iter()
+            .any(|other| other.host == entry.host)
+        {
+            return Err(format!(
+                "The host {} comes two times in --resolve. Give one entry for each host, with more than one address separated by commas.",
+                entry.host
+            ));
+        }
+    }
+    if !resolve.is_empty() && !guard::proxy_hosts().is_empty() {
+        eprintln!(
+            "webdiff: a proxy is set, and a proxy resolves the host names itself. So --resolve has no effect for the requests through the proxy."
+        );
+    }
+    Ok(())
 }
 
 /// The mapping rules: those of `--map`, else those of the project file.

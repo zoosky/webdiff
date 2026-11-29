@@ -128,6 +128,23 @@ URL:
 
 No log shows the credentials.
 
+A staging site often needs a header, a cookie, or an address with no DNS entry:
+
+- `--header` and `--cookie` go with each request. No log shows their values, also not an error message.
+  A cookie with a line break at the end is accepted.
+- An `Authorization` header, a `Cookie` header, or `--cookie` carries credentials. Then the crawl stays on the
+  origin of its start URL, as with a user name and a password in the URL. Each other header goes to each
+  host of the crawl.
+- `--header` refuses `Host`, `User-Agent`, and the headers that HTTP sets. Use `--resolve` and
+  `--user-agent` instead.
+- `--resolve` replaces the DNS answer of a host for each port. The guard checks the address as a DNS answer:
+  an internal address is permitted for a start host only. Through a proxy, the proxy resolves the names, so
+  `--resolve` has no effect, and a message on stderr says so.
+- A header name or a host of `--resolve` that comes two times is an error.
+- A cookie of the command line replaces each cookie of the project file, also a `Cookie` header of
+  `crawl.headers`. When the project file sets `crawl.resolve`, a message on stderr names each host and its
+  address.
+
 The crawl of each site sends at most 16 requests at the same time (the default of `--concurrency`), and
 reuses its connections. It follows a
 redirect on its own host and port, also when the host is internal. Examples are a staging site on
@@ -155,8 +172,10 @@ The crawl follows links with the same rules. It does not follow a link to these 
 - A name that is internal by its form, for example `localhost` or `printer.local`.
 - An IP address other than the start host.
 
-The global options apply to the crawls of both sites. Put them before `site`, for example
-`webdiff --delay 200 site <OLD> <NEW>`.
+The global options apply to the crawls of both sites, except the credentials. Put them before `site`, for
+example `webdiff --delay 200 site <OLD> <NEW>`. The old site and the new site of a CMS migration have
+different credentials. So `--cookie` and an `Authorization` or `Cookie` header go only to the new site.
+For the old site, give the credentials in its URL.
 
 | Option | Effect |
 |--------|--------|
@@ -170,6 +189,9 @@ The global options apply to the crawls of both sites. Put them before `site`, fo
 | `--user-agent <TEXT>` | The `User-Agent` header of each request. The default is `webdiff/<version>`. A control character, for example a line break, is an error |
 | `--ignore-robots` | The crawl does not read `robots.txt`. Use it only for a site that you operate. See the note below |
 | `--from-sitemap` | The crawl also requests the URLs of `/sitemap.xml` of the start origin, and the links of their pages. So it finds the pages that no link reaches |
+| `-H`, `--header <NAME: VALUE>` | An HTTP header for each request, for example `X-Debug: 1`. Give the option one time for each header. See the note below |
+| `--cookie <NAME=VALUE>` | A cookie for each request. Give the option one time for each cookie. The cookies are one `Cookie` header |
+| `--resolve <HOST:PORT:ADDRESS>` | The address of a host with no DNS entry, as in curl, for example `staging.example:443:10.0.0.5`. Give more than one address with commas, and an IPv6 address in brackets |
 | `-a`, `--accept-invalid-certs` | The crawl accepts a TLS certificate that is not valid, for example the self-signed certificate of a staging host |
 
 A crawl that stops at `--limit` does not reach each page. So the comparison is partial: a page that the
@@ -257,9 +279,11 @@ is `broken`, with the reason. The user name and the password of `--host`, for ex
 `https://review:secret@staging.new.example`, go to each request as Basic Auth, also after a redirect on the
 same origin.
 
-`--accept-invalid-certs`, `--user-agent`, and `--concurrency` apply to the requests. The check sends no
-request for an old URL that matches `--exclude`, and the report counts it as `skipped`. The other global
-options apply to a crawl source.
+`--accept-invalid-certs`, `--user-agent`, `--concurrency`, `--header`, `--cookie`, and `--resolve` apply to
+the requests. A header with credentials goes only to the requests on the origin of `--host`. Each other
+header goes to each step. The source of the old URLs, for example a crawl of the old site, gets no header
+with credentials and no cookie. A source on the origin of `--host` gets them. The check sends no request for an old URL that matches `--exclude`, and the report
+counts it as `skipped`. The other global options apply to a crawl source.
 
 The exit status is the same as for `site`. `--fail-on` names the results that give exit status 1, separated
 by commas. The default is each result other than `ok`, and `--fail-on none` gives exit status 0 for each
@@ -330,12 +354,12 @@ redirects:
 |-----|---------|
 | `sites.old`, `sites.new` | `url`, and an optional `basic_auth` with `user` and `password`. `site` compares the two sites |
 | `map` | The mapping rules, in order. Each rule has `prefix` or `regex`, and `to`. A regular expression starts with `^` |
-| `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` and `include` (lists of regular expressions), `accept_invalid_certs`, `concurrency`, `user_agent`, `ignore_robots`, and `from_sitemap`, as the global options |
+| `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` and `include` (lists of regular expressions), `accept_invalid_certs`, `concurrency`, `user_agent`, `ignore_robots`, `from_sitemap`, `headers` (a mapping of names to values), `cookie` (a list), and `resolve` (a list), as the global options. A value of `headers` or `cookie` can have a placeholder `${NAME}` |
 | `site` | `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `site` |
 | `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. A `host` on the origin of `sites.new` gets its `basic_auth` |
 
-Write no secret into the file. A placeholder `${NAME}` in `basic_auth` takes the value of the environment
-variable `NAME`. The name must start with `WEBDIFF_`. When the variable does not exist, the run fails with a
+Write no secret into the file. A placeholder `${NAME}` in `basic_auth`, `headers`, or `cookie` takes the
+value of the environment variable `NAME`. The name must start with `WEBDIFF_`. When the variable does not exist, the run fails with a
 message that names it. The reports hide the password.
 
 A project file can come from an other person, for example in a cloned repository. So the file has limits
@@ -356,5 +380,5 @@ for your local files and your secrets:
 An unknown key or a value of the wrong type is an error that names its position, for example:
 
 ```text
-webdiff.yml:12:3: unknown key `limt` in `crawl`. The keys are: limit, delay_ms, depth, tld, exclude, include, accept_invalid_certs, concurrency, user_agent, ignore_robots, from_sitemap
+webdiff.yml:12:3: unknown key `limt` in `crawl`. The keys are: limit, delay_ms, depth, tld, exclude, include, accept_invalid_certs, concurrency, user_agent, ignore_robots, from_sitemap, headers, cookie, resolve
 ```

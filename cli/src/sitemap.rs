@@ -8,8 +8,37 @@ use webdiff::reqwest::ClientBuilder;
 use webdiff::url::Url;
 use webdiff::utils::fetch_page_html_raw;
 
+use crate::crawl::credentials::Access;
 use crate::crawl::shown;
 use crate::guard;
+use crate::options::Cli;
+use crate::options::access::Resolve;
+
+/// The settings of the client of the sitemap reader: the global options of
+/// the requests.
+#[derive(Clone, Debug)]
+pub struct Fetch {
+    /// True for `--accept-invalid-certs`.
+    pub accept_invalid_certs: bool,
+    /// The `User-Agent` header.
+    pub user_agent: String,
+    /// The headers of `--header` and `--cookie`.
+    pub access: Access,
+    /// The addresses of `--resolve`.
+    pub resolve: Vec<Resolve>,
+}
+
+impl Fetch {
+    /// The settings of `cli`, with the headers of `access`.
+    pub fn of(cli: &Cli, access: Access) -> Self {
+        Self {
+            accept_invalid_certs: cli.accept_invalid_certs,
+            user_agent: crate::crawl::user_agent(cli).to_owned(),
+            access,
+            resolve: cli.resolve.clone(),
+        }
+    }
+}
 
 /// The largest number of sitemaps that a sitemap index can give.
 const SITEMAP_LIMIT: usize = 50;
@@ -30,16 +59,28 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 pub async fn urls(
     url: &Url,
     start: &Url,
-    accept_invalid_certs: bool,
-    user_agent: &str,
+    fetch: &Fetch,
     user: &RegexSet,
 ) -> Result<Vec<Url>, String> {
     let builder = ClientBuilder::new()
-        .danger_accept_invalid_certs(accept_invalid_certs)
-        .user_agent(user_agent)
+        .danger_accept_invalid_certs(fetch.accept_invalid_certs)
+        .user_agent(&fetch.user_agent)
+        .default_headers(fetch.access.all())
         .timeout(TIMEOUT);
-    let (builder, guard) =
-        guard::apply(builder, start, None, 10, guard::proxy_hosts(), user.clone());
+    let (builder, guard) = guard::apply(
+        builder,
+        start,
+        None,
+        10,
+        guard::proxy_hosts(),
+        user.clone(),
+        &fetch.resolve,
+    );
+    // A credential header goes only to the origin of the start URL. So the
+    // guard refuses a sitemap and a redirect on an other origin.
+    if fetch.access.has_credentials() {
+        guard.with_credentials();
+    }
     let client = builder
         .build()
         .map_err(|error| format!("The sitemap {} cannot be read: {error}.", shown(url)))?;
@@ -129,6 +170,31 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn a_credential_header_keeps_the_reader_on_the_start_origin() {
+        // Two public origins. Without credentials, the guard permits the
+        // sitemap. With a cookie, it refuses it before a request.
+        let start = Url::parse("http://93.184.215.14/").unwrap();
+        let url = Url::parse("http://93.184.215.15/sitemap.xml").unwrap();
+        let mut access = Access::default();
+        access.private.insert(
+            webdiff::reqwest::header::COOKIE,
+            webdiff::reqwest::header::HeaderValue::from_static("session=abc"),
+        );
+        let fetch = Fetch {
+            accept_invalid_certs: false,
+            user_agent: "webdiff-test".to_owned(),
+            access,
+            resolve: Vec::new(),
+        };
+
+        let error = urls(&url, &start, &fetch, &RegexSet::empty())
+            .await
+            .unwrap_err();
+
+        assert!(error.contains("does not leave its origin"), "{error}");
+    }
+
+    #[tokio::test]
     async fn a_sitemap_on_an_other_origin_gets_no_trust_of_the_start() {
         // A public start URL, and a sitemap on an internal address, for
         // example after a redirect of the start page. The guard refuses the
@@ -136,7 +202,13 @@ mod tests {
         let start = Url::parse("http://93.184.215.14/").unwrap();
         let url = Url::parse("http://127.0.0.1:9/sitemap.xml").unwrap();
 
-        let error = urls(&url, &start, false, "webdiff-test", &RegexSet::empty())
+        let fetch = Fetch {
+            accept_invalid_certs: false,
+            user_agent: "webdiff-test".to_owned(),
+            access: Access::default(),
+            resolve: Vec::new(),
+        };
+        let error = urls(&url, &start, &fetch, &RegexSet::empty())
             .await
             .unwrap_err();
 

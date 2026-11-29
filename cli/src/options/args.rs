@@ -61,6 +61,22 @@ pub struct Cli {
     /// origin, so the crawl finds the pages that no link reaches.
     #[clap(long)]
     pub from_sitemap: bool,
+    /// An HTTP header for each request, as `Name: value`, for example
+    /// `X-Debug: 1`. Give the option one time for each header. With an
+    /// `Authorization` or a `Cookie` header, the crawl stays on the origin of
+    /// its start URL.
+    #[clap(short = 'H', long = "header", value_name = "NAME: VALUE", value_parser = super::access::Secret(super::access::parse_header))]
+    pub headers: Vec<super::access::Header>,
+    /// A cookie for each request, as `name=value`. Give the option one time
+    /// for each cookie. With a cookie, the crawl stays on the origin of its
+    /// start URL.
+    #[clap(long = "cookie", value_name = "NAME=VALUE", value_parser = super::access::Secret(super::access::parse_cookie))]
+    pub cookies: Vec<String>,
+    /// The address of a host with no DNS entry, as in curl, for example
+    /// `staging.example:443:10.0.0.5`. The address applies to each port of
+    /// the host. Give the option one time for each host.
+    #[clap(long, value_name = "HOST:PORT:ADDRESS", value_parser = super::access::parse_resolve)]
+    pub resolve: Vec<super::access::Resolve>,
     /// The maximum number of path segments in a URL that the crawl requests.
     /// `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`.
     /// The crawl always requests the start URL. 0 means no limit. With no

@@ -35,6 +35,10 @@ crawl:
   # ignore_robots: false  # Only for a site that you operate.
   # from_sitemap: false   # Also crawl the URLs of /sitemap.xml.
   # include: [/de/]       # Crawl only the URLs that match, and the start URL.
+  # headers:              # A header for each request. A placeholder ${NAME}
+  #   X-Debug: "1"        # takes the value of the environment variable NAME.
+  # cookie: [session=${WEBDIFF_SESSION}]
+  # resolve: ["staging.new.example:443:10.0.0.5"]   # A host with no DNS entry.
   exclude:                # The URLs that the crawl does not request.
     - /search
     - /cart

@@ -214,7 +214,7 @@ commands. Run the whole gate before each push:
 | `clippy-all-features` | clippy with `--all-features`. Code in `#[cfg(feature = "...")]` compiles only when its feature is on |
 | `test` | `cargo nextest run --workspace` (unit and integration tests), then `cargo test --workspace --doc` (doctests, which nextest does not run) |
 | `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings` |
-| `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names (1.100.1) |
+| `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names (1.100.1). While `rust-version` and the development toolchain are the same version, it checks the same toolchain as `clippy` |
 | `specs` | `accent validate` and `accent build` of the specs site |
 
 Each job uses its own cargo target directory when its settings differ (`target/`, `target-all-features/`,

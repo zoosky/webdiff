@@ -1,43 +1,45 @@
-//! The `robots.txt` files and the sitemaps of the two sites of `webdiff site`
+//! The `robots.txt` files and the sitemaps of the two sites of a comparison
 //! (f0023).
 //!
 //! A migration can block the search engines with a `robots.txt` of the
 //! staging site, or lose pages from its sitemap. Each site gives its files
 //! with its own options, with the guarded client of the sitemap reader. The
-//! results go into the SEO results, so the class `seo` of `--fail-on` counts
+//! results go into the SEO results, so the class [`FailClass::Seo`] counts
 //! them.
+//!
+//! [`FailClass::Seo`]: super::FailClass::Seo
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use crate::inventory::{Inventory, MapRule, Normalizer, UrlMapper};
+use crate::seo::Check;
+use crate::seo::robots::Robots;
+use crate::url::Url;
 use regex::RegexSet;
-use webdiff::inventory::{Inventory, MapRule, Normalizer, UrlMapper};
-use webdiff::seo::Check;
-use webdiff::seo::robots::Robots;
-use webdiff::url::Url;
 
 use super::seo::SiteProblem;
-use webdiff::crawl::credentials;
-use webdiff::crawl::sitemap::{self, Fetch, File, Listing};
-
-use crate::crawl::{self, shown};
-use crate::options::Cli;
+use super::{Notice, Notify};
+use crate::crawl::Options;
+use crate::crawl::credentials::{self, Access};
+use crate::crawl::sitemap::{self, Fetch, File, Listing};
+use crate::utils::shown;
 
 /// The sitemap of one site.
 #[derive(Default)]
-pub enum Sitemap {
+pub(super) enum Sitemap {
     /// The URLs of the sitemap.
     Urls(Vec<Url>),
     /// The 4xx status of the sitemap: the site has none.
     NotFound(u16),
-    /// The sitemap cannot be read. A message on stderr says why.
+    /// The sitemap cannot be read. A notice says why.
     #[default]
     Unknown,
 }
 
-/// The files of one site. A file that cannot be read gives a message on
-/// stderr, and its comparison has no effect.
+/// The files of one site. A file that cannot be read gives a notice, and its
+/// comparison has no effect.
 #[derive(Default)]
-pub struct Files {
+pub(super) struct Files {
     /// The rules of `robots.txt`, or `None` when the file cannot be read. A
     /// site with no file (4xx) allows each path, so it has empty rules. A
     /// 5xx status disallows each path (RFC 9309).
@@ -51,23 +53,23 @@ pub struct Files {
 /// The files of the site at `start`, the URL that the user gave. `origin` is
 /// where the crawl landed: the files are there. `options` are the options of
 /// the site, for its headers, its cookies, and its addresses.
-pub async fn read(start: &Url, origin: &Url, options: &Cli) -> Files {
+pub(super) async fn read(start: &Url, origin: &Url, options: &Options, notify: &Notify) -> Files {
     let mut base = origin.clone();
     base.set_path("/");
     if base.origin() == start.origin() {
         credentials::with_credentials_of(&mut base, start);
     }
-    let access = match crawl::access(options, None) {
+    let access = match Access::new(&options.headers, &options.cookies, None) {
         Ok(access) => access,
         Err(reason) => {
-            eprintln!(
-                "webdiff: the files of {} cannot be read: {reason}.",
-                shown(start)
-            );
+            notify.send(Notice::FilesUnreadable {
+                url: shown(start),
+                reason: reason.to_string(),
+            });
             return Files::default();
         }
     };
-    let fetch = Fetch::of(&crawl::options(options), access);
+    let fetch = Fetch::of(options, access);
     let exclude = RegexSet::new(&options.exclude).unwrap_or_else(|_| RegexSet::empty());
     let (Ok(robots_url), Ok(sitemap_url)) = (base.join("/robots.txt"), base.join("/sitemap.xml"))
     else {
@@ -81,17 +83,16 @@ pub async fn read(start: &Url, origin: &Url, options: &Cli) -> Files {
         Ok(File::Text(text)) => Some(Robots::parse(&text)),
         Ok(File::NotFound(_)) => Some(Robots::default()),
         Ok(File::Unavailable(status)) => {
-            eprintln!(
-                "webdiff: {} gives HTTP {status}. RFC 9309 takes this as a disallow of each path.",
-                shown(&robots_url)
-            );
+            notify.send(Notice::RobotsUnavailable {
+                url: shown(&robots_url),
+                status,
+            });
             Some(Robots::disallow_all())
         }
         Err(error) => {
-            eprintln!(
-                "webdiff: {} The comparison of the robots.txt files has no effect.",
-                crawl::sentence(&error)
-            );
+            notify.send(Notice::RobotsUnreadable {
+                reason: error.to_string(),
+            });
             None
         }
     };
@@ -99,10 +100,9 @@ pub async fn read(start: &Url, origin: &Url, options: &Cli) -> Files {
         Ok(Listing::Urls(urls)) => Sitemap::Urls(urls),
         Ok(Listing::NotFound(status)) => Sitemap::NotFound(status),
         Err(error) => {
-            eprintln!(
-                "webdiff: {} The comparison of the sitemaps has no effect.",
-                crawl::sentence(&error)
-            );
+            notify.send(Notice::SitemapUnreadable {
+                reason: error.to_string(),
+            });
             Sitemap::Unknown
         }
     };
@@ -115,7 +115,7 @@ pub async fn read(start: &Url, origin: &Url, options: &Cli) -> Files {
 
 /// One site for the comparison of the files: its files, its inventory, and
 /// the user agent of its crawl.
-pub struct Side<'a> {
+pub(super) struct Side<'a> {
     /// The files.
     pub files: &'a Files,
     /// The inventory of the crawl.
@@ -140,11 +140,12 @@ pub struct Side<'a> {
 ///
 /// The URLs of the old site map to the new site with `rules`, as in the
 /// inventory comparison.
-pub fn problems(
+pub(super) fn problems(
     old: &Side<'_>,
     new: &Side<'_>,
     rules: &[MapRule],
     normalizer: &Normalizer,
+    notify: &Notify,
 ) -> Vec<SiteProblem> {
     let mapper = UrlMapper::new(new.inventory.origin()).with_rules(rules.iter().cloned());
     let mut problems = Vec::new();
@@ -181,7 +182,9 @@ pub fn problems(
 
     match (&old.files.sitemap, &new.files.sitemap) {
         (Sitemap::Urls(old_urls), Sitemap::Urls(new_urls)) => {
-            problems.extend(sitemaps(old, new, old_urls, new_urls, &mapper, normalizer));
+            problems.extend(sitemaps(
+                old, new, old_urls, new_urls, &mapper, normalizer, notify,
+            ));
         }
         // The new site lost its sitemap.
         (Sitemap::Urls(old_urls), Sitemap::NotFound(status)) if !old_urls.is_empty() => {
@@ -202,7 +205,7 @@ pub fn problems(
 ///
 /// A sitemap that lists URLs, but none on the origin of its crawl, for
 /// example the URLs of the production host on a staging site, gives a
-/// message and no comparison. An old URL that the old crawl found with an
+/// notice and no comparison. An old URL that the old crawl found with an
 /// error status does not count, and an old URL that redirects counts with
 /// its target.
 fn sitemaps(
@@ -212,10 +215,11 @@ fn sitemaps(
     new_urls: &[Url],
     mapper: &UrlMapper,
     normalizer: &Normalizer,
+    notify: &Notify,
 ) -> Vec<SiteProblem> {
     let old_origin = old.inventory.origin().origin();
     let new_origin = new.inventory.origin().origin();
-    let on = |urls: &[Url], origin: &webdiff::url::Origin| -> Vec<Url> {
+    let on = |urls: &[Url], origin: &crate::url::Origin| -> Vec<Url> {
         urls.iter()
             .filter(|url| url.origin() == *origin)
             .cloned()
@@ -227,10 +231,9 @@ fn sitemaps(
         (new_urls, &new_on, new.inventory),
     ] {
         if !urls.is_empty() && on_origin.is_empty() {
-            eprintln!(
-                "webdiff: the sitemap of {} lists no URL on that origin, so the comparison of the sitemaps has no effect.",
-                inventory.origin().origin().ascii_serialization()
-            );
+            notify.send(Notice::SitemapOffOrigin {
+                origin: inventory.origin().origin().ascii_serialization(),
+            });
             return Vec::new();
         }
     }
@@ -303,9 +306,4 @@ fn path(url: &Url) -> String {
         Some(query) => format!("{}?{query}", url.path()),
         None => url.path().to_owned(),
     }
-}
-
-/// The user agent of the crawl of a site, for the groups of `robots.txt`.
-pub fn user_agent(options: &Cli) -> &str {
-    crawl::user_agent(options)
 }

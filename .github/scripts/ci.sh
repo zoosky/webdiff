@@ -159,12 +159,17 @@ job_fmt() {
 job_clippy() {
     require_toolchain || return 1
     cargo clippy --workspace --all-targets -- -D warnings || return 1
-    # The CLI turns on the feature `seo` of the library, and the workspace
-    # build unifies the features. So the library alone shows that it builds
-    # with its default features, and with none: a user of the inventory
-    # comparison only disables the feature `crawl`.
+    # The workspace build unifies the features of the library. So the
+    # library alone shows that it builds with its default features (`crawl`
+    # and `seo`), and with none: `default-features = false` keeps only the
+    # inventory comparison.
     cargo clippy -p webdiff --all-targets -- -D warnings || return 1
-    cargo clippy -p webdiff --all-targets --no-default-features -- -D warnings
+    cargo clippy -p webdiff --all-targets --no-default-features -- -D warnings || return 1
+    # Each feature alone: `webdiff::site` needs both, and the crawl reads
+    # the SEO metadata only with `seo`.
+    cargo clippy -p webdiff --all-targets --no-default-features --features crawl -- -D warnings ||
+        return 1
+    cargo clippy -p webdiff --all-targets --no-default-features --features seo -- -D warnings
 }
 
 job_clippy_all_features() {
@@ -200,8 +205,11 @@ job_doc() {
     require_toolchain || return 1
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps || return 1
     # A doc link to an item of a feature breaks the docs with no features.
-    RUSTDOCFLAGS="-D warnings" cargo doc -p webdiff --no-deps --no-default-features \
-        --target-dir target-doc-no-default
+    local features
+    for features in "" crawl seo; do
+        RUSTDOCFLAGS="-D warnings" cargo doc -p webdiff --no-deps --no-default-features \
+            --features "$features" --target-dir target-doc-no-default || return 1
+    done
 }
 
 job_msrv() {

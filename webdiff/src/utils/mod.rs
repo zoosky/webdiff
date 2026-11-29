@@ -191,6 +191,12 @@ fn redirected(requested: &Url, response: &Url) -> Option<String> {
 /// assert_eq!(shown(&url), "https://review:***@staging.example/");
 /// ```
 pub fn shown(url: &Url) -> String {
+    // A URL with no host, for example `review:secret@staging.example/`
+    // with the scheme `review`, has no password for the parser. Its text
+    // can still hold one.
+    if !url.has_host() {
+        return after_last_at(url.as_str());
+    }
     let mut url = url.clone();
     if url.password().is_some() {
         // This call fails only for a URL that cannot have credentials.
@@ -204,23 +210,24 @@ pub fn shown(url: &Url) -> String {
 ///
 /// A URL that parses gets the password of the parser, which also reads the
 /// lenient forms that a request uses, for example `http:\\u:p@host/` or
-/// `http:u:p@host/`. A text that does not parse is not a request, but it can
-/// still hold a password. A search in the text cannot know each form that the
-/// parser reads, so the text keeps only the part after its last `@`.
+/// `http:u:p@host/`. A text that does not parse, or a URL with no host, is
+/// not a request, but it can still hold a password. A search in the text
+/// cannot know each form that the parser reads, so the text keeps only the
+/// part after its last `@`.
 pub fn shown_text(url: &str) -> String {
     match Url::parse(url) {
-        Ok(mut parsed) => {
-            if parsed.password().is_some() {
-                // A URL with a password has a host, so this call does not
-                // fail.
-                let _ = parsed.set_password(Some("***"));
-            }
-            parsed.to_string()
-        }
-        Err(_) => match url.rfind('@') {
-            Some(at) => format!("***{}", &url[at..]),
-            None => url.to_owned(),
-        },
+        Ok(parsed) => shown(&parsed),
+        Err(_) => after_last_at(url),
+    }
+}
+
+/// `text` with `***` in place of each character before its last `@`, for a
+/// text that can hold a password in a form that the URL parser does not
+/// read as one.
+fn after_last_at(text: &str) -> String {
+    match text.rfind('@') {
+        Some(at) => format!("***{}", &text[at..]),
+        None => text.to_owned(),
     }
 }
 
@@ -289,6 +296,9 @@ mod tests {
             ("http://u:p@x@[bad/", "***@[bad/"),
             ("http://[bad/", "http://[bad/"),
             ("not a url", "not a url"),
+            // A URL with no host: `ci` is its scheme.
+            ("ci:s3cret@staging.example/", "***@staging.example/"),
+            ("mailto:a@example.com", "***@example.com"),
         ] {
             let hidden = shown_text(text);
             assert_eq!(hidden, shown, "{text}");

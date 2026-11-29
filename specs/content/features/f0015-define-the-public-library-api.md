@@ -11,7 +11,9 @@ file_refs:
   - webdiff/src/error.rs
   - webdiff/src/utils/mod.rs
   - webdiff/src/crawl/mod.rs
+  - webdiff/src/site/mod.rs
   - cli/src/crawl.rs
+  - cli/src/site/mod.rs
   - cli/Cargo.toml
 related: [f0004, f0006, b0008, f0016]
 uid: 01a21f0e-67c1-7776-a8de-50263ba43201
@@ -20,7 +22,8 @@ uid: 01a21f0e-67c1-7776-a8de-50263ba43201
 # F0015: Define the public library API
 
 **Status:** In progress. Step 1, the hygiene, is done (PR #34). Step 2, the
-crawl of the library, is done (PR #35). Steps 3 and 4 are open.
+crawl of the library, is done (PR #35). Step 3a, the site check, is done
+(PR #36). Steps 3b and 4 are open.
 **Priority:** P2
 **Dependencies:** f0003
 
@@ -89,6 +92,17 @@ The user decided on 2026-11-29:
   needs only the inventory comparison disables it with
   `default-features = false`.
 
+The user decided on 2026-11-29 for step 3:
+
+- Step 3 has two pull requests: 3a moves the site check and its report,
+  and 3b moves the redirect check and its report.
+- The whole report is in the library: the JSON report with `fail_on` and
+  `failed`, and the text output. The CLI only writes the result to stdout
+  or to a file.
+- The feature `seo` is on by default, and serde is a dependency of `seo`.
+  The module `webdiff::site` exists when the features `crawl` and `seo` are
+  on. No new feature.
+
 ## Step 2: the crawl of the library
 
 The crawl, the guard, and the sitemap reader moved from `cli/src/` to
@@ -109,6 +123,24 @@ The crawl, the guard, and the sitemap reader moved from `cli/src/` to
   because the redirect check and the file check of the CLI use them. Step 3
   moves these checks into the library. Then step 3 decides which of these
   modules stay public.
+
+## Step 3a: the site check of the library
+
+`webdiff::site` has the comparison of two sites that `webdiff site` had:
+
+- `Check::new(old, new, options).run()` crawls the two sites at the same
+  time, and compares the inventories, the SEO metadata, and the
+  `robots.txt` files and sitemaps. A `Site` is a start URL with its own
+  `crawl::Options`.
+- The `Report` has the results, the classes of `fail_on` with an entry,
+  the JSON report (`to_json`), and the text output (`text`). The JSON
+  report stays the same. The text output names no option of the command
+  line.
+- `Check::on_notice` gives the notices of the comparison: the notices of
+  the two crawls, and those of the files. The CLI writes them to stderr,
+  with the names of its options.
+- The CLI keeps the arguments, the output file, the notes on stderr, and
+  the exit status.
 
 ## Acceptance criteria
 

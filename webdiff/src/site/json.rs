@@ -1,18 +1,18 @@
-//! The JSON report of the `site` command.
+//! The JSON report of a site comparison ([`super::Report::to_json`]).
 //!
 //! `cli/README.md` describes the schema. Change [`SCHEMA_VERSION`] when a
 //! field changes its meaning, or when you remove a field. A new field does
-//! not need a new version. The report hides the password of each URL, as the text output
-//! does.
+//! not need a new version. The report hides the password of each URL, as
+//! the text output does.
 
 use std::collections::BTreeMap;
 
 use serde::Serialize;
-use webdiff::inventory::{Comparison, Inventory};
-use webdiff::url::Url;
 
-use crate::crawl::shown;
-use crate::site::seo::Results as SeoResults;
+use super::Crawled;
+use super::seo::Results as SeoResults;
+use crate::inventory::TrailingSlash;
+use crate::utils::shown;
 
 /// The version of the schema of the JSON report.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -45,7 +45,7 @@ pub struct Report {
 pub struct Tool {
     /// `webdiff`.
     pub name: &'static str,
-    /// The version of the CLI.
+    /// The version of webdiff.
     pub version: &'static str,
 }
 
@@ -189,31 +189,9 @@ pub struct New {
     pub url: String,
 }
 
-/// The two crawled sites of a comparison, with their start URLs.
-pub struct Input<'a> {
-    /// The start URL and the inventory of the old site, and true when its
-    /// crawl stopped at `--limit`.
-    pub old: (&'a Url, &'a Inventory, bool),
-    /// The start URL and the inventory of the new site, and true when its
-    /// crawl stopped at `--limit`.
-    pub new: (&'a Url, &'a Inventory, bool),
-    /// The page limits of the crawls of the old site and of the new site.
-    /// The section of a site in the project file can give each site its own
-    /// limit (f0008).
-    pub limits: (Option<u32>, Option<u32>),
-    /// The mapping rules, in their text form.
-    pub rules: Vec<String>,
-    /// True for `--strict-trailing-slash`.
-    pub strict_trailing_slash: bool,
-    /// The names of the classes of `--fail-on`.
-    pub fail_on: Vec<&'static str>,
-    /// True when a class of `--fail-on` has an entry.
-    pub failed: bool,
-}
-
 /// The SEO section of the report: a list for each field, and the checks.
 fn seo_section(seo: &SeoResults) -> Seo {
-    let mut fields: BTreeMap<&'static str, Vec<SeoDifference>> = webdiff::seo::Field::ALL
+    let mut fields: BTreeMap<&'static str, Vec<SeoDifference>> = crate::seo::Field::ALL
         .iter()
         .map(|field| (field.name(), Vec::new()))
         .collect();
@@ -245,18 +223,19 @@ fn seo_section(seo: &SeoResults) -> Seo {
 }
 
 impl Report {
-    /// The report of `comparison`, with the SEO results `seo`.
-    pub fn new(input: Input<'_>, comparison: &Comparison, seo: &SeoResults) -> Self {
-        let site =
-            |(start, inventory, limit_reached): (&Url, &Inventory, bool), pages, limit| Site {
-                start: shown(start),
-                origin: shown(inventory.origin()),
-                pages,
-                other_hosts: inventory.other_hosts().len(),
-                limit,
-                limit_reached,
-            };
-        let (old_limit, new_limit) = input.limits;
+    /// The JSON form of `report`.
+    fn new(report: &super::Report) -> Self {
+        let site = |crawled: &Crawled, pages| Site {
+            start: shown(&crawled.start),
+            origin: shown(crawled.inventory.origin()),
+            pages,
+            other_hosts: crawled.inventory.other_hosts().len(),
+            limit: crawled.limit,
+            limit_reached: crawled.limit_reached.is_some(),
+        };
+        let (old, new) = (&report.old, &report.new);
+        let comparison = &report.comparison;
+        let seo = &report.seo;
         Self {
             schema_version: SCHEMA_VERSION,
             tool: Tool {
@@ -265,17 +244,16 @@ impl Report {
             },
             command: "site",
             sites: Sites {
-                old: site(input.old, comparison.old_pages, old_limit),
-                new: site(input.new, comparison.new_pages, new_limit),
+                old: site(old, comparison.old_pages),
+                new: site(new, comparison.new_pages),
             },
             options: Options {
-                rules: input.rules,
-                trailing_slash: if input.strict_trailing_slash {
-                    "keep"
-                } else {
-                    "ignore"
+                rules: report.rules.iter().map(ToString::to_string).collect(),
+                trailing_slash: match report.trailing_slash {
+                    TrailingSlash::Keep => "keep",
+                    TrailingSlash::Ignore => "ignore",
                 },
-                limit: (old_limit == new_limit).then_some(old_limit).flatten(),
+                limit: (old.limit == new.limit).then_some(old.limit).flatten(),
             },
             summary: Summary {
                 matched: comparison.matched.len(),
@@ -283,8 +261,8 @@ impl Report {
                 new: comparison.new.len(),
                 seo: seo.count(),
             },
-            fail_on: input.fail_on,
-            failed: input.failed,
+            fail_on: report.fail_on.iter().map(|class| class.name()).collect(),
+            failed: report.failed(),
             results: Results {
                 matched: comparison
                     .matched
@@ -317,10 +295,15 @@ impl Report {
     }
 
     /// The report as pretty JSON, with a final newline.
-    pub fn to_json(&self) -> String {
+    fn to_json(&self) -> String {
         // A struct of strings, numbers, and lists always serializes.
         let mut json = serde_json::to_string_pretty(self).unwrap_or_default();
         json.push('\n');
         json
     }
+}
+
+/// `report` as pretty JSON, with a final newline.
+pub(super) fn json(report: &super::Report) -> String {
+    Report::new(report).to_json()
 }

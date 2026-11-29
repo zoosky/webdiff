@@ -47,7 +47,7 @@ async fn a_crawl_gives_its_notices_to_the_callback() {
         .on_notice(move |notice| {
             let kind = match notice {
                 Notice::RobotsBlocked { count, .. } => format!("blocked {count}"),
-                Notice::SitemapUnreadable(error) => format!("sitemap: {error}"),
+                Notice::SitemapUnreadable { reason } => format!("sitemap: {reason}"),
                 other => format!("other: {other}"),
             };
             sink.lock().unwrap().push(kind);

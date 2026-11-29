@@ -46,12 +46,11 @@ async fn pages() -> webdiff::Result<usize> {
 }
 ```
 
-The `seo` module (the Cargo feature `seo`) reads the SEO metadata of a page, and compares an old page with
+The `seo` module (the Cargo feature `seo`, on by default) reads the SEO metadata of a page, and compares an old page with
 its new page: the title, the meta description, the meta robots value, the canonical and `hreflang` links,
 the first `<h1>`, the Open Graph fields, and the JSON-LD types.
 
 ```rust
-// Cargo.toml: webdiff = { version = "0.1", features = ["seo"] }
 use webdiff::inventory::Normalizer;
 use webdiff::seo::{self, Field, Metadata};
 use webdiff::url::Url;
@@ -68,12 +67,38 @@ assert_eq!(differences[0].field, Field::Title);
 a path for a user agent:
 
 ```rust
-// Cargo.toml: webdiff = { version = "0.1", features = ["seo"] }
 use webdiff::seo::robots::Robots;
 
 let robots = Robots::parse("User-agent: *\nDisallow: /private/\n");
 assert!(!robots.allows("webdiff/0.1", "/private/a.html"));
 assert_eq!(robots.decision("webdiff/0.1", "/private/a.html").unwrap().line(), "Disallow: /private/");
+```
+
+The `site` module (the features `crawl` and `seo`) compares an old site with a new site. It crawls both sites,
+and it compares:
+
+- their page inventories,
+- the SEO metadata of each page pair,
+- their `robots.txt` files and their sitemaps.
+
+The report gives JSON or text, as `webdiff site` writes them.
+
+```rust
+use webdiff::site::{Check, FailClass, Options, Site};
+use webdiff::url::Url;
+
+async fn migration_check() -> webdiff::Result<bool> {
+    let old = Site::new(Url::parse("https://www.example.com/").unwrap());
+    let new = Site::new(Url::parse("https://new.example.com/").unwrap());
+    let options = Options {
+        rules: vec!["/de/produkte/=/de/products/".parse()?],
+        fail_on: vec![FailClass::Missing],
+        ..Options::default()
+    };
+    let report = Check::new(old, new, options).run().await?;
+    print!("{}", report.text());
+    Ok(report.failed())
+}
 ```
 
 Each function of the library that can fail returns `webdiff::Result`, with the error type `webdiff::Error`.

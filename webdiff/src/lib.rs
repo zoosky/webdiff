@@ -12,7 +12,9 @@
 //! - The crawl of a site, with a guard against requests to internal
 //!   services (`crawl`, with the Cargo feature `crawl`, on by default).
 //! - The SEO metadata of a page, and the comparison of a page pair
-//!   (`seo`, with the Cargo feature `seo`).
+//!   (`seo`, with the Cargo feature `seo`, on by default).
+//! - The comparison of an old site and a new site, with a report as JSON or
+//!   as text (`site`, with the features `crawl` and `seo`).
 
 /// The fetch of one page ([`utils::fetch_page_html_raw`]).
 pub mod utils;
@@ -26,6 +28,9 @@ pub mod redirects;
 
 #[cfg(feature = "seo")]
 pub mod seo;
+
+#[cfg(all(feature = "crawl", feature = "seo"))]
+pub mod site;
 
 /// The HTTP client crate. The public API uses its types: [`Client`],
 /// [`ClientBuilder`], the `StatusCode` of [`utils::PageResponse`], and the

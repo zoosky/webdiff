@@ -4,7 +4,6 @@ mod output;
 mod page;
 mod project;
 mod redirects;
-mod report;
 mod site;
 
 use clap::Parser;

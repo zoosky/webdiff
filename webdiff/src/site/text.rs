@@ -1,0 +1,116 @@
+//! The text output of a site comparison ([`super::Report::text`]).
+
+use std::fmt::Write as _;
+
+use super::{Crawled, Report};
+use crate::utils::shown;
+
+/// The number of entries of each class that the text output lists. The JSON
+/// report lists all entries.
+pub const TEXT_LIST_LIMIT: usize = 20;
+
+/// The text summary of `report`: a header line, the notes about the crawls,
+/// one line for each of the first [`TEXT_LIST_LIMIT`] missing pages, new
+/// pages, and SEO results, and the counts.
+pub(super) fn text(report: &Report) -> String {
+    let comparison = &report.comparison;
+    // A write to a String does not fail.
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "Compared {} of {} with {} of {}.",
+        pages(comparison.old_pages),
+        shown(&report.old.start),
+        pages(comparison.new_pages),
+        shown(&report.new.start)
+    );
+    for site in [&report.old, &report.new] {
+        notes(&mut out, site);
+    }
+    for missing in comparison.missing.iter().take(TEXT_LIST_LIMIT) {
+        let reason = match missing.status {
+            Some(status) => format!("HTTP {status}"),
+            None => "not found in the crawl".to_owned(),
+        };
+        let _ = writeln!(
+            out,
+            "missing  {} -> {} ({reason})",
+            shown(missing.old.location()),
+            shown(&missing.expected)
+        );
+    }
+    more(&mut out, comparison.missing.len(), "missing page");
+    for page in comparison.new.iter().take(TEXT_LIST_LIMIT) {
+        let _ = writeln!(out, "new      {}", shown(page.location()));
+    }
+    more(&mut out, comparison.new.len(), "new page");
+    super::seo::text(&mut out, &report.seo);
+    let _ = writeln!(
+        out,
+        "Matched: {}. Missing: {}. New: {}. SEO: {}.",
+        comparison.matched.len(),
+        comparison.missing.len(),
+        comparison.new.len(),
+        report.seo.count()
+    );
+    out
+}
+
+/// The notes about the crawl of `site`: a start URL that redirects, the
+/// pages on other hosts, and a crawl that stopped at its limit.
+fn notes(out: &mut String, site: &Crawled) {
+    let origin = site.inventory.origin();
+    if origin.origin() != site.start.origin() {
+        let _ = writeln!(
+            out,
+            "The start URL {} redirects to {origin}. The comparison uses {origin}.",
+            shown(&site.start)
+        );
+    }
+    let others = site.inventory.other_hosts().len();
+    if others > 0 {
+        let _ = writeln!(
+            out,
+            "The comparison ignores {} of the crawl of {} on other hosts.",
+            pages(others),
+            shown(&site.start)
+        );
+    }
+    if let Some(limit) = site.limit_reached {
+        let _ = writeln!(
+            out,
+            "The crawl of {} stopped at its limit of {}. The comparison is partial: a page that the crawl did not reach shows as missing or new.",
+            shown(&site.start),
+            pages(limit as usize)
+        );
+    }
+}
+
+/// A line for the entries over [`TEXT_LIST_LIMIT`], when there are any.
+pub(super) fn more(out: &mut String, count: usize, noun: &str) {
+    if count > TEXT_LIST_LIMIT {
+        let _ = writeln!(
+            out,
+            "         ... and {}. The JSON report lists all of them.",
+            entries(count - TEXT_LIST_LIMIT, &format!("other {noun}"))
+        );
+    }
+}
+
+/// "1 missing page" or "N missing pages".
+fn entries(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
+    }
+}
+
+/// "1 page" or "N pages".
+pub(super) fn pages(count: usize) -> String {
+    if count == 1 {
+        "1 page".to_owned()
+    } else {
+        format!("{count} pages")
+    }
+}

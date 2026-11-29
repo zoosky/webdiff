@@ -99,6 +99,12 @@
   - `crawl::sitemap` reads a sitemap and a `robots.txt`. `crawl::credentials` makes the headers of a site
     behind Basic Auth.
   - A crawl that cannot start is `Error::NotStarted`, with the reason in `crawl::NotStarted`.
+- The library compares two sites (f0015): the module `webdiff::site`, with the features `crawl` and `seo`.
+  `Check::new(old, new, options).run()` crawls both sites, and compares their page inventories, the SEO
+  metadata of each page pair, and their `robots.txt` files and sitemaps. The `Report` gives the JSON report
+  of `webdiff site` (`Report::to_json`), its text output (`Report::text`), and the classes of `fail_on` with
+  an entry (`Report::failing`). `Check::on_notice` gives the notices of the comparison. A crawl with no page
+  is `Error::NoPage`.
 - `webdiff::utils::shown` and `shown_text` hide the password of a URL for a message. The crate re-exports
   `regex`, for the patterns of `crawl`.
 
@@ -111,6 +117,13 @@
   `--ignore-robots` gives the earlier behavior.
 - `--exclude` is the new name of `--blacklist-url` (f0008). `--blacklist-url` stays as an alias.
 - `--user-agent` and `--concurrency` also apply to the requests of `webdiff redirects`.
+- The feature `seo` of the library is on by default (f0015). It adds `serde` for the JSON report.
+- `webdiff site` compares the sites through the library (f0015). Its text output names no option:
+  - A crawl that stopped at its limit gives "stopped at its limit of N pages".
+  - A long list ends with "The JSON report lists all of them".
+
+  The field `tool.version` of the JSON report is the version of the library. It is also the version of the
+  CLI.
 - The CLI crawls through the library, so it has no `spider` dependency (f0015). A redirect that the guard
   refuses for `--exclude` gives the reason "a redirect to a URL that matches a pattern of `exclude`". A
   sitemap index that lists a URL that the guard refuses gives "The sitemap ... cannot be read: the index

@@ -66,7 +66,9 @@ pub async fn crawl(
     {
         Ok(urls) => urls,
         Err(error) => {
-            notify.send(Notice::SitemapUnreadable(error));
+            notify.send(Notice::SitemapUnreadable {
+                reason: error.to_string(),
+            });
             return;
         }
     };

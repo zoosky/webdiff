@@ -248,3 +248,118 @@ async fn a_step_over_the_time_limit_is_broken() {
         "{error}"
     );
 }
+
+/// The old URLs of the redirect routes of site-b, on an old origin.
+#[cfg(feature = "crawl")]
+fn old_urls() -> Vec<Url> {
+    ["/de/produkte/", "/old-contact.html"]
+        .iter()
+        .map(|path| {
+            Url::parse("http://old.example/")
+                .unwrap()
+                .join(path)
+                .unwrap()
+        })
+        .collect()
+}
+
+#[cfg(feature = "crawl")]
+#[tokio::test]
+async fn a_check_of_a_list_gives_each_outcome_and_the_fail_classes() {
+    use webdiff::redirects::{Check, CheckOptions, Source};
+
+    let site = FixtureServer::start("site-b").expect("start site-b");
+    let host = Url::parse(&site.url_for("/")).unwrap();
+    let options = CheckOptions {
+        rules: vec![
+            "/de/produkte/=/de/products/".parse().unwrap(),
+            "/old-contact.html=/contact.html".parse().unwrap(),
+        ],
+        fail_on: vec![Outcome::NotPermanent, Outcome::Loop, Outcome::NotPermanent],
+        ..CheckOptions::default()
+    };
+
+    let report = Check::new(Source::Urls(old_urls()), host, options)
+        .run()
+        .await
+        .expect("check the redirects");
+
+    assert_eq!(report.checked().len(), 2);
+    assert_eq!(report.count(Outcome::Ok), 1);
+    assert_eq!(report.count(Outcome::NotPermanent), 1);
+    // Each outcome one time, and only an outcome with a chain.
+    assert_eq!(report.failing(), [Outcome::NotPermanent]);
+    assert!(report.failed());
+    let json: serde_json::Value = serde_json::from_str(&report.to_json()).unwrap();
+    assert_eq!(json["command"], "redirects");
+    assert_eq!(
+        json["fail_on"],
+        serde_json::json!(["not_permanent", "loop"])
+    );
+    assert_eq!(json["summary"]["ok"], 1);
+    assert!(
+        report
+            .text()
+            .starts_with("Checked 2 old URLs of a list of 2 URLs on "),
+        "{}",
+        report.text()
+    );
+}
+
+#[cfg(feature = "crawl")]
+#[tokio::test]
+async fn an_old_url_of_an_exclude_pattern_gets_no_request() {
+    use webdiff::crawl::Options as CrawlOptions;
+    use webdiff::redirects::{Check, CheckOptions, Source};
+
+    let site = FixtureServer::start("site-b").expect("start site-b");
+    let host = Url::parse(&site.url_for("/")).unwrap();
+    let options = CheckOptions {
+        host_options: CrawlOptions {
+            exclude: vec!["old-contact".to_owned()],
+            ..CrawlOptions::default()
+        },
+        ..CheckOptions::default()
+    };
+
+    let report = Check::new(Source::Urls(old_urls()), host, options)
+        .run()
+        .await
+        .expect("check the redirects");
+
+    assert_eq!(report.checked().len(), 1);
+    assert_eq!(report.skipped(), 1);
+    assert!(
+        !site
+            .requested_paths()
+            .iter()
+            .any(|path| path.contains("old-contact"))
+    );
+}
+
+#[cfg(feature = "crawl")]
+#[tokio::test]
+async fn a_source_with_a_bad_line_or_no_url_is_an_error() {
+    use webdiff::Error;
+    use webdiff::redirects::{Check, CheckOptions, Source};
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("urls.txt");
+    std::fs::write(&file, "# old URLs\nhttps://old.example/a\nnot a url\n").unwrap();
+    let host = Url::parse("https://new.example/").unwrap();
+
+    let error = Check::new(Source::File(file), host.clone(), CheckOptions::default())
+        .run()
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&error, Error::UrlLine { line: 3, text, .. } if text == "not a url"),
+        "{error:?}"
+    );
+
+    let error = Check::new(Source::Urls(Vec::new()), host, CheckOptions::default())
+        .run()
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::NoOldUrl { .. }), "{error:?}");
+}

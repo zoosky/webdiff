@@ -1,29 +1,37 @@
-//! The list of old URLs of the `redirects` command (f0005).
+//! The list of old URLs of a redirect check (f0005).
 //!
-//! `--from` names the list by its form (see [`Source::of`]): a sitemap, a
-//! site to crawl, or a text file with one URL on each line.
+//! [`Source::of`] names the list by its form: a sitemap, a site to crawl, or
+//! a text file with one URL on each line. A program can also give the URLs
+//! ([`Source::Urls`]).
 
 use std::collections::HashSet;
 use std::path::PathBuf;
 
 use regex::RegexSet;
-use webdiff::inventory::{CrawledPage, Inventory, Normalizer};
-use webdiff::url::Url;
+use url::Url;
 
-use webdiff::crawl::sitemap::{self, Fetch};
-
-use crate::crawl::{self, shown};
-use crate::options::Cli;
+use super::Notify;
+use crate::Error;
+use crate::crawl::credentials::{self, Access};
+use crate::crawl::sitemap::{self, Fetch};
+use crate::crawl::{self, Crawler, NotStarted};
+use crate::inventory::{CrawledPage, Inventory, Normalizer};
+use crate::utils::{shown, shown_text};
 
 /// Where the old URLs come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Source {
     /// A sitemap: an `http` or `https` URL that ends with `.xml`.
     Sitemap(Url),
-    /// A site to crawl: an other `http` or `https` URL.
+    /// A site to crawl: an other `http` or `https` URL. The check uses each
+    /// page of the crawl on the origin of the URL with a 2xx status.
     Crawl(Url),
-    /// A text file with one URL on each line.
+    /// A text file with one URL on each line. An empty line and a line that
+    /// starts with `#` do not count.
     File(PathBuf),
+    /// The URLs, in their order.
+    Urls(Vec<Url>),
 }
 
 impl Source {
@@ -42,29 +50,38 @@ impl Source {
             _ => Self::File(PathBuf::from(from)),
         }
     }
+
+    /// The source for a message, with a hidden password.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::File(path) => path.display().to_string(),
+            Self::Sitemap(url) | Self::Crawl(url) => shown(url),
+            Self::Urls(urls) if urls.len() == 1 => "a list of 1 URL".to_owned(),
+            Self::Urls(urls) => format!("a list of {} URLs", urls.len()),
+        }
+    }
 }
 
 /// The old URLs of `source`, in their order, each one time. `normalizer`
-/// decides which URLs are the same, so `--strict-trailing-slash` keeps
-/// `/blog` and `/blog/`. `old` has the options of the old site, and `new`
-/// those of the new site, for a source on the origin of `host`, the host of
-/// the check. A sitemap source applies the patterns of `--exclude` of its
-/// own options.
+/// decides which URLs are the same. `old` has the options of the old site,
+/// and `new` those of the new site, for a source on the origin of `host`,
+/// the host of the check. A sitemap source applies the patterns of
+/// `exclude` of its own options.
 ///
 /// # Errors
 ///
-/// Returns a message for the user when the source cannot be read, when a
-/// line of a text file is not an `http` or `https` URL, or when the source
-/// has no URL.
-pub async fn old_urls(
+/// Returns an error when the source cannot be read, when a line of a text
+/// file is not an `http` or `https` URL, or when the source has no URL.
+pub(super) async fn old_urls(
     source: &Source,
-    old: &Cli,
-    new: &Cli,
+    old: &crawl::Options,
+    new: &crawl::Options,
     host: &Url,
     normalizer: &Normalizer,
-) -> Result<Vec<Url>, String> {
+    notify: &Notify,
+) -> Result<Vec<Url>, Error> {
     // The source is the old site, with its options. A source on the origin
-    // of --host is the new site, with the options of the check.
+    // of the host is the new site, with the options of the check.
     let options = |url: &Url| {
         if url.origin() == host.origin() {
             new
@@ -74,29 +91,26 @@ pub async fn old_urls(
     };
     let urls = match source {
         Source::File(path) => from_file(path)?,
+        Source::Urls(urls) => urls.clone(),
         Source::Sitemap(url) => {
-            let cli = options(url);
-            let (_, basic) = webdiff::crawl::credentials::split(url.as_str());
-            let mut access = crawl::access(cli, basic)
-                .map_err(|reason| format!("The redirect check cannot start: {reason}."))?;
+            let options = options(url);
+            let (_, basic) = credentials::split(url.as_str());
+            let mut access = Access::new(&options.headers, &options.cookies, basic)
+                .map_err(|error| super::not_started(error.into()))?;
             // The URL of the sitemap has the credentials, and reqwest sends
             // them. The header is for the check of the conflict.
             if url.password().is_some() || !url.username().is_empty() {
-                access
-                    .private
-                    .remove(webdiff::reqwest::header::AUTHORIZATION);
+                access.private.remove(reqwest::header::AUTHORIZATION);
             }
             // The guard of the reader refuses the redirects to the URLs of the
             // patterns of the site of the sitemap, for example of
-            // `sites.old.crawl.exclude`.
-            let exclude = RegexSet::new(&cli.exclude)
-                .map_err(|error| format!("The patterns of --exclude are not valid: {error}."))?;
-            let fetch = Fetch::of(&crawl::options(cli), access);
-            sitemap::urls(url, url, &fetch, &exclude)
-                .await
-                .map_err(|error| crawl::sentence(&error))?
+            // `sites.old.crawl.exclude` of the project file of the CLI.
+            let exclude = RegexSet::new(&options.exclude)
+                .map_err(|error| super::not_started(NotStarted::Exclude(error)))?;
+            let fetch = Fetch::of(options, access);
+            sitemap::urls(url, url, &fetch, &exclude).await?
         }
-        Source::Crawl(url) => from_crawl(url, options(url)).await?,
+        Source::Crawl(url) => from_crawl(url, options(url), notify).await?,
     };
     let mut seen = HashSet::new();
     let unique: Vec<Url> = urls
@@ -104,24 +118,20 @@ pub async fn old_urls(
         .filter(|url| seen.insert(normalizer.key(url)))
         .collect();
     if unique.is_empty() {
-        return Err(format!("The source {} has no URL.", describe(source)));
+        return Err(Error::NoOldUrl {
+            from: source.describe(),
+        });
     }
     Ok(unique)
 }
 
-/// The source for a message, with a hidden password.
-pub fn describe(source: &Source) -> String {
-    match source {
-        Source::File(path) => path.display().to_string(),
-        Source::Sitemap(url) | Source::Crawl(url) => shown(url),
-    }
-}
-
 /// The URLs of a text file: one URL on each line. An empty line and a line
 /// that starts with `#` do not count.
-fn from_file(path: &PathBuf) -> Result<Vec<Url>, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|error| format!("The file {} cannot be read: {error}.", path.display()))?;
+fn from_file(path: &PathBuf) -> Result<Vec<Url>, Error> {
+    let text = std::fs::read_to_string(path).map_err(|error| Error::UrlFile {
+        path: path.display().to_string(),
+        reason: error.to_string(),
+    })?;
     // An editor on Windows can write a byte order mark before the text.
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let mut urls = Vec::new();
@@ -133,13 +143,10 @@ fn from_file(path: &PathBuf) -> Result<Vec<Url>, String> {
         let url = Url::parse(line)
             .ok()
             .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
-            .ok_or_else(|| {
-                format!(
-                    "Line {} of {} is not an http or https URL: {}",
-                    index + 1,
-                    path.display(),
-                    crawl::shown_text(line)
-                )
+            .ok_or_else(|| Error::UrlLine {
+                path: path.display().to_string(),
+                line: index + 1,
+                text: shown_text(line),
             })?;
         urls.push(url);
     }
@@ -148,10 +155,23 @@ fn from_file(path: &PathBuf) -> Result<Vec<Url>, String> {
 
 /// The pages of a crawl of `start`: the pages on its origin with a success
 /// status.
-async fn from_crawl(start: &Url, cli: &Cli) -> Result<Vec<Url>, String> {
-    let crawler = crawl::prepare(start.as_str(), cli)?;
-    let crawl = crawl::crawl(crawler).await;
-    let message = crawl::failure_message(&crawl, &shown(start));
+///
+/// # Errors
+///
+/// Returns [`Error::NotStarted`] when the crawl cannot start, and
+/// [`Error::NoPage`] when it finds no such page.
+async fn from_crawl(
+    start: &Url,
+    options: &crawl::Options,
+    notify: &Notify,
+) -> Result<Vec<Url>, Error> {
+    let notify = notify.clone();
+    let crawl = Crawler::new(start.as_str(), options)?
+        .on_notice(move |notice| notify.send(notice))
+        .run()
+        .await;
+    let reason = crawl.failure_reason();
+    let (not_started, hint) = (crawl.not_started, crawl.hint);
     let inventory = Inventory::new(start, crawl.pages);
     let pages: Vec<Url> = inventory
         .pages()
@@ -160,10 +180,14 @@ async fn from_crawl(start: &Url, cli: &Cli) -> Result<Vec<Url>, String> {
         .map(CrawledPage::location)
         .cloned()
         .collect();
-    if pages.is_empty() {
-        return Err(message);
+    if !pages.is_empty() {
+        return Ok(pages);
     }
-    Ok(pages)
+    let url = shown(start);
+    Err(match not_started {
+        Some(reason) => Error::NotStarted { url, reason },
+        None => Error::NoPage { url, reason, hint },
+    })
 }
 
 #[cfg(test)]

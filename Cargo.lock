@@ -614,10 +614,8 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "env_logger",
- "futures-util",
  "percent-encoding",
  "regex",
- "serde",
  "serde_json",
  "tempfile",
  "tokio",
@@ -4569,6 +4567,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "futures-util",
  "http",
  "hyper-util",
  "lol_html",

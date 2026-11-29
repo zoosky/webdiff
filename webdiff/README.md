@@ -101,6 +101,28 @@ async fn migration_check() -> webdiff::Result<bool> {
 }
 ```
 
+The `redirects` module checks that each old URL reaches its new page with a permanent redirect. With the
+feature `crawl`, `redirects::Check` checks a list of old URLs: from a sitemap, a crawl, a text file, or a list.
+Its report gives JSON or text, as `webdiff redirects` writes them.
+
+```rust
+use webdiff::redirects::{Check, CheckOptions, Outcome, Source};
+use webdiff::url::Url;
+
+async fn redirect_check() -> webdiff::Result<bool> {
+    let old = Source::of("https://www.example.com/sitemap.xml");
+    let host = Url::parse("https://new.example.com/").unwrap();
+    let options = CheckOptions {
+        rules: vec!["/de/produkte/=/de/products/".parse()?],
+        fail_on: vec![Outcome::Broken, Outcome::Loop],
+        ..CheckOptions::default()
+    };
+    let report = Check::new(old, host, options).run().await?;
+    print!("{}", report.text());
+    Ok(report.failed())
+}
+```
+
 Each function of the library that can fail returns `webdiff::Result`, with the error type `webdiff::Error`.
 `Error::report` gives the message with each cause.
 

@@ -12,10 +12,6 @@ use crate::crawl::{self, shown};
 use crate::options::{Cli, FailClass, Format};
 use crate::output;
 
-/// The number of entries of each class that the text output lists. The
-/// JSON report lists all entries.
-pub(crate) const TEXT_LIST_LIMIT: usize = site::TEXT_LIST_LIMIT;
-
 /// The arguments of the `site` command.
 pub struct SiteArgs<'a> {
     /// The start URL of the old site.

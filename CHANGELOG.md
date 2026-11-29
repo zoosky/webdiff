@@ -105,6 +105,9 @@
   of `webdiff site` (`Report::to_json`), its text output (`Report::text`), and the classes of `fail_on` with
   an entry (`Report::failing`). `Check::on_notice` gives the notices of the comparison. A crawl with no page
   is `Error::NoPage`.
+- The library checks the redirects of a list of old URLs (f0015): `webdiff::redirects::Check`, with the
+  feature `crawl`. `Source` gives the old URLs from a sitemap, a crawl, a text file, or a list. The `Report`
+  gives the JSON report of `webdiff redirects`, its text output, and the outcomes of `fail_on` with a chain.
 - `webdiff::utils::shown` and `shown_text` hide the password of a URL for a message. The crate re-exports
   `regex`, for the patterns of `crawl`.
 
@@ -124,6 +127,11 @@
 
   The field `tool.version` of the JSON report is the version of the library. It is also the version of the
   CLI.
+- `webdiff redirects` checks through the library (f0015). Its text output names no option:
+  - An old URL that matches a pattern of `--exclude` gives "because they match a pattern of `exclude`".
+  - A long list ends with "The JSON report has all of them".
+
+  A pattern of `--exclude` that is not valid gives "The redirect check cannot start: ...".
 - The CLI crawls through the library, so it has no `spider` dependency (f0015). A redirect that the guard
   refuses for `--exclude` gives the reason "a redirect to a URL that matches a pattern of `exclude`". A
   sitemap index that lists a URL that the guard refuses gives "The sitemap ... cannot be read: the index

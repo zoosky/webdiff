@@ -13,7 +13,9 @@ file_refs:
   - webdiff/src/crawl/mod.rs
   - webdiff/src/site/mod.rs
   - cli/src/crawl.rs
+  - webdiff/src/redirects/run.rs
   - cli/src/site/mod.rs
+  - cli/src/redirects.rs
   - cli/Cargo.toml
 related: [f0004, f0006, b0008, f0016]
 uid: 01a21f0e-67c1-7776-a8de-50263ba43201
@@ -23,7 +25,7 @@ uid: 01a21f0e-67c1-7776-a8de-50263ba43201
 
 **Status:** In progress. Step 1, the hygiene, is done (PR #34). Step 2, the
 crawl of the library, is done (PR #35). Step 3a, the site check, is done
-(PR #36). Steps 3b and 4 are open.
+(PR #36). Step 3b, the redirect check, is done. Step 4 is open.
 **Priority:** P2
 **Dependencies:** f0003
 
@@ -141,6 +143,25 @@ The crawl, the guard, and the sitemap reader moved from `cli/src/` to
   with the names of its options.
 - The CLI keeps the arguments, the output file, the notes on stderr, and
   the exit status.
+
+## Step 3b: the redirect check of the library
+
+`webdiff::redirects` has the check of a list of old URLs that
+`webdiff redirects` had, with the feature `crawl`:
+
+- `Check::new(from, host, options).run()` reads the old URLs of a
+  `Source` (a sitemap, a crawl, a text file, or a list), and checks the
+  chain of each one with the guard of the crawl. `CheckOptions` has the
+  target, the rules, the redirect limit, `fail_on`, and the crawl options
+  of the host and of the source.
+- The `Report` has the checked chains, the outcomes of `fail_on` with a
+  chain, the JSON report (`to_json`), and the text output (`text`). The
+  JSON report stays the same.
+- The JSON report of a redirect check needs no SEO metadata. So the
+  feature `crawl` also gives serde, as `seo` does. This is no new feature,
+  as the user decided for step 3.
+- The CLI keeps the arguments, the output file, the note on stderr, and
+  the exit status. It has no serde dependency now.
 
 ## Acceptance criteria
 

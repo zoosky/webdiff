@@ -5,6 +5,11 @@
 //! URLs. [`check`] follows the redirect chain of one URL, one step at a
 //! time, and gives the chain one [`Outcome`].
 //!
+//! With the feature `crawl`, `Check` checks a list of old URLs: from a
+//! sitemap, a crawl, a text file, or a list (`Source`). Its client has the
+//! guard of the crawl, and its `Report` gives JSON or text, as
+//! `webdiff redirects` writes them.
+//!
 //! # Example
 //!
 //! ```no_run
@@ -31,6 +36,28 @@ use url::Url;
 
 use crate::Client;
 use crate::inventory::Normalizer;
+
+#[cfg(feature = "crawl")]
+mod report;
+#[cfg(feature = "crawl")]
+mod run;
+#[cfg(feature = "crawl")]
+mod source;
+
+#[cfg(feature = "crawl")]
+pub use report::TEXT_LIST_LIMIT;
+#[cfg(feature = "crawl")]
+use run::Notify;
+#[cfg(feature = "crawl")]
+pub use run::{Check, CheckOptions, Checked, Report};
+#[cfg(feature = "crawl")]
+pub use source::Source;
+
+/// The error of a redirect check that cannot start, with `reason`.
+#[cfg(feature = "crawl")]
+fn not_started(reason: crate::crawl::NotStarted) -> crate::Error {
+    crate::Error::RedirectsNotStarted { reason }
+}
 
 /// The result of the check of one redirect chain.
 ///

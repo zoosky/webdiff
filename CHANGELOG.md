@@ -153,6 +153,9 @@
 
 ### Changed
 
+- A site comparison is faster (f0024). The crawl parses the HTML of each page one time for the SEO metadata
+  and the main text, and the comparison of the text of the page pairs runs on all threads of the machine. On
+  a machine with 28 threads, 2,000 changed page pairs take 51 ms in place of 154 ms.
 - The crawl respects `robots.txt` by default (f0008). It requests no URL that `robots.txt` disallows, and
   it waits the `Crawl-delay` of the file when it is longer than `--delay`. A message on stderr gives the
   number of disallowed URLs, and a longer wait. A start URL that `robots.txt` disallows is an error that

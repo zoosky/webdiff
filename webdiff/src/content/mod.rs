@@ -41,6 +41,10 @@
 
 mod compare;
 mod extract;
+
+/// The crawl reads the text and the metadata of a page in one parse (f0024).
+#[cfg(feature = "crawl")]
+pub(crate) use extract::TextParser;
 mod mojibake;
 
 use crate::Error;

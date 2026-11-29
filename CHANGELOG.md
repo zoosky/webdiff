@@ -108,6 +108,8 @@
 - The library checks the redirects of a list of old URLs (f0015): `webdiff::redirects::Check`, with the
   feature `crawl`. `Source` gives the old URLs from a sitemap, a crawl, a text file, or a list. The `Report`
   gives the JSON report of `webdiff redirects`, its text output, and the outcomes of `fail_on` with a chain.
+- The example `site` (`examples/site.rs`) compares two sites through the library in less than 30 lines
+  (f0015).
 - `webdiff::utils::shown` and `shown_text` hide the password of a URL for a message. The crate re-exports
   `regex`, for the patterns of `crawl`.
 
@@ -132,7 +134,9 @@
   - A long list ends with "The JSON report has all of them".
 
   A pattern of `--exclude` that is not valid gives "The redirect check cannot start: ...".
-- The CLI crawls through the library, so it has no `spider` dependency (f0015). A redirect that the guard
+- The CLI crawls through the library, so it has no `spider` dependency (f0015).
+- The example `crawl` crawls through `webdiff::crawl`, so it obeys `robots.txt`. The examples crate has no
+  `spider` dependency. A redirect that the guard
   refuses for `--exclude` gives the reason "a redirect to a URL that matches a pattern of `exclude`". A
   sitemap index that lists a URL that the guard refuses gives "The sitemap ... cannot be read: the index
   lists ...". A line of a `--from` file that is not a URL shows only its part after the last `@`, because

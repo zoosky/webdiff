@@ -88,12 +88,12 @@ A public API, releases, user documentation, and the performance record across re
 
 | Feature | Title | Status | Priority |
 |---------|-------|--------|----------|
-| [f0015](f0015-define-the-public-library-api.md) | Define the public library API | In Progress | P2 |
+| [f0015](f0015-define-the-public-library-api.md) | Define the public library API | Done | P2 |
 | [f0016](f0016-release-binaries-and-publish-to-crates-io.md) | Release binaries and publish to crates.io | Proposed | P3 |
 | [f0017](f0017-write-the-user-documentation.md) | Write the user documentation | Proposed | P3 |
 | [f0019](f0019-benchmark-the-cli-and-the-library-across-releases.md) | Benchmark the CLI and the library across releases | Done | P2 |
 
-**Progress: 1/4 done**
+**Progress: 2/4 done**
 
 ---
 
@@ -105,5 +105,5 @@ A public API, releases, user documentation, and the performance record across re
 | Migration check | 5 | 0 | 2 |
 | Page comparison | 2 | 0 | 3 |
 | Visual and regression | 0 | 0 | 3 |
-| Library and distribution | 1 | 1 | 2 |
-| **Total** | **12** | **1** | **10** |
+| Library and distribution | 2 | 0 | 2 |
+| **Total** | **13** | **0** | **10** |

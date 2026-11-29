@@ -105,7 +105,7 @@ cargo doc-md -p spider -p reqwest
 
 | Crate | Purpose in webdiff | Folder |
 |-------|--------------------|--------|
-| `spider` | The crawler of `webdiff::crawl` and of the examples | `target/doc-md/spider/` |
+| `spider` | The crawler of `webdiff::crawl` | `target/doc-md/spider/` |
 | `reqwest` | The HTTP client of the library | `target/doc-md/reqwest/` |
 | `tokio` | The async runtime | `target/doc-md/tokio/` |
 | `url` | The URL type of `webdiff::inventory` | `target/doc-md/url/` |

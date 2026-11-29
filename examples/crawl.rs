@@ -1,35 +1,28 @@
-use spider::tokio;
-use spider::website::Website;
-use std::env;
+//! Crawls a site through the library, and writes the URL of each page to stdout and to a file.
+//! Usage: `cargo run --example crawl <URL>`. The file is `<sanitized-url>.txt`.
+
 use std::fs::File;
 use std::io::Write;
 
+use webdiff::crawl::{Crawler, Options};
+
 #[tokio::main]
-async fn main() {
-    // Get the command line arguments and skip the first one (program name)
-    let args: Vec<String> = env::args().skip(1).collect();
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let Some(url) = std::env::args().nth(1) else {
+        return Err("usage: crawl <URL>".into());
+    };
+    let crawl = Crawler::new(&url, &Options::default())?
+        .on_notice(|notice| eprintln!("{notice}"))
+        .run()
+        .await;
 
-    if args.is_empty() {
-        eprintln!("Usage: program <URL>");
-        return;
+    // A valid file name, for example `https_www.example.com.txt`.
+    let filename = url.replace("://", "_").replace('/', "_") + ".txt";
+    let mut file = File::create(filename)?;
+    for page in &crawl.pages {
+        println!("{}", page.url);
+        writeln!(file, "{}", page.url)?;
     }
-    let url = &args[0];
-    let mut website: Website = Website::new(url);
-
-    website.crawl().await;
-
-    let links = website.get_links();
-
-    // Sanitize the URL to create a valid filename
-    let filename = url.replace("://", "_").replace("/", "_") + ".txt";
-
-    // Open a file in write mode, this will create `url.txt` if it doesn't exist
-    let mut file = File::create(filename).expect("Failed to create file");
-
-    for link in &links {
-        println!("{}", link.as_ref());
-        // Write each link to the file, followed by a newline
-        writeln!(file, "{}", link.as_ref()).expect("Failed to write to file");
-    }
-    println!("{} paths", links.len());
+    println!("{} paths", crawl.pages.len());
+    Ok(())
 }

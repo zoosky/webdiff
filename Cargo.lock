@@ -4625,7 +4625,8 @@ dependencies = [
 name = "webdiff_examples"
 version = "0.1.0"
 dependencies = [
- "spider",
+ "tokio",
+ "webdiff",
 ]
 
 [[package]]

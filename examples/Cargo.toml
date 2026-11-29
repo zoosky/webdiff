@@ -22,10 +22,15 @@ maintenance = { status = "as-is" }
 name = "example"
 path = "example.rs"
 
-
 [[example]]
 name = "crawl"
 path = "crawl.rs"
 
+[[example]]
+name = "site"
+path = "site.rs"
+
 [dependencies]
-spider = "2"
+# The crawl and the site comparison of the examples.
+webdiff = { path = "../webdiff" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

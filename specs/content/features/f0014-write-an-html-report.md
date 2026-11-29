@@ -18,7 +18,7 @@ uid: 01a21f0e-67c1-7776-a8de-5025554a57cf
 
 # F0014: Write an HTML report
 
-**Status:** Done (2026-11-30)
+**Status:** Done (2026-11-30, PR #49)
 **Priority:** P3
 **Dependencies:** f0006
 

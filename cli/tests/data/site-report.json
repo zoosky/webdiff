@@ -150,6 +150,14 @@
       ],
       "checks": [
         {
+          "check": "duplicate_title",
+          "pages": [
+            "http://new.test/",
+            "http://new.test/blog/"
+          ],
+          "detail": "Example Shop"
+        },
+        {
           "check": "noindex",
           "pages": [
             "http://new.test/faq.html"
@@ -162,14 +170,6 @@
             "http://new.test/legal.html"
           ],
           "detail": "http://old.example/legal.html"
-        },
-        {
-          "check": "duplicate_title",
-          "pages": [
-            "http://new.test/",
-            "http://new.test/blog/"
-          ],
-          "detail": "Example Shop"
         }
       ]
     }

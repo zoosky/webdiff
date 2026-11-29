@@ -210,7 +210,7 @@ commands. Run the whole gate before each push:
 | Job | What it checks |
 |-----|----------------|
 | `fmt` | `cargo fmt --all --check`. Run `cargo fmt --all` to correct the format |
-| `clippy` | clippy with the default features and all targets, with `-D warnings` |
+| `clippy` | clippy with the default features and all targets, with `-D warnings`. Then clippy of the `webdiff` library alone, because the CLI turns on its feature `seo` in the workspace build |
 | `clippy-all-features` | clippy with `--all-features`. Code in `#[cfg(feature = "...")]` compiles only when its feature is on |
 | `test` | `cargo nextest run --workspace` (unit and integration tests), then `cargo test --workspace --doc` (doctests, which nextest does not run) |
 | `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings` |

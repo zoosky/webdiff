@@ -2,10 +2,11 @@
 //! fixture sites. `fixture-server/sites/README.md` lists each known
 //! difference.
 
+use std::path::Path;
 use std::process::{Command, Output};
 
 use serde_json::Value;
-use webdiff_fixture_server::FixtureServer;
+use webdiff_fixture_server::{FixtureServer, Options};
 
 /// `webdiff site` of site-a and site-b, with the rule of the moved path.
 fn site(extra: &[&str]) -> (Output, FixtureServer, FixtureServer) {
@@ -147,5 +148,136 @@ fn the_text_output_lists_the_seo_results() {
     assert!(
         stdout.contains("Matched: 7. Missing: 1. New: 1. SEO: 9."),
         "{stdout}"
+    );
+}
+
+/// A server for the site `name` in `dir`, with the files `files`.
+fn temp_site(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> FixtureServer {
+    for (path, bytes) in files {
+        let file = dir.join(name).join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, bytes).unwrap();
+    }
+    let options = Options {
+        sites_dir: dir.to_path_buf(),
+        ..Default::default()
+    };
+    FixtureServer::start_with(name, options).unwrap()
+}
+
+/// The JSON report of `webdiff site` of `old` and `new`.
+fn report(old: &FixtureServer, new: &FixtureServer, extra: &[&str]) -> Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_webdiff"))
+        .args([
+            "--ignore-robots",
+            "site",
+            &format!("{}/", old.url()),
+            &format!("{}/", new.url()),
+        ])
+        .args(["--format", "json", "--fail-on", "none"])
+        .args(extra)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn a_new_page_of_two_old_pages_gets_its_checks_one_time() {
+    // Two old pages map to the one new page /c.html.
+    let dir = tempfile::tempdir().unwrap();
+    let old = temp_site(
+        dir.path(),
+        "old",
+        &[
+            (
+                "index.html",
+                br#"<a href="/a.html">a</a> <a href="/b.html">b</a>"#,
+            ),
+            ("a.html", b"<title>A</title>"),
+            ("b.html", b"<title>B</title>"),
+        ],
+    );
+    let new = temp_site(
+        dir.path(),
+        "new",
+        &[
+            ("index.html", br#"<a href="/c.html">c</a>"#),
+            ("c.html", br#"<title>C</title><meta name="robots" content="noindex"><link rel="canonical" href="https://other.example/c.html">"#),
+        ],
+    );
+
+    let report = report(
+        &old,
+        &new,
+        &["--map", "/a.html=/c.html", "--map", "/b.html=/c.html"],
+    );
+
+    let checks: Vec<&str> = report["results"]["seo"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|check| check["check"].as_str().unwrap())
+        .collect();
+    assert_eq!(checks, ["canonical_other_host", "noindex"], "{report}");
+}
+
+#[test]
+fn a_page_with_two_forms_of_its_url_is_one_page_for_a_duplicate_title() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = temp_site(dir.path(), "old", &[("index.html", b"<title>Home</title>")]);
+    let new = temp_site(
+        dir.path(),
+        "new",
+        &[
+            (
+                "index.html",
+                br#"<title>Home</title><a href="/blog">a</a> <a href="/blog/">b</a>"#,
+            ),
+            ("blog/index.html", b"<title>Blog</title>"),
+        ],
+    );
+
+    let report = report(&old, &new, &[]);
+
+    assert_eq!(
+        report["results"]["seo"]["checks"],
+        serde_json::json!([]),
+        "{report}"
+    );
+}
+
+#[test]
+fn a_page_in_an_other_charset_gives_the_same_text() {
+    // The old page is ISO-8859-1, the new page UTF-8, with the same title.
+    let dir = tempfile::tempdir().unwrap();
+    let old = temp_site(
+        dir.path(),
+        "old",
+        &[(
+            "index.html",
+            b"<meta charset=\"iso-8859-1\"><title>Gr\xf6\xdfe &amp; Caf&eacute;</title>",
+        )],
+    );
+    let new = temp_site(
+        dir.path(),
+        "new",
+        &[(
+            "index.html",
+            "<meta charset=\"utf-8\"><title>Größe &amp; Café</title>".as_bytes(),
+        )],
+    );
+
+    let report = report(&old, &new, &[]);
+
+    assert_eq!(
+        report["results"]["seo"]["title"],
+        serde_json::json!([]),
+        "{report}"
     );
 }

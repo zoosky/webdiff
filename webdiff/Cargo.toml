@@ -35,11 +35,18 @@ thiserror = "2"
 # parser, which spider has in the tree already, and the JSON-LD blocks.
 lol_html = { version = "2", optional = true }
 serde_json = { version = "1", optional = true }
+# The HTML5 entities of a page, for example `&eacute;`. spider has the crate
+# in the tree already.
+quick-xml = { version = "0.41", optional = true, features = ["escape-html"] }
 
 [features]
 # The module `webdiff::seo`: the SEO metadata of a page, and the comparison
 # of an old page with its new page.
-seo = ["dep:lol_html", "dep:serde_json"]
+seo = ["dep:lol_html", "dep:serde_json", "dep:quick-xml"]
+
+# docs.rs builds the API docs with each feature, so they show `webdiff::seo`.
+[package.metadata.docs.rs]
+all-features = true
 
 [dev-dependencies]
 # Property tests of the URL normalization and the mapping rules.

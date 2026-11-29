@@ -43,13 +43,18 @@ pub struct Problem {
 /// The problems of `new`, the page at `url` of the new site. `old` is the
 /// old page of the pair, or `None` for a new page.
 ///
-/// - A canonical link to an other host than `url`.
+/// - A canonical link to an other host than `url`, or to an other port of
+///   the same host with the same scheme.
 /// - A `noindex` when the old page has none. A new page with `noindex` is no
 ///   problem.
 pub fn check_page(url: &Url, new: &Metadata, old: Option<&Metadata>) -> Vec<Problem> {
     let mut problems = Vec::new();
+    // An other port of the same host is an other site, for example a
+    // development server. An other scheme of the same host is not.
     if let Some(canonical) = &new.canonical
-        && canonical.host_str() != url.host_str()
+        && (canonical.host_str() != url.host_str()
+            || canonical.port_or_known_default() != url.port_or_known_default()
+                && canonical.scheme() == url.scheme())
     {
         problems.push(Problem {
             check: Check::CanonicalOtherHost,

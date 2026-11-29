@@ -369,24 +369,33 @@ pub async fn crawl(crawler: Crawler) -> Crawl {
     let collected = Arc::new(Mutex::new(Crawl::default()));
     let sink = Arc::clone(&collected);
     website.with_on_should_crawl_callback_closure(Some(move |page: &Page| {
+        let crawled = crawled_page(page);
+        // The parse runs before the lock, so it does not block the other
+        // crawl tasks. `get_html_cow` gives the text in the charset of the
+        // page, also for a page that is not UTF-8.
+        let fields = crawled
+            .as_ref()
+            .filter(|crawled| {
+                metadata
+                    && crawled.is_success()
+                    && crawled
+                        .content_type
+                        .as_deref()
+                        .is_some_and(|kind| kind.to_ascii_lowercase().contains("html"))
+            })
+            .map(|crawled| {
+                let location = crawled.location().clone();
+                let fields = Metadata::parse(page.get_html_cow().as_bytes(), &location);
+                (location, fields)
+            });
         let mut crawl = sink.lock().unwrap_or_else(PoisonError::into_inner);
         if crawl.first_error.is_none() {
             crawl.first_error = page.error_status.as_ref().map(ToString::to_string);
         }
-        if let Some(crawled) = crawled_page(page) {
-            if metadata
-                && crawled.is_success()
-                && crawled
-                    .content_type
-                    .as_deref()
-                    .is_some_and(|kind| kind.to_ascii_lowercase().contains("html"))
-            {
-                let location = crawled.location().clone();
-                let fields = Metadata::parse(page.get_html_bytes_u8(), &location);
-                crawl.metadata.insert(location, fields);
-            }
-            crawl.pages.push(crawled);
+        if let Some((location, fields)) = fields {
+            crawl.metadata.insert(location, fields);
         }
+        crawl.pages.extend(crawled);
         // True: follow the links of the page.
         true
     }));

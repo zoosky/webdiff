@@ -4,7 +4,7 @@
 //! The crawl reads the metadata of each page (`Crawler::with_metadata`), so
 //! this part sends no request.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
 use webdiff::inventory::{Comparison, MapRule, Normalizer, UrlMapper};
@@ -82,6 +82,9 @@ pub fn results(
         }
     };
     let mut results = Results::default();
+    // Each page of the new site, by the normal form of its URL, for its
+    // checks: the URL, its metadata, and an old page.
+    let mut checked: BTreeMap<String, (&Url, &Metadata, Option<&Metadata>)> = BTreeMap::new();
     for matched in &comparison.matched {
         let (old_url, new_url) = (matched.old.location(), matched.new.location());
         let (Some(old), Some(new)) = (sites.old.get(old_url), sites.new.get(new_url)) else {
@@ -94,27 +97,50 @@ pub fn results(
                 difference,
             });
         }
-        results.problems.extend(problems(new_url, new, Some(old)));
+        // More than one old page can map to one new page, for example after
+        // a merge. The new page gets its checks one time. Its noindex is a
+        // problem when one of its old pages has none.
+        let entry = checked
+            .entry(normalizer.key(new_url))
+            .or_insert((new_url, new, Some(old)));
+        if entry.2.is_some_and(Metadata::noindex) && !old.noindex() {
+            entry.2 = Some(old);
+        }
     }
     for page in &comparison.new {
         if let Some(new) = sites.new.get(page.location()) {
-            results
-                .problems
-                .extend(problems(page.location(), new, None));
+            checked
+                .entry(normalizer.key(page.location()))
+                .or_insert((page.location(), new, None));
         }
     }
-    // The pages of the new site, not those on other hosts.
-    let pages = sites
+    for (url, new, old) in checked.into_values() {
+        results.problems.extend(problems(url, new, old));
+    }
+    // The pages of the new site, not those on other hosts, and each page one
+    // time: the comparison takes the URLs with the same normal form, for
+    // example `/blog` and `/blog/`, as one page.
+    let mut urls: Vec<(&Url, &Metadata)> = sites
         .new
         .iter()
-        .filter(|(url, _)| url.origin() == sites.new_origin.origin());
-    for (title, pages) in seo::duplicate_titles(pages) {
+        .filter(|(url, _)| url.origin() == sites.new_origin.origin())
+        .collect();
+    urls.sort_by(|a, b| a.0.cmp(b.0));
+    let mut pages: BTreeMap<String, (&Url, &Metadata)> = BTreeMap::new();
+    for (url, metadata) in urls {
+        pages.entry(normalizer.key(url)).or_insert((url, metadata));
+    }
+    for (title, pages) in seo::duplicate_titles(pages.into_values()) {
         results.problems.push(SiteProblem {
             check: seo::Check::DuplicateTitle,
             pages,
             detail: title,
         });
     }
+    // The lists of the report are sorted by URL.
+    results
+        .problems
+        .sort_by(|a, b| (a.pages.first(), a.check.name()).cmp(&(b.pages.first(), b.check.name())));
     results
 }
 
@@ -138,12 +164,20 @@ pub fn text(out: &mut String, results: &Results) {
         let difference = &entry.difference;
         let value = |value: &Option<String>| value.as_deref().map_or_else(String::new, quoted);
         let what = match difference.change {
-            seo::Change::Changed => format!(
-                "{} changed from {} to {}",
-                difference.field.name(),
-                value(&difference.old),
-                value(&difference.new)
-            ),
+            seo::Change::Changed => {
+                let (mut old, mut new) = (value(&difference.old), value(&difference.new));
+                // Two long values can be the same in their first 80
+                // characters. Then the line shows them in full.
+                if old == new {
+                    let full = |value: &Option<String>| {
+                        value
+                            .as_deref()
+                            .map_or_else(String::new, |text| quoted_with(text, None))
+                    };
+                    (old, new) = (full(&difference.old), full(&difference.new));
+                }
+                format!("{} changed from {old} to {new}", difference.field.name())
+            }
             seo::Change::MissingOnNew => format!(
                 "{} is missing on the new page (old: {})",
                 difference.field.name(),
@@ -194,9 +228,14 @@ pub fn text(out: &mut String, results: &Results) {
 /// of the text has its escape form, for example `\u{1b}`. So a page cannot
 /// send an escape sequence to the terminal, or show text in an other order.
 fn quoted(text: &str) -> String {
+    quoted_with(text, Some(80))
+}
+
+/// [`quoted`] with the length `limit`, or the full text for `None`.
+fn quoted_with(text: &str, limit: Option<usize>) -> String {
     let mut short = String::new();
     for (count, c) in text.chars().enumerate() {
-        if count == 80 {
+        if Some(count) == limit {
             short.push_str("...");
             break;
         }

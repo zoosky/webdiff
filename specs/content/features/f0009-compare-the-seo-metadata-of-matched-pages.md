@@ -60,10 +60,13 @@ The user decided these points on 2026-11-29:
   request. The report has a section `seo`.
 - **Exit status:** a new class `seo` of `--fail-on`, not in the default.
   `--fail-on missing,seo` fails a CI job on an SEO difference.
-- **Scope:** the fields of each page pair, and the checks of the new site
-  (a canonical link to an other host, a `noindex` that the old page does not
-  have, and the same title on more than one page). The comparison of
-  `robots.txt` and `sitemap.xml` is f0023.
+- **Scope:** the fields of each page pair, and the checks of the new site.
+  The checks find these problems:
+  - A canonical link to an other host.
+  - A `noindex` that the old page does not have.
+  - The same title on more than one page.
+
+  The comparison of `robots.txt` and `sitemap.xml` is f0023.
 
 The HTML parser is `lol_html`. `spider` depends on it already, so it adds no
 crate to `Cargo.lock`, and it reads a page as a stream with CSS selectors.

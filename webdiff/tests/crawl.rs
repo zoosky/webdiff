@@ -76,7 +76,7 @@ async fn a_crawl_gives_its_notices_to_the_callback() {
 #[test]
 fn a_crawl_with_a_low_concurrency_does_not_start() {
     let options = Options {
-        concurrency: 2,
+        concurrency: 1,
         ..Options::default()
     };
 
@@ -88,8 +88,92 @@ fn a_crawl_with_a_low_concurrency_does_not_start() {
         Error::NotStarted { url, reason } => {
             // The URL of the error hides the password.
             assert_eq!(url, "https://review:***@staging.example/");
-            assert!(matches!(reason, NotStarted::Concurrency { min: 4 }));
+            assert!(matches!(reason, NotStarted::Concurrency { min: 2 }));
         }
         other => panic!("{other:?}"),
     }
+}
+
+/// A site whose start page links to ten pages with no links (b0020).
+fn leaves(dir: &std::path::Path) -> FixtureServer {
+    let root = dir.join("leaves");
+    std::fs::create_dir_all(&root).unwrap();
+    let mut index = String::from("<html><body>");
+    for page in 0..10 {
+        index.push_str(&format!("<a href=\"/p{page}.html\">p{page}</a> "));
+        std::fs::write(
+            root.join(format!("p{page}.html")),
+            "<html><body>no links</body></html>",
+        )
+        .unwrap();
+    }
+    index.push_str("</body></html>");
+    std::fs::write(root.join("index.html"), index).unwrap();
+    let options = webdiff_fixture_server::Options {
+        sites_dir: dir.to_path_buf(),
+        ..Default::default()
+    };
+    FixtureServer::start_with("leaves", options).unwrap()
+}
+
+#[tokio::test]
+async fn a_crawl_with_a_concurrency_limit_of_2_requests_each_page() {
+    // With 1, spider 2.54.2 ends the crawl after the first page with no
+    // links, and loses the other links of the batch (b0020,
+    // spider-rs/spider#460). With 2 or more, a task runs while the batch
+    // waits, so no link is lost.
+    let dir = tempfile::tempdir().unwrap();
+    let server = leaves(dir.path());
+    let options = Options {
+        concurrency: 2,
+        ..Options::default()
+    };
+
+    for _ in 0..3 {
+        let crawl = Crawler::new(&server.url_for("/"), &options)
+            .unwrap()
+            .run()
+            .await;
+
+        let mut paths: Vec<&str> = crawl.pages.iter().map(|page| page.url.path()).collect();
+        paths.sort_unstable();
+        let expected: Vec<String> = std::iter::once("/".to_owned())
+            .chain((0..10).map(|page| format!("/p{page}.html")))
+            .collect();
+        assert_eq!(paths, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_large_crawl_with_a_concurrency_limit_of_2_is_complete() {
+    use webdiff_fixture_server::generated::{self, OLD};
+
+    let dir = tempfile::tempdir().unwrap();
+    let expected = generated::generate(dir.path(), 1_000).unwrap();
+    let options = webdiff_fixture_server::Options {
+        sites_dir: dir.path().to_path_buf(),
+        ..Default::default()
+    };
+    let old = FixtureServer::start_with(OLD, options).unwrap();
+    // The URLs of a crawl with `concurrency`, sorted.
+    let urls = async |concurrency| {
+        let options = Options {
+            concurrency,
+            ..Options::default()
+        };
+        let crawl = Crawler::new(&old.url(), &options).unwrap().run().await;
+        let mut urls: Vec<String> = crawl
+            .pages
+            .iter()
+            .map(|page| page.url.to_string())
+            .collect();
+        urls.sort_unstable();
+        urls
+    };
+
+    let two = urls(2).await;
+    let default = urls(16).await;
+
+    assert!(two.len() >= expected.old_pages, "{}", two.len());
+    assert_eq!(two, default);
 }

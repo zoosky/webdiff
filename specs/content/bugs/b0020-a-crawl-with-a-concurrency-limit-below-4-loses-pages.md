@@ -8,13 +8,16 @@ affects: cli
 fixed_in: ""
 file_refs:
   - webdiff/src/crawl/mod.rs
+  - webdiff/src/crawl/options.rs
+  - webdiff/tests/crawl.rs
   - cli/src/options/args.rs
 related: [b0013, f0008]
 ---
 
 # B0020: A crawl with a concurrency limit below 4 loses pages
 
-**Status:** Open
+**Status:** Open. Since PR #47, a crawl needs 2 or more. A limit of 1 waits
+for a release of `spider` with spider-rs/spider#461.
 **Priority:** P3. `--concurrency` refuses the values that lose pages, so no
 result is wrong. But a small server cannot get a crawl of 1 request at a
 time.
@@ -49,3 +52,75 @@ found the same loss with N = 1.
   `spider`, or use a semaphore of webdiff for the limit.
 - Then allow N = 1, so a crawl can send 1 request at a time to a small
   server. A test with N = 1 must find each page of the generated sites.
+
+## Cause
+
+The cause is in `crawl_concurrent_raw` of `spider` 2.54.2
+(`spider/src/website.rs`), the crawl loop of each HTTP crawl. The `main`
+branch of `spider` has the same code. Each round of the loop moves the new
+links into `stream`, a batch. The inner loop takes a link from `stream` only
+when a permit of the limit is free. After each step, this check ends the
+whole crawl:
+
+```rust
+if links.is_empty() && set.is_empty() || exceeded_budget {
+    // ...
+    break 'outer;
+}
+```
+
+The check does not look at `stream`. With a limit of 1, the first link of
+the batch runs, and the other links wait in `stream`. When that page adds no
+new link, `links` and `set` are empty, so the crawl ends, and the links in
+`stream` are lost.
+
+A probe on 2026-11-29, with the crawl of the library:
+
+| Site | Limit 1 | Limit 2 | Limit 4 or 16 |
+|------|---------|---------|---------------|
+| A start page with links to 10 pages that have no links | 2 of 11 pages, on each run | 11 of 11 | 11 of 11 |
+| The generated old site of 1,000 articles | each page | each page | each page |
+
+In the generated site, almost each page links to a page that the crawl has
+not requested yet, so `links` is not empty at the check. The losses at a
+limit of 2 in the table of the Problem came from the crawl code before
+f0015, and they did not come back.
+
+## Status
+
+- **Upstream.** spider-rs/spider#460 reports the cause.
+  spider-rs/spider#461 fixes the check of `crawl_concurrent_raw`: when
+  `links` and `set` are empty, the loop moves the links of `stream` back into
+  `links` and starts a new round. Its test crawls a start page with 10 pages
+  that have no links, with a limit of 1. With the fix, the probe found each
+  page at each limit.
+- **webdiff, PR #47.** The smallest `--concurrency` of a crawl is 2
+  (`MIN_CONCURRENCY`). The loop loses links only when no task runs while
+  links wait in `stream`. With 2 or more permits, a free permit takes the
+  next link of `stream` before the last task ends. The probes agree. A
+  limit of 1 stays refused, and the message names spider-rs/spider#460.
+- **Next step.** When a release of `spider` has the fix, update `spider`,
+  set `MIN_CONCURRENCY` to 1, and add a test with a limit of 1 on the site
+  of 10 leaf pages. Then this bug is resolved.
+
+## A resume in webdiff (not used)
+
+The user first decided on a resume in webdiff: after each run of `spider`,
+give the links that the crawl did not request to a new run. PR #47 had a
+first version. Its review found that it copies the link rules of `spider`
+wrongly in common cases:
+
+- After a start URL that redirects from `http://` to `https://`, `spider`
+  stores the links with the scheme of the redirect target. The resume took
+  the scheme of the start URL, so it could crawl the whole site again over
+  `http`, also at the default limit of 16.
+- `spider` resolves a relative link against the URL that it requested, and
+  a link with an absolute path against the domain of the crawl. The resume
+  used the redirect target of the page, so it could request pages that
+  `spider` does not request.
+- The resume took no links from a page with a `<base>` element, so a site
+  with `<base>` on each page still lost pages at a limit of 1.
+
+The fixture tests cannot show a redirect of the scheme, because the guard
+refuses it on loopback. The user then decided on 2026-11-29 for a minimum
+of 2, and no resume.

@@ -50,7 +50,7 @@ pub struct Cli {
     #[clap(long, value_name = "REGEX", value_parser = parse_pattern)]
     pub include: Vec<String>,
     /// The maximum number of requests that the crawl of each site sends at
-    /// the same time. The default is 16. A crawl needs 4 or more, and the
+    /// the same time. The default is 16. A crawl needs 2 or more, and the
     /// redirect check 1 or more. A low value is polite to a small server,
     /// and a high value finishes a large site sooner.
     #[clap(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]

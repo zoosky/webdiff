@@ -13,8 +13,8 @@
 - `webdiff site` takes `OLD` and `NEW` from the project file when the command line has none.
 - New crawl controls (f0008), as global options and as keys of the `crawl` section of the project file:
   - `--concurrency <N>` sets the maximum number of requests of each crawl at the same time. The default
-    stays 16. A crawl refuses a value below 4, because a crawl of `spider` 2.54.2 then loses pages (b0020).
-    The redirect check of `webdiff redirects` accepts 1 or more.
+    stays 16. A crawl refuses a value below 2, because a crawl of `spider` 2.54.2 with 1 can lose pages
+    (b0020). The redirect check of `webdiff redirects` accepts 1 or more.
   - `--user-agent <TEXT>` sets the `User-Agent` header. The default is `webdiff/<version>`. Before, the
     crawl sent a random user agent of a browser. A text with a control character is a usage error.
   - `--include <REGEX>` crawls only the URLs that match, and the start URL.
@@ -242,6 +242,8 @@ From the examples:
 
 ### Fixed
 
+- A crawl accepts `--concurrency 2` and 3 (b0020). Only a limit of 1 can lose pages: `spider` 2.54.2 then
+  ends the crawl after the first page with no new link (spider-rs/spider#460).
 - A build of the library with only the feature `seo` gives no warning about an unused `serde` (b0022). The
   feature no longer turns on `serde`. The library denies the cargo lint `unused_dependencies`, and the
   quality gate checks each feature alone with it.

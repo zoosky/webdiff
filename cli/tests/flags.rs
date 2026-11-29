@@ -93,12 +93,14 @@ fn paths(server: &FixtureServer) -> Vec<String> {
     paths
 }
 
-/// The paths that `server` received, in order, with no `/robots.txt`.
+/// The paths that `server` received, in order, with no `/robots.txt` and no
+/// `/sitemap.xml`. The crawl reads `robots.txt`, and `webdiff site` reads
+/// both files for the SEO results (f0023).
 fn requests(server: &FixtureServer) -> Vec<String> {
     server
         .requested_paths()
         .into_iter()
-        .filter(|path| path != "/robots.txt")
+        .filter(|path| path != "/robots.txt" && path != "/sitemap.xml")
         .collect()
 }
 

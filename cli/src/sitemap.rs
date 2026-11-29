@@ -62,42 +62,43 @@ pub async fn urls(
     fetch: &Fetch,
     user: &RegexSet,
 ) -> Result<Vec<Url>, String> {
-    let builder = ClientBuilder::new()
-        .danger_accept_invalid_certs(fetch.accept_invalid_certs)
-        .user_agent(&fetch.user_agent)
-        .default_headers(fetch.access.all())
-        .timeout(TIMEOUT);
-    let (builder, guard) = guard::apply(
-        builder,
-        start,
-        None,
-        10,
-        guard::proxy_hosts(),
-        user.clone(),
-        &fetch.resolve,
-    );
-    // A credential header goes only to the origin of the start URL. So the
-    // guard refuses a sitemap and a redirect on an other origin.
-    if fetch.access.has_credentials() {
-        guard.with_credentials();
+    match listing(url, start, fetch, user).await? {
+        Listing::Urls(urls) => Ok(urls),
+        Listing::NotFound(status) => Err(format!(
+            "The sitemap {} cannot be read: HTTP {status}.",
+            shown(url)
+        )),
     }
-    let client = builder
-        .build()
-        .map_err(|error| format!("The sitemap {} cannot be read: {error}.", shown(url)))?;
-    guard.learn().await;
-    if url.origin() != start.origin() {
-        guard.check_redirect(url, 1).map_err(|reason| {
-            format!(
-                "The sitemap {} is not on the origin {} of the start URL, and the guard refuses it: {reason}.",
-                shown(url),
-                start.origin().ascii_serialization()
-            )
-        })?;
-    }
+}
 
-    let document = fetch_sitemap(&client, url).await?;
+/// The URLs of a sitemap, or the 4xx status of a site with no sitemap.
+pub enum Listing {
+    /// The URLs of the sitemap, and of the sitemaps of an index.
+    Urls(Vec<Url>),
+    /// The 4xx status of the sitemap: the site has none.
+    NotFound(u16),
+}
+
+/// [`urls`], with a site that has no sitemap as [`Listing::NotFound`] (f0023).
+///
+/// # Errors
+///
+/// The errors of [`urls`], except a 4xx status of the sitemap at `url`.
+pub async fn listing(
+    url: &Url,
+    start: &Url,
+    fetch: &Fetch,
+    user: &RegexSet,
+) -> Result<Listing, String> {
+    let fail = |reason: String| format!("The sitemap {} cannot be read: {reason}.", shown(url));
+    let (client, guard) = client(url, start, fetch, user).await.map_err(&fail)?;
+    let document = match file_with(&client, url).await.map_err(&fail)? {
+        File::Text(text) => text,
+        File::NotFound(status) => return Ok(Listing::NotFound(status)),
+        File::Unavailable(status) => return Err(fail(format!("HTTP {status}"))),
+    };
     if !document.contains("<sitemapindex") {
-        return Ok(locations(&document));
+        return Ok(Listing::Urls(locations(&document)));
     }
     let mut urls = Vec::new();
     for mut sitemap in locations(&document).into_iter().take(SITEMAP_LIMIT) {
@@ -116,7 +117,104 @@ pub async fn urls(
         let document = fetch_sitemap(&client, &sitemap).await?;
         urls.extend(locations(&document));
     }
-    Ok(urls)
+    Ok(Listing::Urls(urls))
+}
+
+/// A file of a site: its text, or the 4xx status of a site that has none.
+pub enum File {
+    /// The text of the file.
+    Text(String),
+    /// The 4xx status: the site has no such file.
+    NotFound(u16),
+    /// The 5xx status: the file is not available now.
+    Unavailable(u16),
+}
+
+/// The text of the `robots.txt` at `url` (f0023), with the client and the
+/// guard of [`urls`]. A 4xx status means no file: RFC 9309 then allows each
+/// path. A 5xx status gives [`File::Unavailable`]: RFC 9309 then takes a
+/// complete disallow.
+///
+/// # Errors
+///
+/// Returns a message for the user when the guard refuses `url`, when the
+/// request fails, or for a status other than 2xx, 4xx, and 5xx.
+pub async fn robots(
+    url: &Url,
+    start: &Url,
+    fetch: &Fetch,
+    user: &RegexSet,
+) -> Result<File, String> {
+    let fail = |reason: String| format!("The file {} cannot be read: {reason}.", shown(url));
+    let (client, _guard) = client(url, start, fetch, user).await.map_err(&fail)?;
+    file_with(&client, url).await.map_err(&fail)
+}
+
+/// The text of the file at `url`, or its 4xx or 5xx status. A byte that is
+/// not UTF-8 gives the replacement character.
+///
+/// # Errors
+///
+/// Returns the reason when the request fails, or for an other status.
+async fn file_with(client: &webdiff::Client, url: &Url) -> Result<File, String> {
+    let page = fetch_page_html_raw(url.as_str(), client)
+        .await
+        .map_err(|error| error.to_string())?;
+    match (page.status_code.as_u16(), page.content) {
+        (200..=299, Some(content)) => {
+            Ok(File::Text(String::from_utf8_lossy(&content).into_owned()))
+        }
+        (status @ 400..=499, _) => Ok(File::NotFound(status)),
+        (status @ 500..=599, _) => Ok(File::Unavailable(status)),
+        (status, _) => Err(format!("HTTP {status}")),
+    }
+}
+
+/// The client of the reader of a file of the site at `start`, with its
+/// guard. `start` is the URL that the user gave, which the guard trusts.
+/// `url`, the file, on an other origin passes the check of the guard as a
+/// redirect.
+///
+/// # Errors
+///
+/// Returns the reason when the client cannot be built, or when the guard
+/// refuses `url`.
+async fn client(
+    url: &Url,
+    start: &Url,
+    fetch: &Fetch,
+    user: &RegexSet,
+) -> Result<(webdiff::Client, guard::Guard), String> {
+    let builder = ClientBuilder::new()
+        .danger_accept_invalid_certs(fetch.accept_invalid_certs)
+        .user_agent(&fetch.user_agent)
+        .default_headers(fetch.access.all())
+        .timeout(TIMEOUT);
+    let (builder, guard) = guard::apply(
+        builder,
+        start,
+        None,
+        10,
+        guard::proxy_hosts(),
+        user.clone(),
+        &fetch.resolve,
+    );
+    // A credential header goes only to the origin of the start URL. So the
+    // guard refuses a file and a redirect on an other origin.
+    if fetch.access.has_credentials() {
+        guard.with_credentials();
+    }
+    let client = builder.build().map_err(|error| error.to_string())?;
+    guard.learn().await;
+    if url.origin() != start.origin() {
+        guard.check_redirect(url, 1).map_err(|reason| {
+            format!(
+                "it is not on the origin {} of the start URL, and the guard refuses it: {reason}",
+                start.origin().ascii_serialization()
+            )
+        })?;
+    }
+    Ok((client, guard))
 }
 
 /// The text of the sitemap at `url`.

@@ -1,6 +1,7 @@
 //! The `site` command: the page inventory comparison of two sites, and the
 //! comparison of the SEO metadata of each page pair (`seo`, f0009).
 
+mod files;
 pub(crate) mod seo;
 
 use std::collections::HashMap;
@@ -85,7 +86,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
         TrailingSlash::Ignore
     });
     let comparison = compare(&old.inventory, &new.inventory, args.rules, &normalizer);
-    let seo = seo::results(
+    let mut seo = seo::results(
         &comparison,
         &seo::Sites {
             old: &old.metadata,
@@ -96,6 +97,26 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
         args.rules,
         &normalizer,
     );
+    // The robots.txt files and the sitemaps of both sites (f0023).
+    let (old_files, new_files) = tokio::join!(
+        files::read(args.old, old.inventory.origin(), args.old_options),
+        files::read(args.new, new.inventory.origin(), args.new_options)
+    );
+    seo.problems.extend(files::problems(
+        &files::Side {
+            files: &old_files,
+            inventory: &old.inventory,
+            user_agent: files::user_agent(args.old_options),
+        },
+        &files::Side {
+            files: &new_files,
+            inventory: &new.inventory,
+            user_agent: files::user_agent(args.new_options),
+        },
+        args.rules,
+        &normalizer,
+    ));
+    seo.sort();
 
     let count = |class: &FailClass| match class {
         FailClass::Missing => comparison.missing.len(),
@@ -316,7 +337,7 @@ pub(crate) fn entries(count: usize, noun: &str) -> String {
 }
 
 /// "1 page" or "N pages".
-fn pages(count: usize) -> String {
+pub(crate) fn pages(count: usize) -> String {
     if count == 1 {
         "1 page".to_owned()
     } else {

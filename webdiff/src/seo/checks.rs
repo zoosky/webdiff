@@ -16,6 +16,16 @@ pub enum Check {
     Noindex,
     /// More than one page has the same title.
     DuplicateTitle,
+    /// The `robots.txt` of the new site disallows pages that the `robots.txt`
+    /// of the old site allows (f0023).
+    RobotsDisallow,
+    /// A URL of the old sitemap maps to a URL that the new sitemap does not
+    /// list (f0023).
+    SitemapMissing,
+    /// A URL of the new sitemap gives no 2xx status in the crawl (f0023).
+    SitemapBroken,
+    /// The new site has no sitemap, and the old site has one (f0023).
+    NoSitemap,
 }
 
 impl Check {
@@ -25,6 +35,10 @@ impl Check {
             Check::CanonicalOtherHost => "canonical_other_host",
             Check::Noindex => "noindex",
             Check::DuplicateTitle => "duplicate_title",
+            Check::RobotsDisallow => "robots_disallow",
+            Check::SitemapMissing => "sitemap_missing",
+            Check::SitemapBroken => "sitemap_broken",
+            Check::NoSitemap => "no_sitemap",
         }
     }
 }

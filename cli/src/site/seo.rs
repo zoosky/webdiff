@@ -28,9 +28,13 @@ pub struct PairDifference {
 pub struct SiteProblem {
     /// The check.
     pub check: seo::Check,
-    /// The pages of the problem: one page, or each page with the same title.
+    /// The pages of the problem, each a URL of the new site: one page, each
+    /// page with the same title, each page that a rule of `robots.txt`
+    /// disallows, or the sitemap of `no_sitemap`.
     pub pages: Vec<Url>,
-    /// The detail: the canonical link, the meta robots value, or the title.
+    /// The detail: the canonical link, the meta robots value, the title, the
+    /// rule of `robots.txt`, the old URL of `sitemap_missing`, or the HTTP
+    /// status.
     pub detail: String,
 }
 
@@ -48,6 +52,13 @@ impl Results {
     /// The number of differences and problems, for `--fail-on seo`.
     pub fn count(&self) -> usize {
         self.differences.len() + self.problems.len()
+    }
+
+    /// Sorts the problems by their first page, as the lists of the report.
+    pub fn sort(&mut self) {
+        self.problems.sort_by(|a, b| {
+            (a.pages.first(), a.check.name()).cmp(&(b.pages.first(), b.check.name()))
+        });
     }
 }
 
@@ -138,9 +149,7 @@ pub fn results(
         });
     }
     // The lists of the report are sorted by URL.
-    results
-        .problems
-        .sort_by(|a, b| (a.pages.first(), a.check.name()).cmp(&(b.pages.first(), b.check.name())));
+    results.sort();
     results
 }
 
@@ -213,6 +222,32 @@ pub fn text(out: &mut String, results: &Results) {
                 quoted(&problem.detail),
                 pages.len(),
                 pages.join(", ")
+            ),
+            seo::Check::RobotsDisallow => {
+                let mut list = pages.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+                if pages.len() > 3 {
+                    list.push_str(", ...");
+                }
+                format!(
+                    "seo      the robots.txt of the new site disallows {} that the old robots.txt allows ({}): {list}",
+                    super::pages(pages.len()),
+                    quoted(&problem.detail)
+                )
+            }
+            seo::Check::SitemapMissing => format!(
+                "seo      {}: the new sitemap does not list this page of {} of the old sitemap",
+                pages.join(", "),
+                problem.detail
+            ),
+            seo::Check::NoSitemap => format!(
+                "seo      {}: the new site has no sitemap ({}), and the old site has one",
+                pages.join(", "),
+                problem.detail
+            ),
+            seo::Check::SitemapBroken => format!(
+                "seo      {}: the new sitemap lists it, and the crawl gives {}",
+                pages.join(", "),
+                problem.detail
             ),
         };
         lines.push(line);

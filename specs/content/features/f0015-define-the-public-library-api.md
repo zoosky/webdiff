@@ -63,6 +63,16 @@ so another tool cannot use the crawl of webdiff.
 - Each public type has a doc comment with an example.
 - Release the new API as 0.2.0, because it breaks the 0.1.0 API.
 
+## Decisions
+
+The user decided on 2026-11-29:
+
+- f0023 comes before f0015.
+- The crawl of the library is behind a Cargo feature `crawl` that is on by
+  default. So `webdiff = "0.2"` can crawl with no extra setting. A user who
+  needs only the inventory comparison disables it with
+  `default-features = false`.
+
 ## Acceptance criteria
 
 - [ ] `cli` uses only the public API of `webdiff`. It has no direct `spider`

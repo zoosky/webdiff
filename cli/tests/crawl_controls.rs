@@ -18,13 +18,32 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-/// `webdiff <global> site OLD NEW --fail-on none`, with OLD and NEW on the
-/// same server.
+/// `webdiff <global> page` of the start page of `server`: one crawl, with
+/// no other request. `webdiff site` also reads `robots.txt` and the sitemap
+/// of each site for the SEO results (f0023).
 fn crawl(server: &FixtureServer, global: &[&str]) -> Output {
+    let url = format!("{}/", server.url());
+    let mut args = global.to_vec();
+    args.extend(["page", "--url1", &url, "--url2", &url]);
+    webdiff(&args)
+}
+
+/// `webdiff <global> site OLD NEW --fail-on none`, with OLD and NEW on the
+/// same server: the two crawls of `site`, each with the options of its site.
+fn site_crawl(server: &FixtureServer, global: &[&str]) -> Output {
     let url = format!("{}/", server.url());
     let mut args = global.to_vec();
     args.extend(["site", &url, &url, "--fail-on", "none"]);
     webdiff(&args)
+}
+
+/// [`paths`] with no `/robots.txt` and no `/sitemap.xml`, which `webdiff
+/// site` reads for the SEO results (f0023).
+fn crawl_paths(server: &FixtureServer) -> Vec<String> {
+    paths(server)
+        .into_iter()
+        .filter(|path| path != "/robots.txt" && path != "/sitemap.xml")
+        .collect()
 }
 
 /// The paths that `server` received, sorted, each one time.
@@ -124,10 +143,10 @@ fn include_crawls_only_the_matching_urls_and_the_start_url() {
         ],
     );
 
-    let output = crawl(&server, &["--ignore-robots", "--include", "/blog/"]);
+    let output = site_crawl(&server, &["--ignore-robots", "--include", "/blog/"]);
 
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(paths(&server), ["/", "/blog/a.html"]);
+    assert_eq!(crawl_paths(&server), ["/", "/blog/a.html"]);
 }
 
 #[test]
@@ -146,10 +165,10 @@ fn exclude_is_the_name_of_blacklist_url() {
         ],
     );
 
-    let output = crawl(&server, &["--ignore-robots", "--exclude", "/shop/"]);
+    let output = site_crawl(&server, &["--ignore-robots", "--exclude", "/shop/"]);
 
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(paths(&server), ["/", "/blog/a.html"]);
+    assert_eq!(crawl_paths(&server), ["/", "/blog/a.html"]);
 }
 
 #[test]
@@ -238,9 +257,16 @@ fn the_project_file_sets_the_crawl_controls() {
         "{}",
         stderr(&output)
     );
+    // `site` also reads robots.txt and the sitemap for the SEO results.
     assert_eq!(
         paths(&server),
-        ["/", "/about.html", "/private/", "/sitemap.xml"]
+        [
+            "/",
+            "/about.html",
+            "/private/",
+            "/robots.txt",
+            "/sitemap.xml"
+        ]
     );
     assert!(server.requests().iter().all(|request| {
         request.headers.iter().any(|(name, value)| {
@@ -280,12 +306,11 @@ fn from_sitemap_stays_in_the_limit() {
         .into_iter()
         .filter(|path| path.ends_with(".html") || path == "/")
         .collect();
-    // Each of the two crawls of `webdiff site` requests the start URL and
-    // two pages of the sitemap.
-    assert_eq!(pages.len(), 6, "{pages:?}");
+    // The crawl requests the start URL and two pages of the sitemap.
+    assert_eq!(pages.len(), 3, "{pages:?}");
     assert_eq!(
         pages.iter().filter(|path| *path == "/").count(),
-        2,
+        1,
         "{pages:?}"
     );
 }
@@ -319,7 +344,7 @@ fn include_keeps_a_start_url_with_no_path() {
     ]);
 
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(paths(&server), ["/", "/blog/a.html"]);
+    assert_eq!(crawl_paths(&server), ["/", "/blog/a.html"]);
 }
 
 #[test]

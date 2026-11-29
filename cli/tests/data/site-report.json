@@ -34,7 +34,7 @@
     "matched": 7,
     "missing": 1,
     "new": 1,
-    "seo": 9
+    "seo": 11
   },
   "fail_on": [
     "missing"
@@ -170,6 +170,20 @@
             "http://new.test/legal.html"
           ],
           "detail": "http://old.example/legal.html"
+        },
+        {
+          "check": "sitemap_broken",
+          "pages": [
+            "http://new.test/news/2023.html"
+          ],
+          "detail": "HTTP 404"
+        },
+        {
+          "check": "sitemap_missing",
+          "pages": [
+            "http://new.test/team.html"
+          ],
+          "detail": "http://old.test/team.html"
         }
       ]
     }

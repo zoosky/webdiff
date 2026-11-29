@@ -61,10 +61,10 @@ Checks on each matched page pair.
 | [f0009](f0009-compare-the-seo-metadata-of-matched-pages.md) | Compare the SEO metadata of matched pages | Done | P2 |
 | [f0010](f0010-compare-the-content-of-matched-pages.md) | Compare the content of matched pages | Proposed | P3 |
 | [f0011](f0011-check-the-links-and-assets-of-the-new-site.md) | Check the links and assets of the new site | Proposed | P3 |
-| [f0023](f0023-compare-robots-txt-and-the-sitemaps-of-two-sites.md) | Compare robots.txt and the sitemaps of two sites | Proposed | P2 |
+| [f0023](f0023-compare-robots-txt-and-the-sitemaps-of-two-sites.md) | Compare robots.txt and the sitemaps of two sites | Done | P2 |
 | [f0020](f0020-compare-two-pages-with-webdiff-page.md) | Compare two pages with webdiff page | Proposed | P4 |
 
-**Progress: 1/5 done**
+**Progress: 2/5 done**
 
 ---
 
@@ -103,7 +103,7 @@ A public API, releases, user documentation, and the performance record across re
 |-------|------|-------------|------------------|
 | Foundation | 4 | 0 | 0 |
 | Migration check | 5 | 0 | 2 |
-| Page comparison | 1 | 0 | 4 |
+| Page comparison | 2 | 0 | 3 |
 | Visual and regression | 0 | 0 | 3 |
 | Library and distribution | 1 | 0 | 3 |
-| **Total** | **11** | **0** | **12** |
+| **Total** | **12** | **0** | **11** |

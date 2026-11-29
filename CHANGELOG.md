@@ -44,6 +44,12 @@
   - The new class `seo` of `--fail-on` is not in the default.
 - `webdiff::seo` reads and compares the SEO metadata of pages, with the Cargo feature `seo`. Its parser is
   `lol_html`.
+- `webdiff site` compares `robots.txt` and the sitemaps of both sites (f0023), as SEO results:
+  - A rule of the new `robots.txt` that disallows pages that the old file allows.
+  - A URL of the old sitemap that the new sitemap does not list, after the mapping.
+  - A URL of the new sitemap that gives no 2xx status in the crawl.
+  - A new site with no sitemap, when the old site has one.
+- `webdiff::seo::robots` reads a `robots.txt` file, as RFC 9309 defines it.
 - The settings of one site (f0008): the old site and the new site of a CMS migration have different
   credentials.
   - `--old-header <NAME: VALUE>` and `--old-cookie <NAME=VALUE>` go only to the old site.

@@ -12,7 +12,6 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 
 | ID | Title | Affects |
 |----|-------|---------|
-| [b0018](b0018-cargo-test-warns-about-unused-dependencies-of-webdiff-bench.md) | (P3) cargo test warns about unused dependencies of webdiff-bench | webdiff-bench, the quality gate output |
 | [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | (P3) A crawl with a concurrency limit below 4 loses pages | cli |
 
 ## Closed
@@ -40,3 +39,4 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0021](b0021-a-crawl-sends-no-basic-auth-after-the-start-url.md) | A crawl sends no Basic Auth after the start URL | [PR #28](https://github.com/zoosky/webdiff/pull/28) |
 | [b0016](b0016-the-examples-do-not-do-what-examples-readme-md-describes.md) | The examples do not do what examples/README.md describes | [PR #39](https://github.com/zoosky/webdiff/pull/39) |
 | [b0017](b0017-typos-in-the-help-texts-and-dead-metadata-in-the-manifests.md) | Typos in the help texts and dead metadata in the manifests | [PR #41](https://github.com/zoosky/webdiff/pull/41) |
+| [b0018](b0018-cargo-test-warns-about-unused-dependencies-of-webdiff-bench.md) | cargo test warns about unused dependencies of webdiff-bench | [PR #42](https://github.com/zoosky/webdiff/pull/42) |

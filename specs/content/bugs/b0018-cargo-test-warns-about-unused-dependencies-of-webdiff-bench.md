@@ -2,9 +2,10 @@
 title: 'B0018: cargo test warns about unused dependencies of webdiff-bench'
 uid: 01a221e8-9a7f-7300-ac57-b614d4297d5f
 alias: b0018
-state: open
+state: resolved
 priority: p3
 affects: webdiff-bench, the quality gate output
+fixed_in: 'PR #42'
 file_refs:
   - bench/Cargo.toml
 related: [f0019]
@@ -12,7 +13,7 @@ related: [f0019]
 
 # B0018: cargo test warns about unused dependencies of webdiff-bench
 
-**Status:** Open
+**Status:** Resolved (2026-11-29, PR #42)
 **Priority:** P3. The warnings are noise, and a real warning can hide in
 them
 **Affects:** each `cargo test --workspace` and `cargo nextest run
@@ -54,3 +55,26 @@ cargo test --workspace --no-run 2>&1 | grep "unused dependency"
 - Or move the criterion benchmarks into their own package, so their
   dependencies are normal dependencies.
 - Make sure that `ci.sh test` gives no warning after the fix.
+
+## Resolution
+
+The lint reference of Cargo
+(<https://doc.rust-lang.org/cargo/reference/lints.html>) documents
+`unused_dependencies`: a warn-by-default lint of the group `style`. It
+says that a package sets the level in its own `[lints.cargo]` table, with
+no `[workspace.lints]`. It has no key for one dependency.
+
+So `bench/Cargo.toml` has this table, with a comment that gives the reason:
+
+```toml
+[lints.cargo]
+unused_dependencies = "allow"
+```
+
+The lint is off only for `webdiff-bench`, which has `publish = false`.
+Each other package keeps it. `cargo test --workspace --no-run` and
+`ci.sh test` give no warning now. Without the table, the two warnings come
+back.
+
+A separate package for the criterion benchmarks does not help: its only
+target would be a bench target, which `cargo test` does not build either.

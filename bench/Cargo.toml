@@ -30,3 +30,10 @@ webdiff = { path = "../webdiff" }
 [[bench]]
 name = "inventory"
 harness = false
+
+# `cargo test` builds no bench target, so `criterion` and `webdiff`, which
+# only the bench target uses, look unused (b0018). Cargo has no key for one
+# dependency, so the lint is off for this package only. The other packages
+# keep it.
+[lints.cargo]
+unused_dependencies = "allow"

@@ -1,5 +1,17 @@
 name: DevDocs
 description: Documentation theme for developer-facing content (feature specs, research, epics)
+
+# A copy of the devdocs theme of Accent CMS (accentcms/themes/devdocs), last
+# updated from it on 2026-11-29 (a40d6b7a6f).
+#
+# - The comments come from Accent CMS without change, so that the next update
+#   merges cleanly. They name the specs of that site (f467, b000, e000) and
+#   its page counts. These identifiers are not webdiff specs.
+# - Keep the local changes when you merge a new upstream version:
+#   - The treatment of input pages: default.html.jinja, the model-fields
+#     partial, devdocs.css, and print.css.
+#   - The model lookup of the recent-documents partial.
+#   - Each change with a comment that starts with "webdiff change".
 assets:
   css:
     - css/devdocs.css

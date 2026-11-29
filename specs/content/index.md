@@ -24,7 +24,7 @@ Features and bugs carry a priority from P0 to P4, in the `priority` field of
 their frontmatter. The section navigation shows it as a pill at the start of
 each row.
 
-- **P0**: security, data loss, or release-blocking.
+- **P0**: security, data loss, or a release blocker.
 - **P1**: a major function broken with no workaround, or all of CI blocked.
 - **P2**: important, but a workaround exists.
 - **P3**: minor, an edge case, or developer-only.

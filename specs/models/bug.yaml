@@ -25,7 +25,8 @@ fields:
       `historical` bugs live under Closed.
   # The priority of the fix. It is the same level as the prose **Priority:**
   # line. The devdocs section navigation shows it as a pill at the start of
-  # each row.
+  # each row. The scale is the same as in feature.yaml. Change the four
+  # places together, as feature.yaml tells.
   priority:
     type: enum
     values: [p0, p1, p2, p3, p4]
@@ -33,7 +34,7 @@ fields:
     label: Priority
     description: >-
       The priority of the work, P0 (most urgent) to P4. P0: security, data
-      loss, or release-blocking. P1: a major function broken with no
+      loss, or a release blocker. P1: a major function broken with no
       workaround, or all of CI blocked. P2: important, but a workaround
       exists. P3: minor, an edge case, or developer-only. P4: a
       nice-to-have.

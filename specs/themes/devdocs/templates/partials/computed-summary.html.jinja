@@ -7,9 +7,10 @@
 
    Shapes:
    - `<subject>_total`, with an optional `<subject>_by_state` (a state to
-     count map) and an optional `<subject>_done`. The tracker model declares
-     four subjects (features, bugs, epics, research). The epic model declares
-     one (features, through the `epic:` field).
+     count map) and an optional `<subject>_done`. On the Accent CMS site, the
+     tracker model declares four subjects (features, bugs, epics, research),
+     and the epic model declares one. The webdiff tracker model declares two
+     subjects (features, bugs), and webdiff has no epic model.
    - Any other computed value shows as a plain stat tile, so a model that
      declares a new shape still shows its numbers.
 
@@ -79,8 +80,10 @@
     {% set subject = name[:-6] %}
     {% set ns.subjects = ns.subjects + [subject] %}
     {# The subject that matches the section of the page leads: the bug
-       tracker opens with the bugs. #}
-    {% if page.url is startingwith("/" ~ subject ~ "/") %}{% set ns.primary = subject %}{% endif %}
+       tracker opens with the bugs.
+       webdiff change: the site has no trailing slash, so the section index
+       is `/bugs`, not `/bugs/`. That URL also selects the subject. #}
+    {% if page.url is startingwith("/" ~ subject ~ "/") or page.url == ("/" ~ subject) %}{% set ns.primary = subject %}{% endif %}
   {% endfor %}
   {% if ns.subjects | length == 1 %}{% set ns.primary = ns.subjects[0] %}{% endif %}
   {# The cards read from the work items to the background: features, epics,

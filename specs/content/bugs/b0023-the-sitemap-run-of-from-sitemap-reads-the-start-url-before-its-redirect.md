@@ -82,9 +82,10 @@ Not done. No fixture path is known yet:
   guard refuses each host other than the start host that resolves to an
   internal address.
 
-A test of the library can check the selectors instead: crawl a start page
-that redirects to an other path, then read `setup_selectors()` of the
-website before the sitemap run.
+A test of `spider` alone, with no guard, can show the cause. The start URL
+`http://localhost:PORT/` redirects to `http://127.0.0.1:PORT/` on the same
+fixture server. After the first run, `setup_selectors()` still gives the
+host `localhost:PORT`.
 
 ## Fix
 

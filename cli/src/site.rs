@@ -59,7 +59,7 @@ struct Site<'a> {
 /// other class, when a crawl cannot start, when a crawl finds no page, or
 /// when the result cannot be written. A closed stdout (for example
 /// `webdiff site ... | head`) is not an error.
-pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<bool, String> {
+pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     let fail_on = fail_classes(args.fail_on)?;
     if let Some(path) = &args.output {
         check_output_dir(path)?;
@@ -95,7 +95,7 @@ pub async fn run(cli: &Cli, args: &SiteArgs<'_>) -> Result<bool, String> {
             report::Input {
                 old: (old.start, &old.inventory, old.limit_reached.is_some()),
                 new: (new.start, &new.inventory, new.limit_reached.is_some()),
-                limit: cli.limit,
+                limits: (args.old_options.limit, args.new_options.limit),
                 rules: args.rules.iter().map(ToString::to_string).collect(),
                 strict_trailing_slash: args.strict_trailing_slash,
                 fail_on: fail_on.iter().map(|class| class.name()).collect(),

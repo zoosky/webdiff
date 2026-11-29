@@ -46,8 +46,8 @@ impl Source {
 /// decides which URLs are the same, so `--strict-trailing-slash` keeps
 /// `/blog` and `/blog/`. `old` has the options of the old site, and `new`
 /// those of the new site, for a source on the origin of `host`, the host of
-/// the check. `user` has the patterns of `--exclude`, for
-/// the fetch of a sitemap.
+/// the check. A sitemap source applies the patterns of `--exclude` of its
+/// own options.
 ///
 /// # Errors
 ///
@@ -60,7 +60,6 @@ pub async fn old_urls(
     new: &Cli,
     host: &Url,
     normalizer: &Normalizer,
-    user: &RegexSet,
 ) -> Result<Vec<Url>, String> {
     // The source is the old site, with its options. A source on the origin
     // of --host is the new site, with the options of the check.
@@ -85,7 +84,13 @@ pub async fn old_urls(
                     .private
                     .remove(webdiff::reqwest::header::AUTHORIZATION);
             }
-            crate::sitemap::urls(url, url, &crate::sitemap::Fetch::of(cli, access), user).await?
+            // The guard of the reader refuses the redirects to the URLs of the
+            // patterns of the site of the sitemap, for example of
+            // `sites.old.crawl.exclude`.
+            let exclude = RegexSet::new(&cli.exclude)
+                .map_err(|error| format!("The patterns of --exclude are not valid: {error}."))?;
+            crate::sitemap::urls(url, url, &crate::sitemap::Fetch::of(cli, access), &exclude)
+                .await?
         }
         Source::Crawl(url) => from_crawl(url, options(url)).await?,
     };

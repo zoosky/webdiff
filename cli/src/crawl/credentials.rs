@@ -115,7 +115,7 @@ pub fn access(cli: &Cli, basic: Option<HeaderValue>) -> Result<Access, String> {
     if let Some(basic) = basic {
         if access.private.contains_key(AUTHORIZATION) {
             return Err(
-                "the start URL has a user name or a password, and --header gives an Authorization header. Give the credentials one time"
+                "the start URL has a user name or a password, and an Authorization header comes too. Give the credentials one time"
                     .to_owned(),
             );
         }
@@ -124,7 +124,8 @@ pub fn access(cli: &Cli, basic: Option<HeaderValue>) -> Result<Access, String> {
     if !cli.cookies.is_empty() {
         if access.private.contains_key(COOKIE) {
             return Err(
-                "give the cookies with --cookie or with a Cookie header, not both".to_owned(),
+                "the cookies come as a cookie option and as a Cookie header. Give them in one form only, not both"
+                    .to_owned(),
             );
         }
         // `parse_cookie` checked each cookie, so the joined text is valid.

@@ -3,9 +3,10 @@
 //! of the project file. The old site and the new site of a CMS migration
 //! have different credentials.
 
+use std::path::Path;
 use std::process::{Command, Output};
 
-use webdiff_fixture_server::{FixtureServer, RecordedRequest};
+use webdiff_fixture_server::{FixtureServer, Options, RecordedRequest};
 
 fn webdiff(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_webdiff"))
@@ -119,6 +120,18 @@ fn each_site_gets_its_own_section_of_the_project_file() {
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["sites"]["old"]["limit_reached"], true, "{report}");
     assert_eq!(report["sites"]["new"]["limit_reached"], false, "{report}");
+    assert_eq!(report["sites"]["old"]["limit"], 2, "{report}");
+    assert_eq!(
+        report["sites"]["new"]["limit"],
+        serde_json::Value::Null,
+        "{report}"
+    );
+    // The two sites have different limits.
+    assert_eq!(
+        report["options"]["limit"],
+        serde_json::Value::Null,
+        "{report}"
+    );
 }
 
 #[test]
@@ -191,6 +204,172 @@ fn a_section_of_a_site_that_disables_a_check_gives_a_message() {
     );
     assert!(
         stderr(&output).contains("(sites.new.crawl.resolve)"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// A server for the site `name` in `dir`, with the files `files`.
+fn site(dir: &Path, name: &str, files: &[(&str, &str)]) -> FixtureServer {
+    for (path, text) in files {
+        let file = dir.join(name).join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let options = Options {
+        sites_dir: dir.to_path_buf(),
+        ..Default::default()
+    };
+    FixtureServer::start_with(name, options).unwrap()
+}
+
+#[test]
+fn the_credentials_of_a_section_go_only_to_the_origin_of_its_site() {
+    // sites.new is an other origin than NEW of the command line, so NEW gets
+    // the other settings of sites.new.crawl, but not its cookie.
+    let dir = tempfile::tempdir().unwrap();
+    let old = FixtureServer::start("site-a").unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+    let file = dir.path().join("webdiff.yml");
+    std::fs::write(
+        &file,
+        "sites:\n  new:\n    url: https://staging.new.example/\n    crawl:\n      cookie: [staging=1]\n      headers:\n        X-Debug: \"1\"\n",
+    )
+    .unwrap();
+
+    let output = webdiff(&[
+        "site",
+        &format!("{}/", old.url()),
+        &format!("{}/", new.url()),
+        "--fail-on",
+        "none",
+        "--config",
+        file.to_str().unwrap(),
+    ]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    each(&new, "cookie", None);
+    each(&new, "x-debug", Some("1"));
+}
+
+#[test]
+fn a_sitemap_source_applies_the_exclude_patterns_of_the_old_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = site(
+        dir.path(),
+        "old",
+        &[
+            (
+                "sitemap.xml",
+                "<sitemapindex><sitemap><loc>{{origin}}/private/pages.xml</loc></sitemap></sitemapindex>",
+            ),
+            (
+                "private/pages.xml",
+                "<urlset><url><loc>{{origin}}/a.html</loc></url></urlset>",
+            ),
+        ],
+    );
+    let new = FixtureServer::start("site-b").unwrap();
+    let file = dir.path().join("webdiff.yml");
+    std::fs::write(
+        &file,
+        format!(
+            "sites:\n  old:\n    url: {}/\n    crawl:\n      exclude: [/private/]\n  new:\n    url: {}/\n",
+            old.url(),
+            new.url()
+        ),
+    )
+    .unwrap();
+
+    let output = webdiff(&[
+        "redirects",
+        "--from",
+        &format!("{}/sitemap.xml", old.url()),
+        "--config",
+        file.to_str().unwrap(),
+    ]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("the guard refuses it"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        !old.requested_paths()
+            .contains(&"/private/pages.xml".to_owned())
+    );
+}
+
+#[test]
+fn a_notice_comes_only_for_used_options_and_one_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("webdiff.yml");
+    std::fs::write(
+        &file,
+        "crawl:\n  accept_invalid_certs: true\nsites:\n  old:\n    url: http://127.0.0.1:9/\n    crawl:\n      resolve: [\"old.invalid:80:127.0.0.1\"]\n",
+    )
+    .unwrap();
+
+    // `site` uses both sites, and both get crawl.accept_invalid_certs.
+    let output = webdiff(&[
+        "site",
+        "http://127.0.0.1:9/",
+        "http://127.0.0.1:9/",
+        "--config",
+        file.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        stderr(&output)
+            .matches("(crawl.accept_invalid_certs)")
+            .count(),
+        1,
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).contains("(sites.old.crawl.resolve)"),
+        "{}",
+        stderr(&output)
+    );
+
+    // `page` does not use sites.old.crawl.
+    let output = webdiff(&[
+        "page",
+        "--url1",
+        "http://127.0.0.1:9/",
+        "--url2",
+        "http://127.0.0.1:9/",
+        "--config",
+        file.to_str().unwrap(),
+    ]);
+    assert!(
+        !stderr(&output).contains("sites.old.crawl"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn the_options_of_the_old_site_with_a_file_source_give_a_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let urls = dir.path().join("urls.txt");
+    std::fs::write(&urls, "http://www.old.example/a\n").unwrap();
+
+    let output = webdiff(&[
+        "--old-cookie",
+        "old=1",
+        "redirects",
+        "--from",
+        urls.to_str().unwrap(),
+        "--host",
+        "http://127.0.0.1:9/",
+        "--fail-on",
+        "none",
+    ]);
+
+    assert!(
+        stderr(&output).contains("--old-cookie have no effect"),
         "{}",
         stderr(&output)
     );

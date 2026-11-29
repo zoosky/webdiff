@@ -165,7 +165,10 @@ pub(super) fn read_crawl(reader: &Reader<'_>, node: &Node<'_>) -> Result<Crawl, 
             "user_agent" => {
                 let text = reader.string(&value)?;
                 crate::options::args::parse_user_agent(text).map_err(|reason| {
-                    reader.error(&value.path, &format!("`crawl.user_agent` is {reason}"))
+                    reader.error(
+                        &value.path,
+                        &format!("`{}` is {reason}", Reader::name(&value.path)),
+                    )
                 })?;
                 crawl.user_agent = Some(text.to_owned());
             }

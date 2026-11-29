@@ -105,8 +105,8 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `schema_version` | `1` |
 | `tool` | `name` (`webdiff`) and `version` |
 | `command` | `site` |
-| `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, `other_hosts` (the crawled URLs on other hosts, which the comparison ignores), and `limit_reached` (`true` when the crawl stopped at `--limit`) |
-| `options` | `rules` (the mapping rules in the form `FROM=TO`, in order), `trailing_slash` (`ignore` or `keep`), and `limit` (the value of `--limit`, or `null`) |
+| `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, `other_hosts` (the crawled URLs on other hosts, which the comparison ignores), `limit` (the page limit of its crawl, or `null`), and `limit_reached` (`true` when the crawl stopped at `--limit`) |
+| `options` | `rules` (the mapping rules in the form `FROM=TO`, in order), `trailing_slash` (`ignore` or `keep`), and `limit` (the page limit of both crawls, or `null` when there is none or when each site has its own limit) |
 | `summary` | The counts `matched`, `missing`, and `new` |
 | `fail_on` | The classes of `--fail-on`. `--fail-on none` gives `[]` |
 | `failed` | `true` when the exit status is 1 |
@@ -365,11 +365,14 @@ redirects:
 | `sites.old`, `sites.new` | `url`, an optional `basic_auth` with `user` and `password`, and an optional `crawl` with the keys of `crawl`. `site` compares the two sites |
 | `map` | The mapping rules, in order. Each rule has `prefix` or `regex`, and `to`. A regular expression starts with `^` |
 | `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` and `include` (lists of regular expressions), `accept_invalid_certs`, `concurrency`, `user_agent`, `ignore_robots`, `from_sitemap`, `headers` (a mapping of names to values), `cookie` (a list), and `resolve` (a list), as the global options. A value of `headers` or `cookie` can have a placeholder `${NAME}` |
+| `site` | `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `site` |
+| `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. A `host` on the origin of `sites.new` gets its `basic_auth` |
 
 The `crawl` section of a site, for example `sites.old.crawl`, overrides the `crawl` section for that site, key
 by key. A header of it overrides the header with the same name. The credentials of the `crawl` section, a
-cookie or an `Authorization` header, go only to the new site, as those of the command line. So give the
-credentials of the old site in `sites.old.crawl`:
+cookie or an `Authorization` header, go only to the new site, as those of the command line. The credentials
+of the section of a site go only to the origin of its `url`. So give the credentials of the old site in
+`sites.old.crawl`:
 
 ```yaml
 sites:
@@ -383,8 +386,6 @@ sites:
     crawl:
       cookie: ["session=${WEBDIFF_NEW_SESSION}"]
 ```
-| `site` | `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `site` |
-| `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. A `host` on the origin of `sites.new` gets its `basic_auth` |
 
 Write no secret into the file. A placeholder `${NAME}` in `basic_auth`, `headers`, or `cookie` takes the
 value of the environment variable `NAME`. The name must start with `WEBDIFF_`. When the variable does not exist, the run fails with a

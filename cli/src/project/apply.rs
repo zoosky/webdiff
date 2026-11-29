@@ -11,6 +11,7 @@
 //!   credentials of the old site.
 
 use webdiff::reqwest::header::COOKIE;
+use webdiff::url::Url;
 
 use super::{Crawl, Project};
 use crate::options::Cli;
@@ -32,12 +33,18 @@ impl Project {
     /// `None` is a command with one site, `webdiff page`: it gets the `crawl`
     /// section of the file and each credential.
     ///
+    /// `start` is the URL that the options are for, for example `NEW` of the
+    /// command line, or `None` for no request. The credentials of the section
+    /// of a site go only to a URL on the origin of the `url` of that site, as
+    /// its `basic_auth` does. So a URL of the command line on an other origin
+    /// does not get them.
+    ///
     /// An option of the command line overrides the same value of the file,
     /// and a key of the section of the site overrides the same key of
     /// `crawl`. A header overrides the header with the same name. The cookies
     /// are one setting: a cookie, also a `Cookie` header, replaces each cookie
     /// of a lower layer.
-    pub fn cli_for(&self, site: Option<Site>, cmd: &Cli) -> Cli {
+    pub fn cli_for(&self, site: Option<Site>, cmd: &Cli, start: Option<&Url>) -> Cli {
         let mut cli = cmd.clone();
         if site == Some(Site::Old) {
             cli.headers = merge(&cmd.old_headers, &public(&cmd.headers));
@@ -47,11 +54,34 @@ impl Project {
         cli.old_cookies.clear();
         let file = match site {
             None => self.crawl.clone(),
-            Some(Site::New) => self.new_crawl.over(&self.crawl),
-            Some(Site::Old) => self.old_crawl.over(&self.crawl.public()),
+            Some(site) => {
+                let url = match site {
+                    Site::Old => self.old.as_ref(),
+                    Site::New => self.new.as_ref(),
+                };
+                let own = self.section(site);
+                let own = match (url, start) {
+                    (Some(url), Some(start)) if url.origin() == start.origin() => own.clone(),
+                    _ => own.public(),
+                };
+                match site {
+                    Site::New => own.over(&self.crawl),
+                    Site::Old => own.over(&self.crawl.public()),
+                }
+            }
         };
         file.apply_to(&mut cli);
         cli
+    }
+}
+
+impl Project {
+    /// The `crawl` section of `site`: `sites.old.crawl` or `sites.new.crawl`.
+    pub fn section(&self, site: Site) -> &Crawl {
+        match site {
+            Site::Old => &self.old_crawl,
+            Site::New => &self.new_crawl,
+        }
     }
 }
 
@@ -69,9 +99,10 @@ impl Crawl {
 
     /// `self` over `under`: each key of `self`, else the key of `under`. The
     /// headers merge by name, and a cookie of `self` replaces each cookie of
-    /// `under`.
+    /// `under`. A `cookie` key of `self` sets the cookies, also an empty
+    /// list: `cookie: []` sends no cookie.
     fn over(&self, under: &Self) -> Self {
-        let cookie = has_cookie(self.cookie.as_deref(), self.headers.as_deref());
+        let cookie = self.cookie.is_some() || has_cookie(None, self.headers.as_deref());
         let under_headers = under
             .headers
             .as_deref()
@@ -197,6 +228,10 @@ mod tests {
         Cli::parse_from(all)
     }
 
+    fn url(text: &str) -> Url {
+        Url::parse(text).unwrap()
+    }
+
     fn headers(texts: &[&str]) -> Vec<Header> {
         texts
             .iter()
@@ -231,8 +266,8 @@ mod tests {
         ]);
         let project = Project::default();
 
-        let old = project.cli_for(Some(Site::Old), &cmd);
-        let new = project.cli_for(Some(Site::New), &cmd);
+        let old = project.cli_for(Some(Site::Old), &cmd, None);
+        let new = project.cli_for(Some(Site::New), &cmd, None);
 
         assert_eq!(texts(&old), ["authorization: Bearer old", "x-debug: 1"]);
         assert_eq!(old.cookies, ["old=1"]);
@@ -259,12 +294,14 @@ mod tests {
                 headers: Some(headers(&["X-Debug: 2"])),
                 ..Crawl::default()
             },
+            old: Some(url("https://www.old.example/")),
+            new: Some(url("https://staging.new.example/")),
             ..Project::default()
         };
         let cmd = cli(&[]);
 
-        let old = project.cli_for(Some(Site::Old), &cmd);
-        let new = project.cli_for(Some(Site::New), &cmd);
+        let old = project.cli_for(Some(Site::Old), &cmd, project.old.as_ref());
+        let new = project.cli_for(Some(Site::New), &cmd, project.new.as_ref());
 
         assert_eq!(old.limit, Some(5));
         assert_eq!(new.limit, Some(100));
@@ -286,16 +323,80 @@ mod tests {
                 cookie: Some(vec!["site=1".to_owned()]),
                 ..Crawl::default()
             },
+            new: Some(url("https://staging.new.example/")),
             ..Project::default()
         };
+        let start = project.new.clone();
 
-        let new = project.cli_for(Some(Site::New), &cli(&[]));
+        let new = project.cli_for(Some(Site::New), &cli(&[]), start.as_ref());
         assert!(texts(&new).is_empty(), "{:?}", texts(&new));
         assert_eq!(new.cookies, ["site=1"]);
 
-        let new = project.cli_for(Some(Site::New), &cli(&["-H", "Cookie: cli=1"]));
+        let new = project.cli_for(
+            Some(Site::New),
+            &cli(&["-H", "Cookie: cli=1"]),
+            start.as_ref(),
+        );
         assert_eq!(texts(&new), ["cookie: cli=1"]);
         assert!(new.cookies.is_empty());
+    }
+
+    #[test]
+    fn the_credentials_of_a_section_go_only_to_the_origin_of_its_site() {
+        let project = Project {
+            new_crawl: Crawl {
+                limit: Some(5),
+                headers: Some(headers(&["Authorization: Bearer staging", "X-Debug: 1"])),
+                cookie: Some(vec!["session=1".to_owned()]),
+                ..Crawl::default()
+            },
+            new: Some(url("https://staging.new.example/")),
+            ..Project::default()
+        };
+        let cmd = cli(&[]);
+
+        // A path of the same origin gets the credentials.
+        let same = project.cli_for(
+            Some(Site::New),
+            &cmd,
+            Some(&url("https://staging.new.example/de/")),
+        );
+        assert_eq!(
+            texts(&same),
+            ["authorization: Bearer staging", "x-debug: 1"]
+        );
+        assert_eq!(same.cookies, ["session=1"]);
+
+        // A URL of an other origin, for example NEW of the command line, gets
+        // the other settings only.
+        for start in [Some(url("https://other.example/")), None] {
+            let other = project.cli_for(Some(Site::New), &cmd, start.as_ref());
+            assert_eq!(texts(&other), ["x-debug: 1"], "{start:?}");
+            assert!(other.cookies.is_empty());
+            assert_eq!(other.limit, Some(5));
+        }
+    }
+
+    #[test]
+    fn an_empty_cookie_list_of_a_section_sends_no_cookie() {
+        let project = Project {
+            crawl: Crawl {
+                cookie: Some(vec!["shared=1".to_owned()]),
+                headers: Some(headers(&["Cookie: shared=2"])),
+                ..Crawl::default()
+            },
+            new_crawl: Crawl {
+                cookie: Some(Vec::new()),
+                ..Crawl::default()
+            },
+            new: Some(url("https://staging.new.example/")),
+            ..Project::default()
+        };
+
+        let new = project.cli_for(Some(Site::New), &cli(&[]), project.new.as_ref());
+
+        assert!(new.cookies.is_empty(), "{:?}", new.cookies);
+        assert!(texts(&new).is_empty(), "{:?}", texts(&new));
     }
 
     #[test]
@@ -312,7 +413,7 @@ mod tests {
             ..Project::default()
         };
 
-        let one = project.cli_for(None, &cli(&[]));
+        let one = project.cli_for(None, &cli(&[]), None);
 
         assert_eq!(one.cookies, ["common=1"]);
         assert_eq!(one.limit, None);

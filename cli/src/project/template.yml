@@ -17,7 +17,7 @@ sites:
     # The crawl settings of this site only. They override `crawl` below, key
     # by key. The old site of a CMS migration has other credentials.
     # crawl:
-    #   cookie: [session=${WEBDIFF_NEW_SESSION}]
+    #   cookie: ["session=${WEBDIFF_NEW_SESSION}"]
 
 # The mapping rules from the old paths to the new paths, in order. The first
 # rule that matches applies. A rule has `prefix` or `regex`, and `to`.
@@ -41,7 +41,7 @@ crawl:
   # include: [/de/]       # Crawl only the URLs that match, and the start URL.
   # headers:              # A header for each request. A placeholder ${NAME}
   #   X-Debug: "1"        # takes the value of the environment variable NAME.
-  # cookie: [session=${WEBDIFF_SESSION}]
+  # cookie: ["session=${WEBDIFF_SESSION}"]
   # resolve: ["staging.new.example:443:10.0.0.5"]   # A host with no DNS entry.
   exclude:                # The URLs that the crawl does not request.
     - /search

@@ -30,7 +30,7 @@
   - In `webdiff site`, `--cookie` and the `Authorization` and `Cookie` headers go only to the new site.
     The old site and the new site of a CMS migration have different credentials.
   - The redirect check sends a header with credentials only to the origin of `--host`. The source of the
-    old URLs gets no header with credentials and no cookie, unless it is on that origin.
+    old URLs gets the options of the old site, unless it is on that origin.
 - `webdiff::redirects::Options` has `origin_headers`: the headers for each request on the origin of the
   request URL.
 - The settings of one site (f0008): the old site and the new site of a CMS migration have different
@@ -38,7 +38,8 @@
   - `--old-header <NAME: VALUE>` and `--old-cookie <NAME=VALUE>` go only to the old site.
   - `sites.old.crawl` and `sites.new.crawl` of the project file override `crawl` for that site, key by key.
   - A header of a higher layer replaces the header with the same name. The credentials of `crawl` go only to
-    the new site.
+    the new site. The credentials of the section of a site go only to the origin of the `url` of that site.
+  - The JSON report has the `limit` of each site. `options.limit` is `null` when the two limits differ.
 - The `webdiff redirects` command checks the redirects of the old URLs (f0005). It sends the path of each
   old URL to `--host`, follows the chain one step at a time, and gives each URL one result: `ok`,
   `wrong_target`, `not_permanent`, `chain_too_long`, `broken`, or `loop`. The old URLs come from a sitemap,
@@ -46,7 +47,7 @@
   credentials of `--host` go to each request as Basic Auth.
 - `webdiff::redirects` has the check for the library: `check`, `Chain`, `Step`, and `Outcome`.
 - The `webdiff site OLD NEW` command compares the page inventory of an old site and a new site:
-  - It crawls the two sites at the same time, with the same crawl settings.
+  - It crawls the two sites at the same time. Each site can have its own crawl settings (f0008).
   - It maps each page of the old site to its expected URL on the new site. The mapping replaces the scheme,
     the host, and the port with the origin where the crawl of the new site landed. `--map FROM=TO` adds a
     path rule: a path prefix (`/de/produkte/=/de/products/`) or a regular expression

@@ -67,6 +67,19 @@ pub enum Error {
         /// The reason.
         reason: crate::crawl::NotStarted,
     },
+    /// A crawl found no page with a 2xx status on the origin of its site
+    /// (see [`site::Check::run`](crate::site::Check::run)).
+    #[cfg(feature = "crawl")]
+    #[error("the crawl of {url} found no page: {reason}")]
+    NoPage {
+        /// The start URL, with its password hidden.
+        url: String,
+        /// The first request error, or the status of the start URL.
+        reason: String,
+        /// Advice, when webdiff knows a likely cause (see
+        /// [`Crawl::hint`](crate::crawl::Crawl::hint)).
+        hint: Option<&'static str>,
+    },
     /// A sitemap cannot be read (see [`crate::crawl::sitemap`]).
     #[cfg(feature = "crawl")]
     #[error("the sitemap {url} cannot be read: {reason}")]

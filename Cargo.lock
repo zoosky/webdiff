@@ -4577,6 +4577,7 @@ dependencies = [
  "quick-xml",
  "regex",
  "reqwest 0.13.5",
+ "serde",
  "serde_json",
  "spider",
  "tempfile",

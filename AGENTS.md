@@ -123,16 +123,17 @@ crates:
 
 | Directory   | Package            | Purpose                                                              |
 |-------------|--------------------|----------------------------------------------------------------------|
-| `webdiff/`  | `webdiff`          | The library: the crawl and its guard (`crawl/`, feature `crawl`), the inventory comparison (`inventory/`), the redirect check (`redirects.rs`), the SEO metadata (`seo/`, feature `seo`), HTTP utilities (`utils/`), and the error type (`error.rs`) |
+| `webdiff/`  | `webdiff`          | The library: the crawl and its guard (`crawl/`, feature `crawl`), the inventory comparison (`inventory/`), the redirect check (`redirects.rs`), the SEO metadata (`seo/`, feature `seo`), the site comparison and its report (`site/`, features `crawl` and `seo`), HTTP utilities (`utils/`), and the error type (`error.rs`) |
 | `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`. It reads the arguments and the project file, crawls and compares with the library, and writes the output |
 | `examples/` | `webdiff_examples` | Internal examples (`example`, `crawl`), `publish = false`            |
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
 | `bench/` | `webdiff-bench` | The benchmarks of the CLI and the library across releases, `publish = false`. See [Benchmarks](#benchmarks) |
 
-The `webdiff` crate has the Cargo features `crawl` (the module `webdiff::crawl`, on by default) and `seo`
-(the module `webdiff::seo`, off by default). Put a new optional capability behind a feature (see
-[Feature gating](#feature-gating)). Each feature combination must compile, so the quality gate lints with
-`--all-features`, with the defaults, and with no default features.
+The `webdiff` crate has the Cargo features `crawl` (the module `webdiff::crawl`) and `seo` (the module
+`webdiff::seo`), both on by default. With both, it also has the module `webdiff::site`. Put a new optional
+capability behind a feature (see [Feature gating](#feature-gating)). Each feature combination must compile,
+so the quality gate lints with `--all-features`, with the defaults, with no default features, and with each
+feature alone.
 
 ### Running
 
@@ -211,7 +212,7 @@ commands. Run the whole gate before each push:
 | Job | What it checks |
 |-----|----------------|
 | `fmt` | `cargo fmt --all --check`. Run `cargo fmt --all` to correct the format |
-| `clippy` | clippy with the default features and all targets, with `-D warnings`. Then clippy of the `webdiff` library alone, with its default features and with none, because the CLI turns on its feature `seo` in the workspace build |
+| `clippy` | clippy with the default features and all targets, with `-D warnings`. Then clippy of the `webdiff` library alone, with its default features, with none, and with each feature alone, because the workspace build unifies the features |
 | `clippy-all-features` | clippy with `--all-features`. Code in `#[cfg(feature = "...")]` compiles only when its feature is on |
 | `test` | `cargo nextest run --workspace` (unit and integration tests), then `cargo test --workspace --doc` (doctests, which nextest does not run) |
 | `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings`. Then the docs of the `webdiff` library with no default features, because a doc link to an item of a feature breaks them |

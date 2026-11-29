@@ -114,7 +114,7 @@ fn the_text_lists_the_first_20_entries_of_a_class() {
     assert_eq!(stdout.lines().filter(|l| l.starts_with("new ")).count(), 20);
     assert!(
         stdout.contains(&format!(
-            "... and {} other missing pages. The JSON report (--format json) lists all of them.",
+            "... and {} other missing pages. The JSON report lists all of them.",
             missing - 20
         )),
         "{stdout}"

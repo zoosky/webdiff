@@ -1,20 +1,22 @@
-//! The SEO part of `webdiff site` (f0009): the differences of the metadata of
-//! each matched page pair, and the problems of the new site.
+//! The SEO results of a site comparison (f0009): the differences of the
+//! metadata of each matched page pair, and the problems of the new site.
 //!
-//! The crawl reads the metadata of each page (`Crawler::with_metadata`), so
+//! The crawl reads the metadata of each page
+//! ([`Crawler::with_metadata`](crate::crawl::Crawler::with_metadata)), so
 //! this part sends no request.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
-use webdiff::inventory::{Comparison, MapRule, Normalizer, UrlMapper};
-use webdiff::seo::{self, Difference, Metadata, Problem};
-use webdiff::url::Url;
+use crate::inventory::{Comparison, MapRule, Normalizer, UrlMapper};
+use crate::seo::{self, Difference, Metadata, Problem};
+use crate::url::Url;
 
-use super::{TEXT_LIST_LIMIT, more};
-use crate::crawl::shown;
+use super::text::{TEXT_LIST_LIMIT, more};
+use crate::utils::shown;
 
 /// A difference of the metadata of one page pair.
+#[derive(Clone, Debug)]
 pub struct PairDifference {
     /// The page of the old site.
     pub old: Url,
@@ -25,6 +27,7 @@ pub struct PairDifference {
 }
 
 /// A problem of the metadata of the new site.
+#[derive(Clone, Debug)]
 pub struct SiteProblem {
     /// The check.
     pub check: seo::Check,
@@ -39,7 +42,7 @@ pub struct SiteProblem {
 }
 
 /// The SEO results of a comparison.
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Results {
     /// The differences of the matched page pairs, in the order of the
     /// matched pages, and in the order of the fields for each pair.
@@ -49,13 +52,13 @@ pub struct Results {
 }
 
 impl Results {
-    /// The number of differences and problems, for `--fail-on seo`.
+    /// The number of differences and problems, for [`FailClass::Seo`](super::FailClass::Seo).
     pub fn count(&self) -> usize {
         self.differences.len() + self.problems.len()
     }
 
     /// Sorts the problems by their first page, as the lists of the report.
-    pub fn sort(&mut self) {
+    pub(super) fn sort(&mut self) {
         self.problems.sort_by(|a, b| {
             (a.pages.first(), a.check.name()).cmp(&(b.pages.first(), b.check.name()))
         });
@@ -64,7 +67,7 @@ impl Results {
 
 /// The sites of the SEO part: the metadata of each page, and the origin of
 /// the crawl of each site.
-pub struct Sites<'a> {
+pub(super) struct Sites<'a> {
     /// The metadata of the pages of the old site.
     pub old: &'a HashMap<Url, Metadata>,
     /// The origin of the old site, where its crawl landed.
@@ -78,7 +81,7 @@ pub struct Sites<'a> {
 /// The SEO results of `comparison`. A URL field of an old page on the old
 /// origin goes through the mapping of the inventory comparison, with
 /// `rules`, so a link of a page to itself is no difference.
-pub fn results(
+pub(super) fn results(
     comparison: &Comparison,
     sites: &Sites<'_>,
     rules: &[MapRule],
@@ -167,7 +170,7 @@ fn problems(url: &Url, new: &Metadata, old: Option<&Metadata>) -> Vec<SiteProble
 
 /// Writes one line for each of the first [`TEXT_LIST_LIMIT`] results into
 /// `out`.
-pub fn text(out: &mut String, results: &Results) {
+pub(super) fn text(out: &mut String, results: &Results) {
     let mut lines = Vec::new();
     for entry in &results.differences {
         let difference = &entry.difference;
@@ -230,7 +233,7 @@ pub fn text(out: &mut String, results: &Results) {
                 }
                 format!(
                     "seo      the robots.txt of the new site disallows {} that the old robots.txt allows ({}): {list}",
-                    super::pages(pages.len()),
+                    super::text::pages(pages.len()),
                     quoted(&problem.detail)
                 )
             }

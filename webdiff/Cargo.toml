@@ -35,6 +35,8 @@ thiserror = "2"
 # parser, which spider has in the tree already, and the JSON-LD blocks.
 lol_html = { version = "2", optional = true }
 serde_json = { version = "1", optional = true }
+# The JSON report of a site comparison (`webdiff::site`).
+serde = { version = "1", optional = true, features = ["derive"] }
 # The HTML5 entities of a page, for example `&eacute;`. spider has the crate
 # in the tree already.
 quick-xml = { version = "0.41", optional = true, features = ["escape-html"] }
@@ -50,16 +52,19 @@ hyper-util = { version = "0.1", optional = true, features = ["client-proxy", "cl
 http = { version = "1", optional = true }
 # The Basic Auth header of a start URL with credentials (b0021).
 base64 = { version = "0.23", optional = true }
+# `join!` runs the crawls of two sites at the same time.
+tokio = { version = "1", optional = true, features = ["macros"] }
 
 [features]
-default = ["crawl"]
+default = ["crawl", "seo"]
 # The module `webdiff::crawl`: the crawl of a site with the guard against
 # requests to internal services, and the reader of a sitemap. Disable it
 # with `default-features = false` for the inventory comparison only.
-crawl = ["dep:spider", "dep:hyper-util", "dep:http", "dep:base64"]
+crawl = ["dep:spider", "dep:hyper-util", "dep:http", "dep:base64", "dep:tokio"]
 # The module `webdiff::seo`: the SEO metadata of a page, and the comparison
-# of an old page with its new page.
-seo = ["dep:lol_html", "dep:serde_json", "dep:quick-xml"]
+# of an old page with its new page. With `crawl`, also the module
+# `webdiff::site` and its JSON report.
+seo = ["dep:lol_html", "dep:serde_json", "dep:quick-xml", "dep:serde"]
 
 # docs.rs builds the API docs with each feature, so they show `webdiff::seo`.
 [package.metadata.docs.rs]

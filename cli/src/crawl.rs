@@ -9,6 +9,7 @@
 use webdiff::crawl::credentials::{Access, AccessError};
 use webdiff::crawl::{CONCURRENCY, Crawl, Crawler, NotStarted, Notice, Options, USER_AGENT};
 use webdiff::reqwest::header::HeaderValue;
+use webdiff::site;
 pub use webdiff::utils::{shown, shown_text};
 
 use crate::options::Cli;
@@ -65,16 +66,26 @@ pub fn access(cli: &Cli, basic: Option<HeaderValue>) -> Result<Access, AccessErr
 pub fn prepare(url: &str, cli: &Cli) -> Result<Crawler, String> {
     Crawler::new(url, &options(cli))
         .map(|crawler| crawler.on_notice(print_notice))
-        .map_err(|error| match error {
-            webdiff::Error::NotStarted { url, reason } => {
-                format!(
-                    "The crawl of {url} cannot start: {}.",
-                    self::reason(&reason)
-                )
-            }
-            other => sentence(&other),
-        })
+        .map_err(|error| error_message(&error))
 }
+
+/// The message of `error` for the user, with the names of the options of
+/// the command line for a crawl that cannot start.
+pub fn error_message(error: &webdiff::Error) -> String {
+    match error {
+        webdiff::Error::NotStarted { url, reason } => {
+            format!("The crawl of {url} cannot start: {}.", self::reason(reason))
+        }
+        webdiff::Error::NoPage { url, reason, hint } => format!(
+            "The crawl of {url} found no page: {reason}. {}.",
+            hint.unwrap_or(NO_PAGE_ADVICE)
+        ),
+        other => sentence(other),
+    }
+}
+
+/// The advice for a crawl that found no page, when webdiff knows no cause.
+const NO_PAGE_ADVICE: &str = "Make sure that the URL is correct and that the site is available";
 
 /// Runs the crawl of `crawler`.
 pub async fn crawl(crawler: Crawler) -> Crawl {
@@ -92,9 +103,7 @@ pub fn failure_message(crawl: &Crawl, start: &str) -> String {
         None => format!(
             "The crawl of {start} found no page: {}. {}.",
             crawl.failure_reason(),
-            crawl
-                .hint
-                .unwrap_or("Make sure that the URL is correct and that the site is available")
+            crawl.hint.unwrap_or(NO_PAGE_ADVICE)
         ),
     }
 }
@@ -126,12 +135,28 @@ fn print_notice(notice: &Notice) {
         Notice::CrawlDelay { .. } | Notice::RobotsBlocked { .. } => {
             eprintln!("webdiff: {notice}. Use --ignore-robots for a site that you operate.");
         }
-        Notice::SitemapUnreadable(error) => {
+        Notice::SitemapUnreadable { reason } => {
             eprintln!(
                 "webdiff: {} The crawl uses no URL of the sitemap.",
-                sentence(error)
+                sentence(reason)
             );
         }
+        other => eprintln!("webdiff: {other}."),
+    }
+}
+
+/// Writes a notice of a site comparison to stderr.
+pub fn print_site_notice(notice: &site::Notice) {
+    match notice {
+        site::Notice::Crawl(notice) => print_notice(notice),
+        site::Notice::RobotsUnreadable { reason } => eprintln!(
+            "webdiff: {} The comparison of the robots.txt files has no effect.",
+            sentence(reason)
+        ),
+        site::Notice::SitemapUnreadable { reason } => eprintln!(
+            "webdiff: {} The comparison of the sitemaps has no effect.",
+            sentence(reason)
+        ),
         other => eprintln!("webdiff: {other}."),
     }
 }
@@ -139,7 +164,7 @@ fn print_notice(notice: &Notice) {
 /// The message of `error` as a sentence: with a capital letter at the start
 /// and a full stop at the end. The library gives its messages in lower case
 /// with no full stop, as the errors of Rust do.
-pub fn sentence(error: &webdiff::Error) -> String {
+pub fn sentence(error: &impl std::fmt::Display) -> String {
     let text = error.to_string();
     let mut chars = text.chars();
     match chars.next() {

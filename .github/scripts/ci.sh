@@ -164,7 +164,12 @@ job_clippy() {
     # with its default features, and with none: a user of the inventory
     # comparison only disables the feature `crawl`.
     cargo clippy -p webdiff --all-targets -- -D warnings || return 1
-    cargo clippy -p webdiff --all-targets --no-default-features -- -D warnings
+    cargo clippy -p webdiff --all-targets --no-default-features -- -D warnings || return 1
+    # Each feature alone: `webdiff::site` needs both, and the crawl reads
+    # the SEO metadata only with `seo`.
+    cargo clippy -p webdiff --all-targets --no-default-features --features crawl -- -D warnings ||
+        return 1
+    cargo clippy -p webdiff --all-targets --no-default-features --features seo -- -D warnings
 }
 
 job_clippy_all_features() {

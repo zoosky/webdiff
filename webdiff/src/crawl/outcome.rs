@@ -132,7 +132,7 @@ pub enum NotStarted {
 /// crawl gives each notice to the callback of
 /// [`Crawler::on_notice`](super::Crawler::on_notice), at the time that it
 /// occurs.
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Notice {
     /// `robots.txt` asks for a `Crawl-delay` longer than
@@ -164,8 +164,12 @@ pub enum Notice {
     },
     /// The sitemap of [`Options::from_sitemap`](super::Options::from_sitemap)
     /// cannot be read. The crawl keeps the pages that the links reach.
-    #[error("{0}. The crawl uses no URL of the sitemap")]
-    SitemapUnreadable(crate::Error),
+    #[error("{reason}. The crawl uses no URL of the sitemap")]
+    SitemapUnreadable {
+        /// Why the sitemap cannot be read, for example `the sitemap ...
+        /// cannot be read: HTTP 404`.
+        reason: String,
+    },
     /// The sitemap of [`Options::from_sitemap`](super::Options::from_sitemap)
     /// lists `listed` URLs, but none on the origin of the crawl.
     #[error(

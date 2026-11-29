@@ -33,6 +33,17 @@
     old URLs gets the options of the old site, unless it is on that origin.
 - `webdiff::redirects::Options` has `origin_headers`: the headers for each request on the origin of the
   request URL.
+- `webdiff site` compares the SEO metadata of each matched page pair (f0009). The crawl reads the metadata,
+  so the check sends no extra request. The fields:
+  - The title, the meta description, and the meta robots value.
+  - The canonical and `hreflang` links, and the first `<h1>`.
+  - The Open Graph fields, and the JSON-LD types.
+  - A URL field of an old page goes through the mapping rules first.
+  - It reports a canonical link to an other host, a new `noindex`, and the same title on more than one page.
+  - The text output has `seo` lines, and the JSON report has `results.seo` and `summary.seo`.
+  - The new class `seo` of `--fail-on` is not in the default.
+- `webdiff::seo` reads and compares the SEO metadata of pages, with the Cargo feature `seo`. Its parser is
+  `lol_html`.
 - The settings of one site (f0008): the old site and the new site of a CMS migration have different
   credentials.
   - `--old-header <NAME: VALUE>` and `--old-cookie <NAME=VALUE>` go only to the old site.

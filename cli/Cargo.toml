@@ -33,7 +33,7 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc"]
 hyper-util = { version = "0.1", features = ["client-proxy", "client-proxy-system"] }
 http = "1"
 # The inventory comparison of the `site` command.
-webdiff = { path = "../webdiff", version = "0.1.0" }
+webdiff = { path = "../webdiff", version = "0.1.0", features = ["seo"] }
 # A check of the link blacklist of the guard before the crawl (b0019).
 # spider uses an empty blacklist, with no error, when a pattern is not valid.
 regex = "1"

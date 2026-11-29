@@ -9,6 +9,8 @@
 //! - A crawl configuration ([`configuration::Configuration`]).
 //! - The fetch of one page ([`utils::fetch_page_html_raw`]).
 //! - The check of the redirects of old URLs ([`redirects`]).
+//! - The SEO metadata of a page, and the comparison of a page pair
+//!   (`seo`, with the Cargo feature `seo`).
 
 /// The fetch of one page ([`utils::fetch_page_html_raw`]).
 pub mod utils;
@@ -19,6 +21,9 @@ pub mod configuration;
 pub mod inventory;
 
 pub mod redirects;
+
+#[cfg(feature = "seo")]
+pub mod seo;
 
 /// The HTTP client crate. The public API uses its types: [`Client`],
 /// [`ClientBuilder`], the `StatusCode` of [`utils::PageResponse`], and the

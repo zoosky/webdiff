@@ -4573,10 +4573,13 @@ name = "webdiff"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "lol_html",
  "percent-encoding",
  "proptest",
+ "quick-xml",
  "regex",
  "reqwest 0.13.5",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tokio",

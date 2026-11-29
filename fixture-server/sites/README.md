@@ -26,6 +26,17 @@ agree.
 | Broken link | none | `/news/2024.html` links to `/news/2023.html`, which gives 404 |
 | Link to the old host | none | `/legal.html` links to `http://old.example/legal.html` |
 | Mojibake | `/faq.html`: "Größe" | `/faq.html`: "GrÃ¶ÃŸe" |
+| Changed meta description | `/about.html`: "About us" | `/about.html`: "About Example Shop" |
+| Missing meta description | `/contact.html`: "Contact" | `/contact.html`: none |
+| New `noindex` | `/faq.html`: no meta robots | `/faq.html`: `noindex` |
+| Canonical link to the old host | `/legal.html`: to itself | `/legal.html`: to `http://old.example/legal.html` |
+| Missing JSON-LD | `/`: an `Organization` block | `/`: none |
+| Same title on two pages | none | `/` and `/blog/`: "Example Shop" |
+
+The SEO metadata of the other fields is the same on both sites, after the
+mapping of the old URLs (f0009): the canonical links to the page itself, the
+`hreflang` links of `/` (also to `/de/produkte/` and `/de/products/`),
+`og:title` of `/`, and `og:image` of `/about.html`.
 
 The link to the old host uses the fixed name `old.example`, because the port
 of the site-a server is random. A check that looks for links to the old host

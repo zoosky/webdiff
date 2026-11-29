@@ -33,7 +33,8 @@
   "summary": {
     "matched": 7,
     "missing": 1,
-    "new": 1
+    "new": 1,
+    "seo": 9
   },
   "fail_on": [
     "missing"
@@ -88,6 +89,89 @@
       {
         "url": "http://new.test/blog/"
       }
-    ]
+    ],
+    "seo": {
+      "canonical": [
+        {
+          "old": "http://old.test/legal.html",
+          "new": "http://new.test/legal.html",
+          "change": "changed",
+          "old_value": "http://old.test/legal.html",
+          "new_value": "http://old.example/legal.html"
+        }
+      ],
+      "description": [
+        {
+          "old": "http://old.test/about.html",
+          "new": "http://new.test/about.html",
+          "change": "changed",
+          "old_value": "About us",
+          "new_value": "About Example Shop"
+        },
+        {
+          "old": "http://old.test/contact.html",
+          "new": "http://new.test/contact.html",
+          "change": "missing_on_new",
+          "old_value": "Contact",
+          "new_value": null
+        }
+      ],
+      "h1": [],
+      "hreflang": [],
+      "json_ld": [
+        {
+          "old": "http://old.test/",
+          "new": "http://new.test/",
+          "change": "missing_on_new",
+          "old_value": "Organization",
+          "new_value": null
+        }
+      ],
+      "og_description": [],
+      "og_image": [],
+      "og_title": [],
+      "robots": [
+        {
+          "old": "http://old.test/faq.html",
+          "new": "http://new.test/faq.html",
+          "change": "new_on_new",
+          "old_value": null,
+          "new_value": "noindex"
+        }
+      ],
+      "title": [
+        {
+          "old": "http://old.test/about.html",
+          "new": "http://new.test/about.html",
+          "change": "changed",
+          "old_value": "About us",
+          "new_value": "About Example Shop"
+        }
+      ],
+      "checks": [
+        {
+          "check": "duplicate_title",
+          "pages": [
+            "http://new.test/",
+            "http://new.test/blog/"
+          ],
+          "detail": "Example Shop"
+        },
+        {
+          "check": "noindex",
+          "pages": [
+            "http://new.test/faq.html"
+          ],
+          "detail": "noindex"
+        },
+        {
+          "check": "canonical_other_host",
+          "pages": [
+            "http://new.test/legal.html"
+          ],
+          "detail": "http://old.example/legal.html"
+        }
+      ]
+    }
   }
 }

@@ -158,7 +158,11 @@ job_fmt() {
 
 job_clippy() {
     require_toolchain || return 1
-    cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets -- -D warnings || return 1
+    # The CLI turns on the feature `seo` of the library, and the workspace
+    # build unifies the features. So the library alone shows that it builds
+    # with its default features.
+    cargo clippy -p webdiff --all-targets -- -D warnings
 }
 
 job_clippy_all_features() {

@@ -25,3 +25,21 @@ let result = compare(&old, &new, &rules, &Normalizer::new());
 assert_eq!(result.matched.len(), 2);
 assert!(result.missing.is_empty() && result.new.is_empty());
 ```
+
+The `seo` module (the Cargo feature `seo`) reads the SEO metadata of a page, and compares an old page with
+its new page: the title, the meta description, the meta robots value, the canonical and `hreflang` links,
+the first `<h1>`, the Open Graph fields, and the JSON-LD types.
+
+```rust
+// Cargo.toml: webdiff = { version = "0.1", features = ["seo"] }
+use webdiff::inventory::Normalizer;
+use webdiff::seo::{self, Field, Metadata};
+use webdiff::url::Url;
+
+let page = Url::parse("https://www.new.example/about.html").unwrap();
+let old = Metadata::parse(b"<title>About us</title>", &page);
+let new = Metadata::parse(b"<title>About the shop</title>", &page);
+
+let differences = seo::compare(&old, &new, |url: &Url| url.clone(), &Normalizer::new());
+assert_eq!(differences[0].field, Field::Title);
+```

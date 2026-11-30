@@ -231,7 +231,7 @@ fn target_dir(cargo: &str, workspace: &Path) -> Result<PathBuf, String> {
 /// Builds the release binary of the CLI.
 fn cargo_build_cli(cargo: &str, workspace: &Path) -> Result<(), String> {
     let status = Command::new(cargo)
-        .args(["build", "--release", "--locked", "-p", "cli"])
+        .args(["build", "--release", "--locked", "-p", "webdiff_cli"])
         .current_dir(workspace)
         .status()
         .map_err(|error| format!("cargo build cannot start: {error}"))?;

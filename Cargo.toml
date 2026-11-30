@@ -9,3 +9,38 @@ members = [
     #"experiment"
 ]
 resolver = "3"
+
+# The profile of the release binaries of dist (f0016).
+[profile.dist]
+inherits = "release"
+lto = "thin"
+
+# The release of the binaries with dist (f0016), as for yqr: a tag vX.Y.Z
+# starts .github/workflows/release.yml, which `dist generate` writes from
+# this config. Do not edit the workflow by hand.
+[workspace.metadata.dist]
+# The dist version of the workflow (Cargo.toml SemVer syntax).
+cargo-dist-version = "0.33.0"
+ci = "github"
+# A shell installer, and a formula for the tap.
+installers = ["shell", "homebrew"]
+# macOS on ARM and Intel, and Linux with glibc on Intel and ARM. The TLS of
+# the CLI (rustls with aws-lc-sys) builds natively on each runner.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+]
+# The tap of zoosky's tools. The publish job needs the secret
+# HOMEBREW_TAP_TOKEN, a token with write access to it.
+tap = "zoosky/homebrew-tap"
+formula = "webdiff"
+publish-jobs = ["homebrew"]
+install-updater = false
+
+# The runners, as for yqr: GitHub retired the macos-14 image that dist uses
+# for ARM macOS, and `global` runs the jobs that build nothing.
+[workspace.metadata.dist.github-custom-runners]
+aarch64-apple-darwin = "macos-15"
+global = "ubuntu-26.04"

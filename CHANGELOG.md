@@ -4,6 +4,9 @@
 
 ### Added
 
+- Release binaries and a Homebrew formula (f0016). A tag `vX.Y.Z` starts the Release workflow of dist. It
+  builds `webdiff` for macOS (ARM, Intel) and Linux (x86_64, ARM, glibc), with a checksum each, and a
+  shell installer. It pushes the formula to the tap: `brew install zoosky/tap/webdiff`.
 - `webdiff site` checks the links and the assets of the new site (f0011, step 1). Each URL with a problem
   gets one result, with the pages where it occurs:
   - `broken`: a URL on the new site with a 4xx or 5xx status, or no response.
@@ -192,6 +195,8 @@
 
 ### Changed
 
+- The CLI package has the name `webdiff_cli`, the name of the crate on crates.io (f0016). Its binary stays
+  `webdiff`. Run it from the workspace with `cargo run -p webdiff_cli`.
 - A site comparison is faster (f0024). The crawl parses the HTML of each page one time for the SEO metadata
   and the main text. The comparison of the page pairs runs on all threads of the machine, or on the number of
   `Check::with_content_threads`. On a machine with 28 threads, 2,000 changed page pairs take 51 ms in place of

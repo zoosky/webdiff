@@ -1,5 +1,7 @@
 [package]
-name = "cli"
+# The binary is `webdiff` ([[bin]] below). The package has the name of the
+# crate on crates.io, and dist names the release archives after it (f0016).
+name = "webdiff_cli"
 version = "0.1.0"
 authors = [
     "Zoo Sky <zoosky@gmail.com>"
@@ -7,6 +9,7 @@ authors = [
 description = "The Swiss Army knife for website quality."
 license-file = "../LICENSE"
 repository = "https://github.com/zoosky/webdiff"
+homepage = "https://github.com/zoosky/webdiff#readme"
 readme = "README.md"
 
 documentation = "https://docs.rs/webdiff"

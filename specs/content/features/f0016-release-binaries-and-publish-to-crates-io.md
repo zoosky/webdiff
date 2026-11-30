@@ -18,7 +18,7 @@ uid: 01a21f0e-67c1-7776-a8de-5027a09c8189
 
 # F0016: Release binaries and publish to crates.io
 
-**Status:** In Progress. Steps 1 and 2 are done (PR #56, PR #57): 0.2.0 is released. The test of `brew install` by the owner is open.
+**Status:** In Progress. Steps 1 and 2 are done (PR #56, PR #57): 0.2.0 is released. PR #58 records the release. The test of `brew install` by the owner is open.
 **Priority:** P3
 **Dependencies:** f0001, f0015
 
@@ -122,8 +122,9 @@ The user decided on 2026-11-30:
 ## The release of 0.2.0 (2026-11-30)
 
 - The tag `v0.2.0` (commit `050c2bc`) started the Release workflow (run
-  46422985402). Each job passed: the four builds, the host, the push of
-  the formula, and the announcement.
+  46422985402). Each of its 9 jobs passed: `plan`, the four builds,
+  `build-global-artifacts`, `host`, `publish-homebrew-formula`, and
+  `announce`.
 - The GitHub release has the four archives, a `.sha256` of each, the
   shell installer, the formula, and the source. A download of
   `webdiff_cli-aarch64-apple-darwin.tar.xz` with no login matches its
@@ -150,4 +151,6 @@ The user decided on 2026-11-30:
 - [ ] `brew install zoosky/tap/webdiff` installs the `webdiff` binary of
       the release.
 - [x] The crates.io page of each crate shows the new author, and a repository
-      link that works or no repository link.
+      link that works or no repository link. crates.io does not show the
+      `authors` field. It shows the publisher `zoosky`, and the `Cargo.toml`
+      of each published crate has `authors = ["Zoo Sky <...>"]`.

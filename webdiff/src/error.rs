@@ -99,6 +99,15 @@ pub enum Error {
         /// The reason.
         reason: String,
     },
+    /// A screenshot or its comparison fails (f0012), for example a Chrome
+    /// that does not start, a page that does not load, or an image that is
+    /// not PNG.
+    #[cfg(feature = "visual")]
+    #[error("the visual check: {reason}")]
+    Visual {
+        /// The reason.
+        reason: String,
+    },
     /// A template of an HTML page does not render (see
     /// [`site::Report::content_html`](crate::site::Report::content_html)).
     /// This is a defect of webdiff, not of the sites.

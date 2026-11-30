@@ -71,6 +71,36 @@ async fn a_crawl_gives_its_notices_to_the_callback() {
             .iter()
             .any(|path| path.starts_with("/private/"))
     );
+    // f0022: the crawl gives the URL that robots.txt disallowed.
+    let disallowed: Vec<&str> = crawl
+        .robots_disallowed
+        .iter()
+        .map(|url| url.path())
+        .collect();
+    assert_eq!(disallowed, ["/private/a.html"]);
+}
+
+#[tokio::test]
+async fn a_crawl_that_ignores_robots_txt_has_no_disallowed_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = site(dir.path());
+    let options = Options {
+        respect_robots: false,
+        ..Options::default()
+    };
+
+    let crawl = Crawler::new(&server.url_for("/"), &options)
+        .unwrap()
+        .run()
+        .await;
+
+    assert!(crawl.robots_disallowed.is_empty());
+    assert!(
+        crawl
+            .pages
+            .iter()
+            .any(|page| page.url.path() == "/private/a.html")
+    );
 }
 
 #[test]

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use spider::website::Website;
+use url::Url;
 
 use super::{NotStarted, Notice, Notify};
 
@@ -86,6 +87,26 @@ pub fn report_blocked(website: &Website, blocked: &Blocked, notify: &Notify) {
             count,
         });
     }
+}
+
+/// The URLs of `blocked`, sorted, each one time, with no credentials. A link
+/// that is not a URL does not count.
+pub fn disallowed(blocked: &Blocked) -> Vec<Url> {
+    let mut urls: Vec<Url> = blocked
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .filter_map(|link| Url::parse(link).ok())
+        .map(|mut url| {
+            // These calls fail only for a URL that cannot have credentials.
+            let _ = url.set_username("");
+            let _ = url.set_password(None);
+            url
+        })
+        .collect();
+    urls.sort();
+    urls.dedup();
+    urls
 }
 
 /// The origin of the start URL of `website`, for a message.

@@ -405,6 +405,7 @@ impl Crawler {
         let mut crawl =
             std::mem::take(&mut *collected.lock().unwrap_or_else(PoisonError::into_inner));
         crawl.limit_reached = limit.filter(|limit| crawl.pages.len() >= *limit as usize);
+        crawl.robots_disallowed = robots::disallowed(&blocked);
         let start_redirects = crawl
             .pages
             .first()

@@ -25,6 +25,9 @@ pub struct Crawled {
     /// The limit, when the crawl stopped at it. Then the comparison is
     /// partial: a page that the crawl did not reach shows as missing or new.
     pub limit_reached: Option<u32>,
+    /// The URLs that `robots.txt` of the site disallowed in the crawl
+    /// ([`Crawl::robots_disallowed`]).
+    pub robots_disallowed: Vec<Url>,
     /// The SEO metadata of each page, by the URL where the page is.
     pub metadata: HashMap<Url, Metadata>,
 }
@@ -37,6 +40,7 @@ impl fmt::Debug for Crawled {
             .field("pages", &self.inventory.pages().len())
             .field("limit", &self.limit)
             .field("limit_reached", &self.limit_reached)
+            .field("robots_disallowed", &self.robots_disallowed.len())
             .finish_non_exhaustive()
     }
 }
@@ -56,6 +60,7 @@ pub(super) fn crawled(site: &Site, crawl: Crawl) -> Result<Crawled, Error> {
         limit_reached,
         hint,
         metadata,
+        robots_disallowed,
         ..
     } = crawl;
     let inventory = Inventory::new(&site.start, pages);
@@ -65,6 +70,7 @@ pub(super) fn crawled(site: &Site, crawl: Crawl) -> Result<Crawled, Error> {
             inventory,
             limit: site.options.limit,
             limit_reached,
+            robots_disallowed,
             metadata,
         });
     }

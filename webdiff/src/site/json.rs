@@ -77,6 +77,9 @@ pub struct Site {
     /// True when the crawl stopped at `--limit`. Then the comparison is
     /// partial: a page that the crawl did not reach shows as missing or new.
     pub limit_reached: bool,
+    /// The number of URLs that the crawl found, and that `robots.txt` of the
+    /// site disallowed (f0022).
+    pub robots_disallowed: usize,
 }
 
 /// The options of the comparison.
@@ -295,6 +298,9 @@ pub struct Missing {
     /// The HTTP status of the expected URL. It is `null` when the crawl of
     /// the new site did not find the URL.
     pub status: Option<u16>,
+    /// True when the crawl of the new site found the expected URL, and
+    /// `robots.txt` of the new site disallowed it (f0022).
+    pub robots_disallowed: bool,
 }
 
 /// A page of the new site that no page of the old site maps to.
@@ -302,6 +308,11 @@ pub struct Missing {
 pub struct New {
     /// The URL of the page.
     pub url: String,
+    /// True when the crawl of the old site found the URL that maps to the
+    /// page, and `robots.txt` of the old site disallowed it (f0022).
+    pub robots_disallowed: bool,
+    /// That URL of the old site, or `null`.
+    pub old: Option<String>,
 }
 
 /// The content section of the report.
@@ -415,7 +426,9 @@ impl Report {
             other_hosts: crawled.inventory.other_hosts().len(),
             limit: crawled.limit,
             limit_reached: crawled.limit_reached.is_some(),
+            robots_disallowed: crawled.robots_disallowed.len(),
         };
+        let disallowed = &report.disallowed;
         let (old, new) = (&report.old, &report.new);
         let comparison = &report.comparison;
         let seo = &report.seo;
@@ -465,13 +478,19 @@ impl Report {
                         old: shown(missing.old.location()),
                         expected: shown(&missing.expected),
                         status: missing.status,
+                        robots_disallowed: disallowed.missing(missing),
                     })
                     .collect(),
                 new: comparison
                     .new
                     .iter()
-                    .map(|page| New {
-                        url: shown(page.location()),
+                    .map(|page| {
+                        let old = disallowed.new_page(page);
+                        New {
+                            url: shown(page.location()),
+                            robots_disallowed: old.is_some(),
+                            old: old.map(shown),
+                        }
                     })
                     .collect(),
                 seo: seo_section(seo),

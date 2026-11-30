@@ -1,0 +1,33 @@
+//! The result classes that make a comparison fail ([`FailClass`]).
+
+/// A result class that makes a comparison fail (see [`Options::fail_on`](super::Options::fail_on)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FailClass {
+    /// A page of the old site that does not exist on the new site.
+    Missing,
+    /// A page of the new site that no page of the old site maps to.
+    New,
+    /// An SEO result: a difference of a page pair, or a problem of the new
+    /// site.
+    Seo,
+    /// A content result: a page pair whose text changed below the threshold,
+    /// or a page of the new site with mojibake that its old page does not
+    /// have (f0010).
+    #[cfg(feature = "content")]
+    Content,
+}
+
+impl FailClass {
+    /// The name of the class in the report: `missing`, `new`, `seo`, or
+    /// `content`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::New => "new",
+            Self::Seo => "seo",
+            #[cfg(feature = "content")]
+            Self::Content => "content",
+        }
+    }
+}

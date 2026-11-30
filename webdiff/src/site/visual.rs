@@ -40,6 +40,10 @@ pub struct VisualCheck {
     /// The pages that get their screenshots at the same time, as
     /// [`Screenshots::parallel`].
     pub parallel: usize,
+    /// True to keep the images of each changed pair in the report
+    /// ([`VisualPair::images`]), for example to write them. A site-wide
+    /// change can change each pair, so the default is false.
+    pub images: bool,
 }
 
 impl Default for VisualCheck {
@@ -48,6 +52,7 @@ impl Default for VisualCheck {
             options: visual::Options::default(),
             threshold: DEFAULT_VISUAL_THRESHOLD,
             parallel: snapshot::DEFAULT_PARALLEL,
+            images: false,
         }
     }
 }
@@ -98,7 +103,8 @@ pub struct VisualPair {
     /// The reason when the pair has no comparison, for example a failed
     /// screenshot of the new page.
     pub error: Option<String>,
-    /// The images of a changed pair, else `None`.
+    /// The images of a changed pair with [`VisualCheck::images`], else
+    /// `None`.
     pub images: Option<Images>,
 }
 
@@ -144,21 +150,31 @@ pub(super) struct Prepared {
     baseline: Taken,
     threshold: f64,
     pace: Pace,
+    images: bool,
+}
+
+impl Prepared {
+    /// Stops Chrome, for a comparison that ends before the visual check.
+    pub(super) async fn close(self) {
+        self.browser.close().await;
+    }
 }
 
 /// Prepares the visual check of `settings`: it takes the screenshots out of
 /// the snapshot `old`, and starts Chrome with the widths and the hidden
-/// elements of the snapshot, and the access of `new`.
+/// elements of the snapshot, and the access of `new`. `new_snapshot` is
+/// true when the new site is a snapshot.
 ///
 /// # Errors
 ///
 /// Returns [`Error::Visual`] when the threshold is not from 0 to 1, when
 /// the old site is not a snapshot, when the snapshot has no screenshots,
-/// and when Chrome does not start.
+/// when the new site is a snapshot, and when Chrome does not start.
 pub(super) async fn prepare(
     settings: VisualCheck,
     old: Option<&mut Snapshot>,
     new: &Site,
+    new_snapshot: bool,
 ) -> Result<Prepared, Error> {
     let fail = |reason: &str| Error::Visual {
         reason: reason.to_owned(),
@@ -170,6 +186,12 @@ pub(super) async fn prepare(
                 settings.threshold
             ),
         });
+    }
+    // A snapshot of the new site has no live pages, and its host can be gone.
+    if new_snapshot {
+        return Err(fail(
+            "the screenshots need a live new site, not a snapshot. Give the URL of the new site",
+        ));
     }
     let old = old.ok_or_else(|| {
         fail("the screenshots need a snapshot of the old site with screenshots, as `snapshot:DIR`")
@@ -193,6 +215,7 @@ pub(super) async fn prepare(
         baseline,
         threshold: settings.threshold,
         pace,
+        images: settings.images,
     })
 }
 
@@ -222,6 +245,7 @@ pub(super) async fn run(
         baseline,
         threshold,
         pace,
+        images,
     } = prepared;
     let mut by_url: HashMap<String, Vec<(u32, Option<String>)>> = HashMap::new();
     for shot in &baseline.shots {
@@ -234,7 +258,9 @@ pub(super) async fn run(
         .matched
         .iter()
         .filter_map(|matched| {
-            let old = bare(matched.old.url.clone());
+            // The snapshot has a screenshot of the page itself, not of a URL
+            // that redirects to it, so the key is the location of the page.
+            let old = bare(matched.old.location().clone());
             let shots = by_url.get(old.as_str())?.clone();
             Some(Job {
                 name: Snapshot::shot_name(&old, old_origin),
@@ -262,7 +288,7 @@ pub(super) async fn run(
                         &job,
                         *width,
                         error.clone(),
-                        threshold,
+                        (threshold, images),
                         notify,
                     )
                     .await,
@@ -291,7 +317,7 @@ async fn pair(
     job: &Job,
     width: u32,
     error: Option<String>,
-    threshold: f64,
+    (threshold, keep): (f64, bool),
     notify: &Notify,
 ) -> VisualPair {
     let mut pair = VisualPair {
@@ -313,6 +339,11 @@ async fn pair(
     let old = match old {
         Ok(png) => png,
         Err(reason) => {
+            notify.send(Notice::ScreenshotFailed {
+                url: shown(&job.old),
+                width,
+                reason: reason.clone(),
+            });
             pair.error = Some(reason);
             return pair;
         }
@@ -335,7 +366,7 @@ async fn pair(
             let share = diff.share();
             pair.share = Some(share);
             pair.changed = share > threshold;
-            if pair.changed {
+            if pair.changed && keep {
                 pair.images = Some(Images {
                     old,
                     new,
@@ -343,9 +374,30 @@ async fn pair(
                 });
             }
         }
-        Err(error) => pair.error = Some(error.to_string()),
+        Err(error) => {
+            let reason = error.to_string();
+            notify.send(Notice::ScreenshotFailed {
+                url: shown(&job.new),
+                width,
+                reason: reason.clone(),
+            });
+            pair.error = Some(reason);
+        }
     }
     pair
+}
+
+/// `share`, from 0 to 1, in percent with `decimals` decimals. A changed pair
+/// rounds up and an other pair rounds down, so a shown value is never on
+/// the wrong side of the threshold.
+pub(crate) fn percent(share: f64, changed: bool, decimals: i32) -> f64 {
+    let scale = 10f64.powi(decimals);
+    let value = share * 100.0 * scale;
+    if changed {
+        value.ceil() / scale
+    } else {
+        value.floor() / scale
+    }
 }
 
 /// Writes the changed pairs and the pairs with no comparison into the text
@@ -359,7 +411,7 @@ pub(super) fn text(out: &mut String, results: &VisualResults) {
             shown(&pair.old),
             shown(&pair.new),
             pair.width,
-            pair.share.unwrap_or_default() * 100.0
+            percent(pair.share.unwrap_or_default(), true, 2)
         );
     }
     more(out, changed.len(), "visually changed page pair");
@@ -378,7 +430,7 @@ pub(super) fn text(out: &mut String, results: &VisualResults) {
             pair.error.as_deref().unwrap_or_default()
         );
     }
-    more(out, unchecked.len(), "page pair with no visual comparison");
+    more(out, unchecked.len(), "unchecked page pair");
 }
 
 /// `url` with no user name and no password.
@@ -420,6 +472,16 @@ mod tests {
             (results.count(), results.compared(), results.unchecked()),
             (1, 2, 1)
         );
+    }
+
+    #[test]
+    fn a_percent_is_on_the_side_of_its_verdict() {
+        // 0.10004 % is above the default threshold of 0.1 %.
+        assert!((percent(0.001_000_4, true, 2) - 0.11).abs() < 1e-9);
+        assert!((percent(0.001_000_4, true, 3) - 0.101).abs() < 1e-9);
+        assert!((percent(0.000_999, false, 3) - 0.099).abs() < 1e-9);
+        assert!((percent(1e-9, true, 2) - 0.01).abs() < 1e-9);
+        assert!((percent(0.0, false, 2)).abs() < 1e-12);
     }
 
     #[test]

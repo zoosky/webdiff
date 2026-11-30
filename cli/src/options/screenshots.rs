@@ -116,6 +116,8 @@ impl SiteScreenshotArgs {
             },
             threshold: self.visual_threshold / 100.0,
             parallel: DEFAULT_PARALLEL,
+            // The report keeps the images only to write them.
+            images: self.visual_diff.is_some(),
         })
     }
 }

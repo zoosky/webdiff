@@ -72,8 +72,14 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     if let Some(path) = &args.output {
         check_output_dir(path, "--output")?;
     }
+    if fail_on.contains(&FailClass::Visual) && !args.screenshots.screenshots {
+        return Err(
+            "--fail-on visual needs --screenshots, the visual check. With no check, no pair can fail."
+                .to_owned(),
+        );
+    }
     if let Some(dir) = &args.screenshots.visual_diff {
-        visual::prepare(dir)?;
+        visual::check(dir)?;
     }
     if let Some(path) = &args.content_diff {
         check_output_dir(path, "--content-diff")?;

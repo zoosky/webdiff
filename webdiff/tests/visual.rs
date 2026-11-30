@@ -695,12 +695,13 @@ async fn chrome_sends_the_user_agent_of_the_options() {
     assert_eq!(header(&page, "user-agent").as_deref(), Some("review-bot/1"));
 }
 
-/// A site of three pages for the visual check: `/`, `/a.html`, and
-/// `/b.html`, with the box of `b.html` in `color`.
+/// A site of four pages for the visual check: `/`, `/a.html`, `/b.html`,
+/// with the box of `b.html` in `color`, and `/c.html`, which only the link
+/// `/c` reaches, through a redirect.
 #[cfg(all(feature = "crawl", feature = "seo"))]
 fn three_pages(dir: &Path, name: &str, color: &str) -> FixtureServer {
     let index = "<!doctype html><html><body style=\"margin: 0\"><a href=\"/a.html\">a</a> \
-                 <a href=\"/b.html\">b</a></body></html>";
+                 <a href=\"/b.html\">b</a> <a href=\"/c\">c</a></body></html>";
     serve(
         dir,
         name,
@@ -708,6 +709,11 @@ fn three_pages(dir: &Path, name: &str, color: &str) -> FixtureServer {
             ("index.html", index),
             ("a.html", &page("#2563eb")),
             ("b.html", &page(color)),
+            ("c.html", &page("#f59e0b")),
+            (
+                "_routes.toml",
+                "[[redirect]]\nfrom = \"/c\"\nto = \"/c.html\"\nstatus = 301\n",
+            ),
         ],
         false,
     )
@@ -747,6 +753,7 @@ async fn the_visual_check_finds_the_changed_page_of_a_site() {
             sandbox: std::env::var_os("CI").is_none(),
             ..Options::default()
         },
+        images: true,
         ..VisualCheck::default()
     };
 
@@ -763,12 +770,14 @@ async fn the_visual_check_finds_the_changed_page_of_a_site() {
         .iter()
         .map(|pair| (pair.new.path(), pair.changed, pair.images.is_some()))
         .collect();
+    // `/c.html` has a screenshot, also though only `/c` links to it.
     assert_eq!(
         pairs,
         [
             ("/", false, false),
             ("/a.html", false, false),
-            ("/b.html", true, true)
+            ("/b.html", true, true),
+            ("/c.html", false, false),
         ]
     );
     assert_eq!(visual.pairs[0].share, Some(0.0));
@@ -819,4 +828,30 @@ async fn the_visual_check_needs_a_snapshot_with_screenshots() {
         .await
         .unwrap_err();
     assert!(error.to_string().contains("has no screenshots"), "{error}");
+
+    // The new site must be live.
+    let old = Snapshot::take(site()).run().await.unwrap();
+    let new = Snapshot::take(site()).run().await.unwrap();
+    let error = Check::new(old.site(), new.site(), Default::default())
+        .with_old_snapshot(old)
+        .with_new_snapshot(new)
+        .with_screenshots(check())
+        .run()
+        .await
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("need a live new site"),
+        "{error}"
+    );
+
+    // `fail_on` with `visual` needs the visual check.
+    let options = webdiff::site::Options {
+        fail_on: vec![webdiff::site::FailClass::Visual],
+        ..Default::default()
+    };
+    let error = Check::new(site(), site(), options).run().await.unwrap_err();
+    assert!(
+        error.to_string().contains("takes no screenshots"),
+        "{error}"
+    );
 }

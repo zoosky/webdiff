@@ -221,6 +221,27 @@ For step 1b, the user decided on 2026-11-30:
   and the HTML report has a section "Visual changes" with a filter.
 - `site/mod.rs` stayed below 500 lines: `Site` and `Options` moved into
   `site/options.rs`, and `ContentSettings` into `site/content.rs`.
+- The review of PR #65 found these problems, now fixed:
+  - `Report::to_html` failed in a build of the library with no feature
+    `visual`, also with the default features, because the template read a
+    field of that feature. The gate missed it: the CLI turns on `visual`
+    for the workspace build. The template now checks that the field is
+    defined, and the `test` job also runs the tests of the library alone,
+    with its default features.
+  - A matched page that the inventory keys by a URL that redirects got no
+    visual check. The check now uses the location of the old page, and the
+    snapshot takes the screenshots of the page locations, also of a page
+    that only a redirect reaches.
+  - With `--visual-diff` in the directory of the report, the link base was
+    empty, and the report had no links. It is now `./`. The link base keeps
+    a symbolic link of the path of the report, as a browser does.
+  - A new site from a snapshot, and `--fail-on visual` with no
+    `--screenshots`, are now errors.
+  - The images stay in memory only with `VisualCheck::images`, which
+    `--visual-diff` sets. Each pair with no comparison gives a notice. A
+    shown percent rounds to the side of its verdict. The directory of
+    `--visual-diff` comes after the comparison. Chrome stops on each error
+    of the comparison before the return.
 
 ## Next steps
 

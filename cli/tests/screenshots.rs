@@ -233,6 +233,21 @@ fn the_visual_check_of_the_site_command_needs_a_snapshot() {
         "{}",
         stderr(&output)
     );
+
+    // `--fail-on visual` with no check could never fail.
+    let output = webdiff(&[
+        "site",
+        "http://127.0.0.1:9/",
+        "http://127.0.0.1:9/",
+        "--fail-on",
+        "missing,visual",
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("--fail-on visual needs --screenshots"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[test]

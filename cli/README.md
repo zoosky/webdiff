@@ -247,8 +247,11 @@ page, so the check is for a regression of a site against an earlier state of its
 | `--visual-diff <DIR>` | Write the images of each changed pair into this directory: `NAME-old.png`, `NAME-new.png`, and `NAME-diff.png`. The diff image is the new screenshot in light gray, with each different pixel in red. The HTML report links to them |
 | `--chrome <PATH>`, `--no-chrome-sandbox` | As for `webdiff snapshot` |
 
-- The old site must be `snapshot:DIR` with screenshots. Chrome starts before the crawl, so a missing Chrome or a
-  snapshot with no screenshots stops the command before a request.
+- The old site must be `snapshot:DIR` with screenshots, and the new site a live site. Chrome starts before the
+  crawl, so a missing Chrome or a snapshot with no screenshots stops the command before a request.
+- `--fail-on visual` needs `--screenshots`, also in the project file. With no visual check, no pair could fail.
+- The images stay in memory only with `--visual-diff`, so a change of each page of a large site needs no
+  memory for them.
 - `NAME` is the name of the screenshot in the snapshot, with the width, for example
   `de-produkte_9e2b5f4a3c1d7e60_375`.
 - A pair with no comparison, for example because the new page does not load, gives a line on stderr, and the

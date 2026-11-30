@@ -225,7 +225,8 @@ element matched the main selector on a site. Their text comes from the whole pag
 aside.</p>
 {%- endif %}
 {%- include "_content.html.j2" %}
-{%- if page.visual %}
+{#- `page.visual` is not defined in a build with no feature `visual`. #}
+{%- if page.visual is defined and page.visual %}
 
 <section id="visual" class="class-visual" aria-labelledby="visual-title">
 <h2 id="visual-title">Visual changes</h2>

@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::site::visual::VisualResults;
+use crate::site::visual::{VisualResults, percent};
 use crate::utils::shown;
 
 /// The results of the visual check: each page pair at each width.
@@ -29,7 +29,8 @@ pub struct VisualPair {
     /// and `NAME-diff.png` of a changed pair, with `--visual-diff`.
     pub name: String,
     /// The share of different pixels, in percent with three decimals, or
-    /// `null` for a pair with no comparison.
+    /// `null` for a pair with no comparison. It rounds up for a changed pair,
+    /// and down for an other pair.
     pub percent: Option<f64>,
     /// True when `percent` is above the threshold.
     pub changed: bool,
@@ -38,15 +39,10 @@ pub struct VisualPair {
     pub error: Option<String>,
 }
 
-/// A share from 0 to 1 in percent, with three decimals.
-fn percent(share: f64) -> f64 {
-    (share * 100_000.0).round() / 1_000.0
-}
-
 /// The JSON section of `results`.
 pub(super) fn visual_section(results: &VisualResults) -> Visual {
     Visual {
-        threshold_percent: percent(results.threshold),
+        threshold_percent: (results.threshold * 100_000.0).round() / 1_000.0,
         compared: results.compared(),
         pairs: results
             .pairs
@@ -56,22 +52,10 @@ pub(super) fn visual_section(results: &VisualResults) -> Visual {
                 new: shown(&pair.new),
                 width: pair.width,
                 name: pair.name.clone(),
-                percent: pair.share.map(percent),
+                percent: pair.share.map(|share| percent(share, pair.changed, 3)),
                 changed: pair.changed,
                 error: pair.error.clone(),
             })
             .collect(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_share_is_a_percent_with_three_decimals() {
-        assert!((percent(0.001) - 0.1).abs() < 1e-12);
-        assert!((percent(0.123_456_7) - 12.346).abs() < 1e-12);
-        assert!((percent(1.0) - 100.0).abs() < 1e-12);
     }
 }

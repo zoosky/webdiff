@@ -12,7 +12,8 @@
   - `--fail-on visual` gives exit status 1 for a changed pair. The text, the JSON, and the HTML report give
     the results.
   - The library has `Check::with_screenshots`, `Report::visual`, `Report::set_visual_images`, the module
-    `site::visual`, and `FailClass::Visual`.
+    `site::visual`, and `FailClass::Visual`. `VisualCheck::images` keeps the images of the changed pairs.
+  - `--fail-on visual` needs `--screenshots`, and the new site must be live.
 - `webdiff snapshot --screenshots` saves a full-page screenshot of the HTML pages of the snapshot, in headless
   Chrome (f0012, step 1b).
   - `--widths` (default `375,768,1280`), `--hide`, `--screenshot-limit` (default 100 pages), `--chrome`, and

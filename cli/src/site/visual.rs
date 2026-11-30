@@ -3,7 +3,7 @@
 //! links of the HTML report to them.
 
 use std::fs;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use webdiff::site::Report;
@@ -17,34 +17,34 @@ const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'~');
 
-/// Makes the directory `dir` of `--visual-diff`, before the comparison, so a
-/// directory that cannot be made stops the command before a long crawl.
+/// Checks the directory `dir` of `--visual-diff` before the comparison: it
+/// must be a directory or not exist. [`write_images`] makes it after the
+/// comparison, so a command that stops early leaves no new directory.
 ///
 /// # Errors
 ///
-/// Returns a message for the user when `dir` is a file or a symbolic link,
-/// or cannot be made.
-pub fn prepare(dir: &Path) -> Result<(), String> {
-    if let Ok(meta) = fs::symlink_metadata(dir)
-        && !meta.is_dir()
-    {
-        return Err(format!(
+/// Returns a message for the user when `dir` is a file or a symbolic link.
+pub fn check(dir: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(dir) {
+        Ok(meta) if !meta.is_dir() => Err(format!(
             "--visual-diff {} is not a directory. Give a new or an existing directory.",
             dir.display()
-        ));
+        )),
+        _ => Ok(()),
     }
-    fs::create_dir_all(dir).map_err(|error| format!("--visual-diff {}: {error}", dir.display()))
 }
 
-/// Writes the images of each changed page pair of `report` into `dir`:
-/// `NAME-old.png`, `NAME-new.png`, and `NAME-diff.png`. An image replaces a
-/// file with its name, but not a symbolic link. It gives the number of
-/// written pairs.
+/// Writes the images of each changed page pair of `report` into `dir`, which
+/// it makes: `NAME-old.png`, `NAME-new.png`, and `NAME-diff.png`. An image
+/// replaces a file with its name, but not a symbolic link. It gives the
+/// number of written pairs.
 ///
 /// # Errors
 ///
-/// Returns a message for the user when an image cannot be written.
+/// Returns a message for the user when `dir` or an image cannot be written.
 pub fn write_images(dir: &Path, report: &Report) -> Result<usize, String> {
+    check(dir)?;
+    fs::create_dir_all(dir).map_err(|error| format!("--visual-diff {}: {error}", dir.display()))?;
     let Some(visual) = report.visual() else {
         return Ok(0);
     };
@@ -75,21 +75,48 @@ pub fn write_images(dir: &Path, report: &Report) -> Result<usize, String> {
 /// The start of the links of the HTML report to the images in `dir`: the
 /// path from the directory of the report file `output` (or the working
 /// directory for stdout) to `dir`, with `/` and percent-encoded segments,
-/// and a final `/`. For example `visual/` or `../images/visual/`.
+/// and a final `/`. For example `visual/`, `../images/visual/`, or `./`.
+///
+/// A browser resolves a link from the path of the report as it is, also
+/// through a symbolic link. So the paths are absolute, with `.` and `..`
+/// resolved as text, not with the links of the file system.
 ///
 /// # Errors
 ///
-/// Returns a message for the user when a path cannot be resolved.
+/// Returns a message for the user when the working directory is not known.
 pub fn link_base(dir: &Path, output: Option<&Path>) -> Result<String, String> {
-    let resolve = |path: &Path| {
-        fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()))
+    let absolute = |path: &Path| {
+        std::path::absolute(path)
+            .map(|path| lexical(&path))
+            .map_err(|error| format!("{}: {error}", path.display()))
     };
-    let target = resolve(dir)?;
+    let target = absolute(dir)?;
     let from = match output.and_then(Path::parent) {
-        Some(parent) if !parent.as_os_str().is_empty() => resolve(parent)?,
-        _ => resolve(Path::new("."))?,
+        Some(parent) if !parent.as_os_str().is_empty() => absolute(parent)?,
+        _ => absolute(Path::new("."))?,
     };
-    Ok(relative(&from, &target))
+    let link = relative(&from, &target);
+    Ok(if link.is_empty() {
+        "./".to_owned()
+    } else {
+        link
+    })
+}
+
+/// `path` with each `.` removed, and each `..` applied to the name before
+/// it, as a browser resolves a URL path.
+fn lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// The link from the directory `from` to the directory `to`, both absolute.
@@ -140,14 +167,31 @@ mod tests {
     }
 
     #[test]
-    fn the_link_base_of_a_report_on_stdout_starts_at_the_working_directory() {
+    fn the_link_base_keeps_a_symbolic_link_and_is_never_empty() {
         let dir = tempfile::tempdir().unwrap();
         let images = dir.path().join("visual");
-        prepare(&images).unwrap();
         let report = dir.path().join("report.html");
         assert_eq!(link_base(&images, Some(&report)).unwrap(), "visual/");
+        assert_eq!(link_base(dir.path(), Some(&report)).unwrap(), "./");
+        // `link` is a symbolic link to `/data/reports`. A browser opens
+        // `/home/u/link/report.html`, so the link goes from `/home/u/link`.
+        assert_eq!(
+            link_base(
+                Path::new("/home/u/visual"),
+                Some(Path::new("/home/u/link/./report.html"))
+            )
+            .unwrap(),
+            "../visual/"
+        );
+        assert_eq!(lexical(Path::new("/a/b/../c/./d")), PathBuf::from("/a/c/d"));
+    }
+
+    #[test]
+    fn a_file_is_not_a_directory_of_the_images() {
+        let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("file");
         fs::write(&file, "").unwrap();
-        assert!(prepare(&file).unwrap_err().contains("not a directory"));
+        assert!(check(&file).unwrap_err().contains("not a directory"));
+        assert!(check(&dir.path().join("new")).is_ok());
     }
 }

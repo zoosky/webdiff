@@ -9,27 +9,6 @@
 
 Web Diff (`webdiff`) is a tool for website migration, redesign verification.
 
-## Install
-
-With Homebrew, on macOS and Linux:
-
-```console
-brew install zoosky/tap/webdiff
-```
-
-Each GitHub release also has the binaries for macOS (ARM and Intel) and Linux (x86_64 and ARM, glibc), with a
-checksum, and a shell installer:
-
-```console
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/zoosky/webdiff/releases/latest/download/webdiff_cli-installer.sh | sh
-```
-
-To build it from the source, with the Rust toolchain of `rust-toolchain.toml`:
-
-```console
-cargo install --locked --git https://github.com/zoosky/webdiff webdiff_cli
-```
-
 ## Compare the pages of an old site and a new site
 
 `webdiff site` crawls two sites at the same time. For each page of the old site, it finds the URL of that page

@@ -7,7 +7,9 @@ authors = [
     "Zoo Sky <zoosky@gmail.com>"
 ]
 description = "The Swiss Army knife for website quality."
-license-file = "../LICENSE"
+# The SPDX name, as for the library. dist then takes the LICENSE of the
+# workspace root: with `license-file = "../LICENSE"`, it cannot copy it.
+license = "MIT"
 repository = "https://github.com/zoosky/webdiff"
 homepage = "https://github.com/zoosky/webdiff#readme"
 readme = "README.md"

@@ -1,6 +1,6 @@
 # webdiff - Web Diff
 
-Use webdiff as command line program. To install it, see [Install](../README.md#install).
+Use webdiff as command line program.
 
 ## Compare the page inventory of two sites
 

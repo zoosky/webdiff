@@ -66,6 +66,12 @@ The user decided on 2026-11-30:
 - **Package.** The CLI package has the name `webdiff_cli` now, because dist
   names the release archives after the package. The rename publishes
   nothing.
+- **Targets.** macOS ARM and Intel, and Linux x86_64 and ARM with glibc. The
+  Proposal also had Linux musl and Windows x86_64. They are not in step 1:
+  - spider links OpenSSL 3 on Linux (native-tls, and sqlx of its feature
+    `disk`), so a static musl build needs a vendored OpenSSL. The follow-up
+    f0025 removes OpenSSL from the build.
+  - Homebrew has no Windows, and no user asked for it.
 
 ## Step 1: the release binaries and the Homebrew formula
 
@@ -75,15 +81,27 @@ The user decided on 2026-11-30:
     `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, and
     `x86_64-unknown-linux-gnu`, each as `webdiff_cli-<target>.tar.xz` with
     a `.sha256`, and a shell installer.
-  - The CLI uses rustls with `aws-lc-sys`, so the Linux targets are glibc
-    builds on native runners. A static musl build needs more setup.
+  - The Linux targets are glibc builds on native runners. The binary links
+    OpenSSL 3 of the system, through spider. The runners get `libssl-dev`
+    and `pkg-config` (`[workspace.metadata.dist.dependencies.apt]`).
   - The `publish-homebrew-formula` job pushes `Formula/webdiff.rb` to the
     tap. It needs the secret `HOMEBREW_TAP_TOKEN` in `zoosky/webdiff`.
-  - On a pull request, the workflow runs only its `plan` job.
+  - `.github/scripts/dist-regen.sh` writes the workflow, as in yqr. It
+    sets the GitHub Actions bot as the committer of the formula push, in
+    place of "axo bot" of dist. `allow-dirty = ["ci"]` permits that change.
+  - The workflow does not run on a pull request (`pr-run-mode = "skip"`).
+    The `release` job of `ci.sh` checks the plan, and that the workflow
+    matches its config. Renovate ignores the workflow.
+  - One dry run with `pr-run-mode = "upload"` built the four archives on
+    PR #56 before the first tag.
   - The runners of yqr: `macos-15` for ARM macOS, and `ubuntu-26.04` for
     the jobs that build nothing.
-- The package `cli` has the name `webdiff_cli`, with a `homepage`.
-- `README.md` has an install section. AGENTS.md has the release steps.
+- The package `cli` has the name `webdiff_cli`, with a `homepage`, and
+  the dist name `webdiff` for the release notes. clap has the name
+  `webdiff`, so `webdiff --version` prints `webdiff X.Y.Z`.
+- AGENTS.md has the release steps, with a check of the secret
+  `HOMEBREW_TAP_TOKEN`. The install section of `README.md` comes with the
+  release PR of 0.2.0, because its commands work only after that release.
 
 ## Step 2: crates.io
 
@@ -95,7 +113,8 @@ The user decided on 2026-11-30:
 - [ ] `cargo install webdiff_cli` installs a `webdiff` binary of the new
       version.
 - [ ] A tag push creates a GitHub release with a binary and a checksum for
-      each target.
+      each target: `aarch64-apple-darwin`, `x86_64-apple-darwin`,
+      `aarch64-unknown-linux-gnu`, and `x86_64-unknown-linux-gnu`.
 - [ ] `brew install zoosky/tap/webdiff` installs the `webdiff` binary of
       the release.
 - [ ] The crates.io page of each crate shows the new author, and a repository

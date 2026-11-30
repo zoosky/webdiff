@@ -8,7 +8,9 @@
 # Always write the workflow with this script, never with `dist generate`
 # alone, and never by hand.
 set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"
+# The root of the sources, also in a copy with no .git (the release job of
+# ci.sh).
+cd "$(dirname "$0")/../.."
 
 # dist does not write a file of `allow-dirty`. So the script removes the
 # line for the write, and puts it back after it. `dist plan` needs the line,

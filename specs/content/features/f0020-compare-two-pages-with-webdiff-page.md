@@ -81,13 +81,17 @@ PR #73.
   crawl (`crawl::sitemap::client`). The client follows the redirects.
 - A body that is not UTF-8 is decoded with `auto_encoder` of spider, as
   the crawl decodes it.
+- The metadata and the text are compared only when both pages give a
+  2xx status and HTML (a `Content-Type` with `html`, as `is_html` of the
+  crawl). `utils::PageResponse` has the `content_type` for this.
 - The differences:
   - `status`: the two final statuses differ.
   - `redirect`: only one of the two pages redirects.
+  - `content_type`: both pages give a 2xx status, and only one is HTML.
   - `seo`: `seo::compare`, with a mapping of the old URLs: the old page
     itself maps to the new page, so a canonical link to itself is no
-    difference. An other URL of the old origin keeps its path on the new
-    origin.
+    difference. An other URL of the old origin goes through `UrlMapper`
+    with the `--map` rules and the `map` of the project file.
   - `content` (feature `content`): `content::compare` of the main texts,
     with the selectors and the threshold (default 0.95) of the project
     file. A text above the threshold but not the same gives a line, and is
@@ -97,13 +101,18 @@ PR #73.
   entry has the diff in the form of the JSON report of `webdiff site`
   (`site::json::content::content_diff`). The text of an SEO difference is
   the same as in `webdiff site` (`site::seo::describe`).
-- The CLI: `webdiff page <OLD> <NEW> [--format text|json] [--output
-  FILE]`. The old page gets the settings of `sites.old`, `--old-header`,
-  and `--old-cookie`. A difference gives exit status 1.
+- The CLI: `webdiff page <OLD> <NEW> [--map RULE]... [--format
+  text|json] [--output FILE]`. The old page gets the settings of
+  `sites.old`, its `basic_auth`, `--old-header`, and `--old-cookie`. A
+  difference gives exit status 1. When neither page gives a 2xx status,
+  the result is written, and the exit status is 2.
+- `webdiff page` does not read `robots.txt`, so the project file gives no
+  notice for `ignore_robots`. A failed request gives its cause.
 - `webdiff crawl <URL>` has the listing of b0024 (`cli/src/listing.rs`).
   The tests of the listing moved to `cli/tests/listing.rs`.
-- The gate also lints the library with `crawl,seo`: a test module of
-  b0025 did not compile with no `content` and no `visual`.
+- The gate also lints and documents the library with `crawl,seo`: a test
+  module of b0025 did not compile with no `content` and no `visual`, and
+  four doc links needed `content`.
 
 ## Acceptance criteria
 

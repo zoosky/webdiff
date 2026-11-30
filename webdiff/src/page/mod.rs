@@ -6,12 +6,13 @@
 //! - the HTTP status of the final response,
 //! - the redirect: a difference when only one page redirects,
 //! - the SEO metadata (f0009, [`seo::compare`]),
-//! - the main text (f0010, [`content::compare`](crate::content::compare)),
-//!   with the feature `content`.
+//! - the main text (f0010, `content::compare`), with the feature `content`.
 //!
-//! Each page gets the access of its [`Site`]: its headers, its cookies, the
-//! credentials of its URL, its mappings of hosts, and the guard of the
-//! crawl. [`PageReport`] gives the result as text or as JSON.
+//! The metadata and the text are compared only when both pages give a 2xx
+//! status and HTML. Each page gets the access of its [`Site`]: its headers,
+//! its cookies, the credentials of its URL, its mappings of hosts, and the
+//! guard of the crawl. The fetch does not read `robots.txt`: it requests
+//! only the two URLs. [`PageReport`] gives the result as text or as JSON.
 //!
 //! # Example
 //!
@@ -36,9 +37,10 @@ use url::Url;
 pub use report::{Fetched, PageReport};
 
 use crate::Error;
+use crate::crawl::NotStarted;
 use crate::crawl::credentials::{self, Access};
 use crate::crawl::sitemap::{self, Fetch};
-use crate::inventory::Normalizer;
+use crate::inventory::{MapRule, Normalizer, UrlMapper};
 use crate::regex::RegexSet;
 use crate::seo::{self, Metadata};
 use crate::site::Site;
@@ -48,6 +50,7 @@ use crate::utils::{Limits, fetch_page_html_raw_with, shown, shown_text};
 pub struct PageCheck {
     old: Site,
     new: Site,
+    rules: Vec<MapRule>,
     #[cfg(feature = "content")]
     selectors: (crate::content::Selectors, crate::content::Selectors),
     #[cfg(feature = "content")]
@@ -61,11 +64,22 @@ impl PageCheck {
         Self {
             old,
             new,
+            rules: Vec::new(),
             #[cfg(feature = "content")]
             selectors: Default::default(),
             #[cfg(feature = "content")]
             threshold: crate::site::content::DEFAULT_THRESHOLD,
         }
+    }
+
+    /// The rules that change the path of a URL of the old site, as in
+    /// `webdiff site` (f0005). The SEO comparison maps each URL of the
+    /// metadata of the old page on the old origin with them, for example
+    /// the `hreflang` link to an other page. With no rule, such a URL keeps
+    /// its path on the new origin.
+    pub fn with_rules(mut self, rules: impl IntoIterator<Item = MapRule>) -> Self {
+        self.rules.extend(rules);
+        self
     }
 
     /// The selectors of the main text of the old page and of the new page
@@ -89,17 +103,18 @@ impl PageCheck {
     }
 
     /// Fetches the two pages at the same time, and compares them. The
-    /// metadata and the text are compared only when both pages give a
-    /// body, with a 2xx status.
+    /// metadata and the text are compared only when both pages give a 2xx
+    /// status and HTML (a `Content-Type` with `html`), as the crawl reads
+    /// them only for HTML pages.
     ///
     /// # Errors
     ///
     /// Returns [`Error::NotHttp`] for a URL that is not an `http` or `https`
-    /// URL with a host, and [`Error::Page`] when the headers of a site are
-    /// not valid or the guard refuses its URL. Returns the errors of the
-    /// fetch, for example [`Error::Request`] when a page does not answer.
-    /// With the feature `content`, returns [`Error::Threshold`] for a
-    /// threshold that is not from 0 to 1.
+    /// URL with a host, and [`Error::Page`] when the headers of a site or
+    /// its patterns of `exclude` are not valid, or the guard refuses its
+    /// URL. Returns the errors of the fetch, for example [`Error::Request`]
+    /// when a page does not answer. With the feature `content`, returns
+    /// `Error::Threshold` for a threshold that is not from 0 to 1.
     pub async fn run(self) -> Result<PageReport, Error> {
         #[cfg(feature = "content")]
         if !(0.0..=1.0).contains(&self.threshold) {
@@ -112,12 +127,17 @@ impl PageCheck {
         let mut seo = Vec::new();
         #[cfg(feature = "content")]
         let mut content = None;
-        if let (Some(old_body), Some(new_body)) = (old_body, new_body) {
+        if let (Some(old_body), Some(new_body)) = (old_body, new_body)
+            && old.is_html()
+            && new.is_html()
+        {
             let (old_html, new_html) = (decode(&old_body), decode(&new_body));
             let old_metadata = Metadata::parse(old_html.as_bytes(), &old.location);
             let new_metadata = Metadata::parse(new_html.as_bytes(), &new.location);
             let normalizer = Normalizer::new();
-            let expected = |url: &Url| expected(url, &old.location, &new.location, &normalizer);
+            let mapper = UrlMapper::new(&new.location).with_rules(self.rules.iter().cloned());
+            let expected =
+                |url: &Url| expected(url, &old.location, &new.location, &mapper, &normalizer);
             seo = seo::compare(&old_metadata, &new_metadata, expected, &normalizer);
             #[cfg(feature = "content")]
             {
@@ -162,7 +182,8 @@ async fn fetch(site: &Site) -> Result<(Fetched, Option<Vec<u8>>), Error> {
     let access = Access::new(&site.options.headers, &site.options.cookies, basic)
         .map_err(|error| fail(error.to_string()))?;
     let fetch = Fetch::of(&site.options, access);
-    let exclude = RegexSet::new(&site.options.exclude).unwrap_or_else(|_| RegexSet::empty());
+    let exclude = RegexSet::new(&site.options.exclude)
+        .map_err(|error| fail(NotStarted::Exclude(error).to_string()))?;
     let (client, _guard) = sitemap::client(&url, &url, &fetch, &exclude, true)
         .await
         .map_err(fail)?;
@@ -179,6 +200,7 @@ async fn fetch(site: &Site) -> Result<(Fetched, Option<Vec<u8>>), Error> {
             url,
             location,
             status: response.status_code.as_u16(),
+            content_type: response.content_type,
         },
         response.content.map(|body| body.to_vec()),
     ))
@@ -195,22 +217,17 @@ fn decode(body: &[u8]) -> String {
 
 /// The URL on the site of `new` that `url`, a URL of the page `old`, maps
 /// to: `new` for the old page itself, so a canonical link of a page to
-/// itself is no difference. A URL on the origin of `old` keeps its path on
-/// the origin of `new`. An other URL stays as it is.
-fn expected(url: &Url, old: &Url, new: &Url, normalizer: &Normalizer) -> Url {
+/// itself is no difference. An other URL on the origin of `old` goes
+/// through `mapper`, the mapping of `webdiff site` to the origin of `new`.
+/// A URL on an other origin stays as it is.
+fn expected(url: &Url, old: &Url, new: &Url, mapper: &UrlMapper, normalizer: &Normalizer) -> Url {
     if normalizer.key(url) == normalizer.key(old) {
         return new.clone();
     }
     if url.origin() != old.origin() {
         return url.clone();
     }
-    let mut moved = url.clone();
-    // These calls fail only for a URL that cannot be a base, and `url` has
-    // the origin of an http page.
-    let _ = moved.set_scheme(new.scheme());
-    let _ = moved.set_host(new.host_str());
-    let _ = moved.set_port(new.port());
-    moved
+    mapper.map(url)
 }
 
 #[cfg(test)]
@@ -226,7 +243,9 @@ mod tests {
         let normalizer = Normalizer::new();
         let old = url("https://www.old.example/de/produkte/");
         let new = url("http://127.0.0.1:9000/de/products/");
-        let map = |text: &str| expected(&url(text), &old, &new, &normalizer);
+        let rule: MapRule = "/en/products/=/en/catalog/".parse().unwrap();
+        let mapper = UrlMapper::new(&new).with_rules([rule]);
+        let map = |text: &str| expected(&url(text), &old, &new, &mapper, &normalizer);
 
         // The old page itself, also as `/de/produkte` with no slash.
         assert_eq!(map("https://www.old.example/de/produkte"), new);
@@ -235,10 +254,31 @@ mod tests {
             map("https://www.old.example/de/"),
             url("http://127.0.0.1:9000/de/")
         );
+        // A rule of the mapping applies, as in `webdiff site`.
+        assert_eq!(
+            map("https://www.old.example/en/products/"),
+            url("http://127.0.0.1:9000/en/catalog/")
+        );
         // A URL of an other site stays.
         assert_eq!(
             map("https://cdn.example/a.png"),
             url("https://cdn.example/a.png")
+        );
+    }
+
+    #[tokio::test]
+    async fn an_exclude_pattern_that_is_not_valid_is_an_error() {
+        // The CLI checks the patterns itself, so only a caller of the
+        // library can give a pattern that is not valid.
+        let mut old = Site::new(url("http://127.0.0.1:9/about.html"));
+        old.options.exclude = vec!["(".to_owned()];
+        let new = Site::new(url("http://127.0.0.1:9/about.html"));
+
+        let error = PageCheck::new(old, new).run().await.unwrap_err();
+
+        assert!(
+            matches!(&error, Error::Page { reason, .. } if reason.contains("the patterns of `exclude` are not valid")),
+            "{error}"
         );
     }
 

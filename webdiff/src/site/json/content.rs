@@ -105,7 +105,6 @@ pub struct ContentFinding {
     pub after: String,
 }
 
-/// The content section of the report.
 /// The JSON form of the diff `diff` of two texts. The page comparison
 /// (`webdiff::page`, f0020) gives it too.
 pub(crate) fn content_diff(diff: &crate::content::Diff) -> ContentDiff {
@@ -136,6 +135,7 @@ pub(crate) fn content_diff(diff: &crate::content::Diff) -> ContentDiff {
     }
 }
 
+/// The content section of the report.
 pub(super) fn content_section(content: &crate::site::content::Results) -> Content {
     let pair = |change: &crate::site::content::PairChange| ContentPair {
         old: shown(&change.old),

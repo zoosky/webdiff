@@ -168,19 +168,6 @@ fn each_page_gets_the_basic_auth_of_its_url() {
 }
 
 #[test]
-fn a_page_that_cannot_be_reached_is_an_error() {
-    let closed = std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|listener| listener.local_addr())
-        .unwrap();
-    let url = format!("http://{closed}/");
-
-    let output = webdiff(&["page", &url, &url]);
-
-    assert_eq!(output.status.code(), Some(2));
-    assert!(output.stdout.is_empty());
-}
-
-#[test]
 fn the_old_flags_are_gone() {
     let output = webdiff(&[
         "page",
@@ -192,4 +179,117 @@ fn the_old_flags_are_gone() {
 
     assert_eq!(output.status.code(), Some(2));
     assert!(stderr(&output).contains("--url1"), "{}", stderr(&output));
+}
+
+#[test]
+fn a_page_that_is_not_html_is_not_parsed() {
+    let b = FixtureServer::start("site-b").unwrap();
+    let css = b.url_for("/style.css");
+
+    // Two pages that are not HTML: only the status and the redirect count.
+    let (code, json) = report(&css, &css);
+    assert_eq!(code, Some(0), "{json}");
+    assert_eq!(json["differences"], serde_json::json!([]));
+    assert!(
+        json["pages"]["new"]["content_type"]
+            .as_str()
+            .unwrap()
+            .starts_with("text/css"),
+        "{json}"
+    );
+    let output = webdiff(&["page", &css, &css]);
+    assert!(
+        stdout(&output).contains("note     neither page is HTML"),
+        "{}",
+        stdout(&output)
+    );
+
+    // An HTML page that became an other type is a difference, with no
+    // comparison of the metadata and the text.
+    let a = FixtureServer::start("site-a").unwrap();
+    let (code, json) = report(&a.url_for("/about.html"), &css);
+    assert_eq!(code, Some(1), "{json}");
+    assert_eq!(kinds(&json), ["content_type"], "{json}");
+}
+
+#[test]
+fn two_pages_with_no_2xx_status_are_an_error() {
+    let a = FixtureServer::start("site-a").unwrap();
+    let missing = a.url_for("/missing.html");
+
+    let output = webdiff(&["page", &missing, &missing, "--format", "json"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    // The report is written first.
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["pages"]["old"]["status"], 404);
+    assert!(
+        stderr(&output).contains("Neither page gives a 2xx status (HTTP 404 and HTTP 404)"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn the_project_file_gives_its_basic_auth_to_the_page_on_its_origin() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, staging) = (
+        FixtureServer::start("site-a").unwrap(),
+        FixtureServer::start("staging").unwrap(),
+    );
+    std::fs::write(
+        dir.path().join("webdiff.yml"),
+        format!(
+            "sites:\n  old:\n    url: {}/\n    crawl:\n      ignore_robots: true\n  new:\n    url: {}/\n    basic_auth:\n      user: review\n      password: fixture\n",
+            a.url(),
+            staging.url()
+        ),
+    )
+    .unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_webdiff"))
+        .args([
+            "--config",
+            "webdiff.yml",
+            "page",
+            &a.url_for("/about.html"),
+            &staging.url_for("/about.html"),
+            "--format",
+            "json",
+        ])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+
+    let json: Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|error| panic!("{error}: {}", stderr(&output)));
+    assert_eq!(json["pages"]["new"]["status"], 200, "{json}");
+    assert!(
+        staging
+            .requests()
+            .iter()
+            .all(|request| request.header("authorization").is_some())
+    );
+    assert!(!stdout(&output).contains("fixture"));
+    // `page` does not read robots.txt, so the setting for it gives no notice.
+    assert!(
+        !stderr(&output).contains("robots.txt"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_failed_request_gives_its_cause() {
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .unwrap();
+    let url = format!("http://{closed}/");
+
+    let output = webdiff(&["page", &url, &url]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let text = stderr(&output);
+    assert!(text.contains("failed: "), "{text}");
 }

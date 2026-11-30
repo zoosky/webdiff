@@ -168,8 +168,6 @@ fn problems(url: &Url, new: &Metadata, old: Option<&Metadata>) -> Vec<SiteProble
         .collect()
 }
 
-/// Writes one line for each of the first [`TEXT_LIST_LIMIT`] results into
-/// `out`.
 /// The text of the SEO difference `difference`, for example `title changed
 /// from "About us" to "About Example Shop"`. The page comparison
 /// (`webdiff::page`, f0020) gives it too.
@@ -203,6 +201,8 @@ pub(crate) fn describe(difference: &seo::Difference) -> String {
     }
 }
 
+/// Writes one line for each of the first [`TEXT_LIST_LIMIT`] results into
+/// `out`.
 pub(super) fn text(out: &mut String, results: &Results) {
     let mut lines = Vec::new();
     for entry in &results.differences {

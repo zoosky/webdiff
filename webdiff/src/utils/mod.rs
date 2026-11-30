@@ -40,6 +40,7 @@ impl Default for Limits {
 
 /// The response of a web page.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct PageResponse {
     /// The body of the page, for a success status (2xx). For an other
     /// status, `None`.
@@ -50,6 +51,9 @@ pub struct PageResponse {
     /// status, also for an error status. `None` when the final URL is the
     /// requested URL, also after redirects that lead back to it.
     pub final_url: Option<String>,
+    /// The `Content-Type` header of the response, or `None` when the
+    /// response has none or its value is not visible ASCII.
+    pub content_type: Option<String>,
 }
 
 /// The largest part of the body of an error status that the fetch reads and
@@ -122,6 +126,11 @@ pub async fn fetch_page_html_raw_with(
     })?;
     let status_code = response.status();
     let final_url = redirected(&requested, response.url());
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
     let mut stream = response.bytes_stream();
 
     if !status_code.is_success() {
@@ -139,6 +148,7 @@ pub async fn fetch_page_html_raw_with(
             content: None,
             status_code,
             final_url,
+            content_type,
         });
     }
 
@@ -163,6 +173,7 @@ pub async fn fetch_page_html_raw_with(
         content: Some(data.into()),
         status_code,
         final_url,
+        content_type,
     })
 }
 

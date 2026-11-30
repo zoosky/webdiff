@@ -705,7 +705,7 @@ Chrome runs the scripts of the pages, so take screenshots of sites that you trus
 ## Compare two pages
 
 ```bash
-webdiff page <OLD> <NEW> [--format text|json] [--output <FILE>]
+webdiff page <OLD> <NEW> [--map <RULE>]... [--format text|json] [--output <FILE>]
 ```
 
 `webdiff page` fetches two single pages, with no crawl of their sites, and compares them (f0020):
@@ -714,11 +714,19 @@ webdiff page <OLD> <NEW> [--format text|json] [--output <FILE>]
 |------------|------|
 | `status` | The two pages give different HTTP statuses, for example 200 and 404 |
 | `redirect` | Only one of the two pages redirects. The report gives the final URL of each page |
-| `seo` | A field of the SEO metadata differs, as in `webdiff site` (see [SEO metadata](#seo-metadata)). The canonical link of a page to itself is no difference |
+| `content_type` | Both pages give a 2xx status, and only one of them is HTML, for example a page that became a PDF |
+| `seo` | A field of the SEO metadata differs, as in `webdiff site` (see [SEO metadata](#seo-metadata)). The canonical link of a page to itself is no difference. The other URLs of the old site go through the `--map` rules and the `map` of the project file |
 | `content` | The main text changed below the threshold of the project file (default 0.95), as in `webdiff site` (see [Page content](#page-content)) |
 
-The metadata and the text are compared only when both pages give a 2xx status. A difference gives exit status
-1, and two equal pages give exit status 0. A page that cannot be fetched gives exit status 2.
+The metadata and the text are compared only when both pages give a 2xx status and HTML (a `Content-Type` with
+`html`). Two pages that are not HTML, for example two PDF files, are compared only by their status and their
+redirect.
+
+| Exit status | When |
+|-------------|------|
+| 0 | The pages have no difference |
+| 1 | The pages have a difference |
+| 2 | A page cannot be fetched, or neither page gives a 2xx status. Then webdiff has no page to compare. The result is written first |
 
 ```console
 $ webdiff page https://www.old.example/about.html https://www.new.example/about.html
@@ -729,15 +737,19 @@ content  the text changed, score 0.8108 (1 removed line)
 Differences: 3.
 ```
 
-`--format json` writes the JSON report. `pages` has the URL, the final URL (`location`), and the status of each
-page. `differences` has one entry for each difference, with its `kind` (`status`, `redirect`, `seo`, or
-`content`). An `seo` entry has `field`, `change`, `old_value`, and `new_value`. A `content` entry has `score`,
+`--format json` writes the JSON report. `pages` has the URL, the final URL (`location`), the status, and the
+`content_type` of each page. `differences` has one entry for each difference, with its `kind` (`status`,
+`redirect`, `content_type`, `seo`, or `content`). An `seo` entry has `field`, `change`, `old_value`, and `new_value`. A `content` entry has `score`,
 `threshold`, and the `diff` of the texts, as in the JSON report of `webdiff site`. Two equal pages give an empty
 list.
 
 The old page gets the settings of `sites.old` of the project file, and `--old-header` and `--old-cookie`. The
-new page gets those of `sites.new`, and `--header` and `--cookie`, as in `webdiff site`. The credentials in the
-URL of a page go to that page, and the guard of the crawl applies to each fetch.
+new page gets those of `sites.new`, and `--header` and `--cookie`, as in `webdiff site`:
+
+- The `basic_auth` of a site goes to a page on the origin of its `url`.
+- The credentials in the URL of a page go to that page.
+- The guard of the crawl applies to each fetch.
+- `webdiff page` does not read `robots.txt`. It requests only the two URLs that you give.
 
 Before f0020, `webdiff page --url1 <URL1>` listed the pages of a site. That list is now `webdiff crawl`, and
 `--url1` and `--url2` are gone.

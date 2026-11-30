@@ -17,6 +17,11 @@ pub enum Commands {
         /// The URL of the new page, with http or https.
         #[clap(value_parser = parse_site_url)]
         new: Url,
+        /// A rule that changes the path of the old URLs, in the form FROM=TO,
+        /// as for `webdiff site`. The SEO comparison maps the links of the
+        /// old page to other old pages with it, for example `hreflang`.
+        #[clap(long = "map", value_name = "RULE")]
+        map: Vec<MapRule>,
         /// The format of the result: a short text summary (the default), or
         /// the JSON report.
         #[clap(long, value_enum)]

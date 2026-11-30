@@ -19,12 +19,27 @@ pub struct Fetched {
     pub location: Url,
     /// The HTTP status of the final response.
     pub status: u16,
+    /// The `Content-Type` header of the final response, or `None`.
+    pub content_type: Option<String>,
 }
 
 impl Fetched {
     /// True when the page redirects to an other URL.
     pub fn redirects(&self) -> bool {
         self.location != self.url
+    }
+
+    /// True for a 2xx status.
+    pub fn success(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    /// True when the `Content-Type` of the page names HTML, as the crawl
+    /// checks it. A page with no `Content-Type` is not HTML.
+    pub fn is_html(&self) -> bool {
+        self.content_type
+            .as_deref()
+            .is_some_and(|kind| kind.to_ascii_lowercase().contains("html"))
     }
 }
 
@@ -70,6 +85,12 @@ impl PageReport {
         self.old.redirects() != self.new.redirects()
     }
 
+    /// True when both pages give a 2xx status and only one of them is HTML,
+    /// for example a page that became a PDF.
+    pub fn html_changed(&self) -> bool {
+        self.old.success() && self.new.success() && self.old.is_html() != self.new.is_html()
+    }
+
     /// True when the score of the text is below the threshold.
     #[cfg(feature = "content")]
     pub fn text_changed(&self) -> bool {
@@ -78,8 +99,8 @@ impl PageReport {
             .is_some_and(|comparison| comparison.score < self.threshold)
     }
 
-    /// The number of differences: the status, the redirect, each SEO field,
-    /// and the text.
+    /// The number of differences: the status, the redirect, the HTML, each
+    /// SEO field, and the text.
     pub fn differences(&self) -> usize {
         let text = {
             #[cfg(feature = "content")]
@@ -93,6 +114,7 @@ impl PageReport {
         };
         usize::from(self.status_changed())
             + usize::from(self.redirect_changed())
+            + usize::from(self.html_changed())
             + self.seo.len()
             + text
     }
@@ -101,6 +123,30 @@ impl PageReport {
     /// status 1.
     pub fn failed(&self) -> bool {
         self.differences() > 0
+    }
+
+    /// True when neither page gives a 2xx status. Then the comparison has no
+    /// page to compare, also when the statuses are the same, and the CLI
+    /// exits with status 2.
+    pub fn no_page(&self) -> bool {
+        !self.old.success() && !self.new.success()
+    }
+
+    /// The note of the text summary when the metadata and the text are not
+    /// compared and no difference says why: when neither page gives a 2xx
+    /// status, or when neither page is HTML.
+    fn note(&self) -> Option<String> {
+        if self.no_page() {
+            return Some("neither page gives a 2xx status, so webdiff compares no page".to_owned());
+        }
+        if self.old.success() && self.new.success() && !self.old.is_html() && !self.new.is_html() {
+            return Some(format!(
+                "neither page is HTML ({} and {}), so webdiff compares only the status and the redirect",
+                kind(&self.old),
+                kind(&self.new)
+            ));
+        }
+        None
     }
 
     /// The text summary: the two pages, one line for each difference, and
@@ -135,6 +181,21 @@ impl PageReport {
                 }
             );
         }
+        if self.html_changed() {
+            let (html, other, page) = if self.old.is_html() {
+                ("old", "new", &self.new)
+            } else {
+                ("new", "old", &self.old)
+            };
+            let _ = writeln!(
+                out,
+                "type     the {html} page is HTML, and the {other} page is not ({}). So webdiff does not compare the metadata and the text",
+                kind(page)
+            );
+        }
+        if let Some(note) = self.note() {
+            let _ = writeln!(out, "note     {note}");
+        }
         for difference in &self.seo {
             let _ = writeln!(out, "seo      {}", crate::site::seo::describe(difference));
         }
@@ -152,12 +213,14 @@ impl PageReport {
             } else {
                 let _ = writeln!(
                     out,
-                    "content  the text differs a little, score {} ({counts}). It is above the threshold {}, so it is no difference",
+                    "content  the text differs a little, score {} ({counts}). It is at or above the threshold {}, so it is no difference",
                     comparison.score, self.threshold
                 );
             }
         }
         match self.differences() {
+            // The note says that the comparison has no page.
+            0 if self.no_page() => {}
             0 => out.push_str("No difference.\n"),
             1 => out.push_str("Differences: 1.\n"),
             count => {
@@ -174,6 +237,7 @@ impl PageReport {
             url: shown(&page.url),
             location: shown(&page.location),
             status: page.status,
+            content_type: page.content_type.clone(),
         };
         let mut differences = Vec::new();
         if self.status_changed() {
@@ -186,6 +250,12 @@ impl PageReport {
             differences.push(Entry::Redirect {
                 old: shown(&self.old.location),
                 new: shown(&self.new.location),
+            });
+        }
+        if self.html_changed() {
+            differences.push(Entry::ContentType {
+                old: self.old.content_type.clone(),
+                new: self.new.content_type.clone(),
             });
         }
         for difference in &self.seo {
@@ -224,6 +294,13 @@ impl PageReport {
     }
 }
 
+/// The `Content-Type` of `page` for a line of the text summary.
+fn kind(page: &Fetched) -> String {
+    page.content_type
+        .clone()
+        .unwrap_or_else(|| "no Content-Type".to_owned())
+}
+
 /// The JSON report of a comparison of two pages.
 #[derive(Serialize)]
 struct Json {
@@ -253,12 +330,14 @@ struct Pages {
     new: Page,
 }
 
-/// One page: the requested URL, the final URL, and the status.
+/// One page: the requested URL, the final URL, the status, and the
+/// `Content-Type`.
 #[derive(Serialize)]
 struct Page {
     url: String,
     location: String,
     status: u16,
+    content_type: Option<String>,
 }
 
 /// One difference, with its kind.
@@ -269,6 +348,11 @@ enum Entry {
     Status { old: u16, new: u16 },
     /// Only one page redirects: the final URL of each page.
     Redirect { old: String, new: String },
+    /// Only one page is HTML: the `Content-Type` of each page.
+    ContentType {
+        old: Option<String>,
+        new: Option<String>,
+    },
     /// A field of the SEO metadata differs.
     Seo {
         field: &'static str,

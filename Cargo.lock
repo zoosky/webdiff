@@ -619,22 +619,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
-name = "cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "env_logger",
- "percent-encoding",
- "regex",
- "serde_json",
- "tempfile",
- "tokio",
- "webdiff",
- "webdiff-fixture-server",
- "yqr",
-]
-
-[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4649,6 +4633,22 @@ dependencies = [
  "tokio-stream",
  "tokio-util",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "webdiff_cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "env_logger",
+ "percent-encoding",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "webdiff",
+ "webdiff-fixture-server",
+ "yqr",
 ]
 
 [[package]]

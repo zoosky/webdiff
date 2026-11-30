@@ -19,6 +19,7 @@
 #   --msrv             the MSRV toolchain, from rust-version in the manifests
 #   --accent-version   the Accent CMS release of specs/.accent-version
 #   --nextest-version  the cargo-nextest version of .config/nextest.toml
+#   --dist-version     the dist version of the root Cargo.toml
 #   --target-dir JOB   the cargo target directory of JOB (empty: no cargo)
 #
 # The script installs nothing. When a tool is missing, or its version is not
@@ -34,7 +35,7 @@ cd "$ROOT" || exit 2
 WORKFLOW=".github/workflows/ci.yml"
 TMP="${TMPDIR:-/tmp}"
 TMP="${TMP%/}"
-JOBS="fmt clippy clippy-all-features test doc msrv specs"
+JOBS="fmt clippy clippy-all-features test doc msrv specs release"
 
 usage() {
     sed -n '2,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
@@ -97,6 +98,14 @@ accent_version() {
     local value
     value=$(tr -d '[:space:]' < specs/.accent-version 2>/dev/null)
     [ -n "$value" ] || { echo "ci.sh: specs/.accent-version is missing or empty" >&2; return 1; }
+    echo "$value"
+}
+
+# The dist version, from `cargo-dist-version` in the root Cargo.toml (f0016).
+dist_version() {
+    local value
+    value=$(sed -n 's/^cargo-dist-version *= *"\([^"]*\)".*/\1/p' Cargo.toml 2>/dev/null)
+    [ -n "$value" ] || { echo "ci.sh: Cargo.toml has no cargo-dist-version" >&2; return 1; }
     echo "$value"
 }
 
@@ -257,6 +266,42 @@ job_specs() {
     return "$rc"
 }
 
+# The release workflow of dist (f0016): the plan of its config, and a
+# workflow that matches the config. The job writes the workflow again with
+# .github/scripts/dist-regen.sh in a copy of the sources, so the other jobs
+# never see a change of Cargo.toml, and compares it with the workflow.
+job_release() {
+    local want have out rc
+    want=$(dist_version) || return 1
+    if ! command -v dist > /dev/null 2>&1; then
+        echo "dist is not installed. Install the pinned version $want:"
+        echo "  curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v$want/cargo-dist-installer.sh | sh"
+        return 1
+    fi
+    have=$(dist --version | awk '{print $2}')
+    if [ "$have" != "$want" ]; then
+        echo "dist is $have, but Cargo.toml pins $want. Install the pinned version:"
+        echo "  curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v$want/cargo-dist-installer.sh | sh"
+        return 1
+    fi
+    echo "dist: $have"
+    dist plan > /dev/null || return 1
+    out=$(mktemp -d "$TMP/webdiff-release.XXXXXX") || return 1
+    # The sources with no build output and no history.
+    tar --exclude './target*' --exclude './.git' --exclude './crawl-output' -cf - . | tar -xf - -C "$out"
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+        (cd "$out" && .github/scripts/dist-regen.sh > /dev/null)
+        rc=$?
+    fi
+    if [ "$rc" -eq 0 ] && ! diff -u .github/workflows/release.yml "$out/.github/workflows/release.yml"; then
+        echo "release.yml differs from its config. Write it again with .github/scripts/dist-regen.sh."
+        rc=1
+    fi
+    rm -rf "$out"
+    return "$rc"
+}
+
 # Run one job in a subshell, with the target directory of the job.
 run_job() {
     local job=$1 dir
@@ -343,6 +388,7 @@ while [ $# -gt 0 ]; do
         --msrv) msrv; exit ;;
         --accent-version) accent_version; exit ;;
         --nextest-version) nextest_version; exit ;;
+        --dist-version) dist_version; exit ;;
         --target-dir)
             [ $# -ge 2 ] || die "--target-dir needs a job name"
             is_job "$2" || die "unknown job: $2 (see --list)"

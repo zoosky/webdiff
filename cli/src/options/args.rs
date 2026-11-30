@@ -7,7 +7,7 @@ use clap::Parser;
 /// With options but no subcommand, clap gives a usage error, also with
 /// status 2 (b0007).
 #[derive(Parser, Clone)]
-#[clap(author, version, about, long_about = None, arg_required_else_help = true)]
+#[clap(name = "webdiff", author, version, about, long_about = None, arg_required_else_help = true)]
 pub struct Cli {
     /// Build main sub commands
     #[clap(subcommand)]

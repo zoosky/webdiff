@@ -1,14 +1,16 @@
 ---
 title: 'F0016: Release binaries and publish to crates.io'
 alias: f0016
-state: proposed
+state: in_progress
 priority: p3
 complexity: medium
 dependencies: [f0001, f0015]
 acceptance: []
 file_refs:
+  - Cargo.toml
   - cli/Cargo.toml
   - webdiff/Cargo.toml
+  - .github/workflows/release.yml
   - CHANGELOG.md
 related: [f0017]
 uid: 01a21f0e-67c1-7776-a8de-5027a09c8189
@@ -16,7 +18,7 @@ uid: 01a21f0e-67c1-7776-a8de-5027a09c8189
 
 # F0016: Release binaries and publish to crates.io
 
-**Status:** Proposed
+**Status:** In Progress. Step 1 (the release binaries and the Homebrew formula) is done (PR #56).
 **Priority:** P3
 **Dependencies:** f0001, f0015
 
@@ -47,11 +49,77 @@ crates.io on 2024-06-29. Since then:
 - After 0.2.0, consider a yank of 0.1.0. A yank stops new projects from
   selecting the version, but it does not delete the files.
 
+## Decisions
+
+The user decided on 2026-11-30:
+
+- **Homebrew.** webdiff gets a formula in the tap `zoosky/homebrew-tap`,
+  next to driller and yqr: `brew install zoosky/tap/webdiff`.
+- **Repository.** The owner makes `zoosky/webdiff` public before the first
+  release tag, as driller and yqr are. Homebrew downloads the binaries of a
+  GitHub release with no login.
+- **Tooling.** dist (cargo-dist), as in yqr. It generates the release
+  workflow, and pushes the formula to the tap.
+- **Release.** Version 0.2.0 with the binaries and the formula. The
+  crates.io publish comes in a later release, because a publish cannot be
+  undone.
+- **Package.** The CLI package has the name `webdiff_cli` now, because dist
+  names the release archives after the package. The rename publishes
+  nothing.
+- **Targets.** macOS ARM and Intel, and Linux x86_64 and ARM with glibc. The
+  Proposal also had Linux musl and Windows x86_64. They are not in step 1:
+  - On Linux, the build compiles openssl-sys (native-tls of spider, and
+    sqlx of its feature `disk`), so a static musl build needs a vendored
+    OpenSSL. The follow-up f0025 removes OpenSSL from the build.
+  - Homebrew has no Windows, and no user asked for it.
+
+## Step 1: the release binaries and the Homebrew formula
+
+- `[workspace.metadata.dist]` in the root `Cargo.toml` (dist 0.33.0, as
+  yqr) and `.github/workflows/release.yml`, which `dist generate` writes:
+  - A tag `vX.Y.Z` builds `webdiff` for `aarch64-apple-darwin`,
+    `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, and
+    `x86_64-unknown-linux-gnu`, each as `webdiff_cli-<target>.tar.xz` with
+    a `.sha256`, and a shell installer.
+  - The Linux targets are glibc builds on native runners. The runners get
+    `libssl-dev` and `pkg-config` (`[workspace.metadata.dist.dependencies.apt]`)
+    for the build of openssl-sys. The linker drops OpenSSL: the binaries of
+    the dry run link only `libc`, `libm`, `libgcc_s`, and the loader, and
+    need glibc 2.34 or newer.
+  - The `publish-homebrew-formula` job pushes `Formula/webdiff.rb` to the
+    tap. It needs the secret `HOMEBREW_TAP_TOKEN` in `zoosky/webdiff`.
+  - `.github/scripts/dist-regen.sh` writes the workflow, as in yqr. It
+    sets the GitHub Actions bot as the committer of the formula push, in
+    place of "axo bot" of dist. `allow-dirty = ["ci"]` permits that change.
+  - The workflow does not run on a pull request (`pr-run-mode = "skip"`).
+    The `release` job of `ci.sh` checks the plan, and that the workflow
+    matches its config. Renovate ignores the workflow.
+  - Two dry runs with `pr-run-mode = "upload"` built the four archives on
+    PR #56 before the first tag. The first one found that dist cannot copy
+    `license-file = "../LICENSE"`, so the CLI package has `license = "MIT"`,
+    as the library has.
+  - The runners of yqr: `macos-15` for ARM macOS, and `ubuntu-26.04` for
+    the jobs that build nothing.
+- The package `cli` has the name `webdiff_cli`, with a `homepage`, and
+  the dist name `webdiff` for the release notes. clap has the name
+  `webdiff`, so `webdiff --version` prints `webdiff X.Y.Z`.
+- AGENTS.md has the release steps, with a check of the secret
+  `HOMEBREW_TAP_TOKEN`. The install section of `README.md` comes with the
+  release PR of 0.2.0, because its commands work only after that release.
+
+## Step 2: crates.io
+
+- Publish `webdiff` and then `webdiff_cli`, and decide about the yank of
+  0.1.0.
+
 ## Acceptance criteria
 
 - [ ] `cargo install webdiff_cli` installs a `webdiff` binary of the new
       version.
 - [ ] A tag push creates a GitHub release with a binary and a checksum for
-      each target.
+      each target: `aarch64-apple-darwin`, `x86_64-apple-darwin`,
+      `aarch64-unknown-linux-gnu`, and `x86_64-unknown-linux-gnu`.
+- [ ] `brew install zoosky/tap/webdiff` installs the `webdiff` binary of
+      the release.
 - [ ] The crates.io page of each crate shows the new author, and a repository
       link that works or no repository link.

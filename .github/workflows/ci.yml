@@ -36,7 +36,7 @@ jobs:
       matrix:
         # ci.sh compares this line with `ci.sh --list` on each run, and fails
         # when they differ. Keep the list on one line.
-        job: [fmt, clippy, clippy-all-features, test, doc, msrv, specs]
+        job: [fmt, clippy, clippy-all-features, test, doc, msrv, specs, release]
     env:
       JOB: ${{ matrix.job }}
 
@@ -124,6 +124,14 @@ jobs:
             --version "$(.github/scripts/ci.sh --accent-version)" \
             --dir "$RUNNER_TEMP/accent"
           echo "$RUNNER_TEMP/accent" >> "$GITHUB_PATH"
+
+      # The installer of the dist release, as the Release workflow uses it.
+      # The version comes from the root Cargo.toml, which ci.sh checks too.
+      - name: Install the pinned dist (cargo-dist-version of Cargo.toml)
+        if: matrix.job == 'release'
+        run: |
+          version="$(.github/scripts/ci.sh --dist-version)"
+          curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/axodotdev/cargo-dist/releases/download/v$version/cargo-dist-installer.sh" | sh
 
       - name: Run the job
         run: .github/scripts/ci.sh "$JOB"

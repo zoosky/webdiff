@@ -124,7 +124,7 @@ crates:
 | Directory   | Package            | Purpose                                                              |
 |-------------|--------------------|----------------------------------------------------------------------|
 | `webdiff/`  | `webdiff`          | The library: the crawl and its guard (`crawl/`, feature `crawl`), the inventory comparison (`inventory/`), the redirect check and its report (`redirects/`, the list check with feature `crawl`), the SEO metadata (`seo/`, feature `seo`), the main text of a page and its comparison (`content/`, feature `content`), the site comparison and its report (`site/`, features `crawl` and `seo`, and its HTML templates in `site/templates/`, feature `html`), HTTP utilities (`utils/`), and the error type (`error.rs`) |
-| `cli/`      | `cli`              | The command-line program. The binary name is `webdiff`. It reads the arguments and the project file, crawls and compares with the library, and writes the output |
+| `cli/`      | `webdiff_cli`      | The command-line program. The binary name is `webdiff`. It reads the arguments and the project file, crawls and compares with the library, and writes the output |
 | `examples/` | `webdiff_examples` | Internal examples of the library (`crawl`, `site`), `publish = false` |
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
 | `bench/` | `webdiff-bench` | The benchmarks of the CLI and the library across releases, `publish = false`. See [Benchmarks](#benchmarks) |
@@ -145,16 +145,16 @@ feature alone.
 
 ```bash
 # CLI help
-cargo run -p cli -- --help
+cargo run -p webdiff_cli -- --help
 
 # Compare two pages
-cargo run -p cli -- page --url1 https://a.example --url2 https://b.example
+cargo run -p webdiff_cli -- page --url1 https://a.example --url2 https://b.example
 
 # Compare the page inventory of an old site and a new site
-cargo run -p cli -- site https://a.example https://b.example --map /de/produkte/=/de/products/
+cargo run -p webdiff_cli -- site https://a.example https://b.example --map /de/produkte/=/de/products/
 
 # Write a load test plan for driller from a crawl of the new site
-cargo run -p cli -- plan https://b.example --output benchmark.yml
+cargo run -p webdiff_cli -- plan https://b.example --output benchmark.yml
 
 # Examples (add --release for speed)
 cargo run --example crawl https://example.com
@@ -227,6 +227,7 @@ commands. Run the whole gate before each push:
 | `doc` | `cargo doc --workspace --no-deps`, with `RUSTDOCFLAGS=-D warnings`. Then the docs of the `webdiff` library with no default features, because a doc link to an item of a feature breaks them |
 | `msrv` | `cargo check --workspace --all-targets` on the toolchain that `rust-version` names (1.100.1). While `rust-version` and the development toolchain are the same version, it checks the same toolchain as `clippy` |
 | `specs` | `accent validate` and `accent build` of the specs site |
+| `release` | `dist plan` of the release config, and a check that `.github/workflows/release.yml` matches it (f0016). The job writes the workflow again in a copy of the sources |
 
 Each job uses its own cargo target directory when its settings differ (`target/`, `target-all-features/`,
 `target-msrv/`), so the jobs do not invalidate the cache of each other.
@@ -247,6 +248,9 @@ cargo nextest self update --version "$(.github/scripts/ci.sh --nextest-version)"
 # The Accent CMS release (specs/.accent-version). The first command installs accentup.
 cargo install accent --locked
 accentup install --version "$(.github/scripts/ci.sh --accent-version)" --force
+
+# dist (cargo-dist-version of the root Cargo.toml), for the release job
+curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/axodotdev/cargo-dist/releases/download/v$(.github/scripts/ci.sh --dist-version)/cargo-dist-installer.sh" | sh
 ```
 
 To add a job, add its name to `JOBS` and a `job_<name>` function in `ci.sh`, and add the name to the matrix
@@ -394,15 +398,32 @@ so keep it current with `rustup update nightly`. The skill lists the key crates 
 
 ## Versioning and release
 
+The release tooling is [dist](https://github.com/axodotdev/cargo-dist), as in yqr. Its config is
+`[workspace.metadata.dist]` in the root `Cargo.toml`. After a change of the config or of the dist version,
+run `.github/scripts/dist-regen.sh` to write `.github/workflows/release.yml` again:
+
+- Do not edit the workflow by hand, and do not run `dist generate` alone. The script also sets the
+  committer of the formula push to the GitHub Actions bot.
+- The workflow does not run on a pull request. The `release` job of the quality gate checks it.
+
 webdiff follows [SemVer 2.0.0](https://semver.org/). To prepare a release:
 
 1. Move the `## Unreleased` entries in `CHANGELOG.md` to a new `## X.Y.Z - YYYY-MM-DD` section.
-2. Bump `version` in `webdiff/Cargo.toml`, `cli/Cargo.toml`, and `examples/Cargo.toml`. Bump the version
-   of the `webdiff` dependency in `cli/Cargo.toml` too.
+2. Bump `version` in `webdiff/Cargo.toml`, `cli/Cargo.toml` (the package `webdiff_cli`), and
+   `examples/Cargo.toml`. Bump the version of the `webdiff` dependency in `cli/Cargo.toml` too.
 3. Run `cargo check` to update `Cargo.lock`.
 4. Commit with the message `chore: release vX.Y.Z` on a release branch, and merge it through a pull request.
-5. Tag the merge commit: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, then `git push origin vX.Y.Z`.
-6. The tag starts the Benchmark workflow. When it passes, commit its result file on a branch, and merge it
+5. Check that `zoosky/webdiff` has the secret `HOMEBREW_TAP_TOKEN`: `gh secret list --repo zoosky/webdiff`.
+   It is a fine-grained token with "Contents: Read and write" on `zoosky/homebrew-tap` only. With no
+   secret, the release has no formula.
+6. Tag the merge commit: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, then `git push origin vX.Y.Z`. The tag
+   starts the Release workflow (`.github/workflows/release.yml`, f0016):
+   - It builds the binaries of `webdiff_cli` with dist for macOS (ARM, Intel) and Linux (x86_64, ARM,
+     glibc), with a checksum each, and a shell installer.
+   - It makes the GitHub release, and pushes `Formula/webdiff.rb` to the tap `zoosky/homebrew-tap`.
+   - It needs a public repository, because Homebrew downloads the binaries with no login, and the secret
+     `HOMEBREW_TAP_TOKEN`, a token with write access to the tap.
+7. The tag starts the Benchmark workflow. When it passes, commit its result file on a branch, and merge it
    through a pull request:
 
    ```bash

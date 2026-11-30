@@ -9,3 +9,50 @@ members = [
     #"experiment"
 ]
 resolver = "3"
+
+# The profile of the release binaries of dist (f0016).
+[profile.dist]
+inherits = "release"
+lto = "thin"
+
+# The release of the binaries with dist (f0016), as for yqr: a tag vX.Y.Z
+# starts .github/workflows/release.yml, which `dist generate` writes from
+# this config. Do not edit the workflow by hand.
+[workspace.metadata.dist]
+allow-dirty = ["ci"]
+# The dist version of the workflow (Cargo.toml SemVer syntax).
+cargo-dist-version = "0.33.0"
+ci = "github"
+# A shell installer, and a formula for the tap.
+installers = ["shell", "homebrew"]
+# macOS on ARM and Intel, and Linux with glibc on Intel and ARM, each on a
+# native runner. The Linux binary needs glibc 2.34 or newer. The build
+# compiles openssl-sys (spider uses native-tls), but the linker drops it: the
+# binary of the dry run links no OpenSSL. A musl build needs more setup.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+]
+# The tap of zoosky's tools. The publish job needs the secret
+# HOMEBREW_TAP_TOKEN, a token with write access to it.
+tap = "zoosky/homebrew-tap"
+formula = "webdiff"
+publish-jobs = ["homebrew"]
+install-updater = false
+# The workflow does not run on a pull request. The job `release` of ci.sh
+# checks it. A dry run of the build on a pull request: set "upload".
+pr-run-mode = "skip"
+
+# The headers of OpenSSL for the build of openssl-sys on Linux: spider uses
+# native-tls and sqlx (its feature disk). The ARM runner has fewer packages.
+[workspace.metadata.dist.dependencies.apt]
+libssl-dev = "*"
+pkg-config = "*"
+
+# The runners, as for yqr: GitHub retired the macos-14 image that dist uses
+# for ARM macOS, and `global` runs the jobs that build nothing.
+[workspace.metadata.dist.github-custom-runners]
+aarch64-apple-darwin = "macos-15"
+global = "ubuntu-26.04"

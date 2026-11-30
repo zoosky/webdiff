@@ -1,12 +1,17 @@
 [package]
-name = "cli"
+# The binary is `webdiff` ([[bin]] below). The package has the name of the
+# crate on crates.io, and dist names the release archives after it (f0016).
+name = "webdiff_cli"
 version = "0.1.0"
 authors = [
     "Zoo Sky <zoosky@gmail.com>"
 ]
 description = "The Swiss Army knife for website quality."
-license-file = "../LICENSE"
+# The SPDX name, as for the library. dist then takes the LICENSE of the
+# workspace root: with `license-file = "../LICENSE"`, it cannot copy it.
+license = "MIT"
 repository = "https://github.com/zoosky/webdiff"
+homepage = "https://github.com/zoosky/webdiff#readme"
 readme = "README.md"
 
 documentation = "https://docs.rs/webdiff"
@@ -29,6 +34,11 @@ percent-encoding = "2"
 # each node for an error, and the syntax diagnostics. No features: the
 # library only, with no CLI and no JSON Schema stack.
 yqr = { version = "0.15", default-features = false }
+
+# The name of the app in the release notes and the shell installer of dist
+# (f0016). The archives keep the name of the package.
+[package.metadata.dist]
+display-name = "webdiff"
 
 [[bin]]
 name = "webdiff"

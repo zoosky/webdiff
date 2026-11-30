@@ -302,3 +302,16 @@ fn depth_does_not_stop_the_start_url() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(paths(&sites.old), ["/a/b/two.html"], "{stderr}");
 }
+
+#[test]
+fn the_version_names_the_command() {
+    // The package is `webdiff_cli`, but the command is `webdiff` (f0016).
+    let output = Command::new(env!("CARGO_BIN_EXE_webdiff"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!("webdiff {}\n", env!("CARGO_PKG_VERSION"))
+    );
+}

@@ -18,7 +18,7 @@ uid: 01a21f0e-67c0-72d2-9f51-79f6d45eb2db
 
 # F0011: Check the links and assets of the new site
 
-**Status:** Done. Step 1 (the internal links and the assets) is in PR #54, and step 2 (`--check-external`) is done.
+**Status:** Done. Step 1 (the internal links and the assets) is in PR #54, and step 2 (`--check-external`) is in PR #55.
 **Priority:** P3
 **Dependencies:** f0004
 

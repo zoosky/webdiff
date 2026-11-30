@@ -78,7 +78,9 @@ impl Files {
 
 /// The files of the site at `start`, the URL that the user gave. `origin` is
 /// where the crawl landed: the files are there. `options` are the options of
-/// the site, for its headers, its cookies, and its addresses.
+/// the site, for its headers, its cookies, and its addresses. The two files
+/// are read at the same time, but one after the other with a concurrency
+/// of 1.
 pub(super) async fn read(start: &Url, origin: &Url, options: &Options, notify: &Notify) -> Files {
     let mut base = origin.clone();
     base.set_path("/");
@@ -101,10 +103,14 @@ pub(super) async fn read(start: &Url, origin: &Url, options: &Options, notify: &
     else {
         return Files::default();
     };
-    let (robots, sitemap) = tokio::join!(
-        sitemap::robots(&robots_url, start, &fetch, &exclude),
-        sitemap::listing(&sitemap_url, start, &fetch, &exclude)
-    );
+    let robots = sitemap::robots(&robots_url, start, &fetch, &exclude);
+    let sitemap = sitemap::listing(&sitemap_url, start, &fetch, &exclude);
+    // With a concurrency of 1, the site gets 1 request at a time (b0020).
+    let (robots, sitemap) = if options.concurrency > 1 {
+        tokio::join!(robots, sitemap)
+    } else {
+        (robots.await, sitemap.await)
+    };
     let robots = match robots {
         Ok(file) => {
             if let File::Unavailable(status) = file {

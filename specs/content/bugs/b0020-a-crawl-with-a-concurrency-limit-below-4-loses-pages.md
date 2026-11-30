@@ -2,10 +2,10 @@
 title: 'B0020: A crawl with a concurrency limit below 4 loses pages'
 uid: 01a22631-c2dc-7368-acc4-a8ff61db310f
 alias: b0020
-state: open
+state: resolved
 priority: p3
 affects: cli
-fixed_in: ""
+fixed_in: 'PR #62'
 file_refs:
   - webdiff/src/crawl/mod.rs
   - webdiff/src/crawl/options.rs
@@ -16,11 +16,11 @@ related: [b0013, f0008]
 
 # B0020: A crawl with a concurrency limit below 4 loses pages
 
-**Status:** Open. Since PR #47, a crawl needs 2 or more. A limit of 1 waits
-for a release of `spider` with spider-rs/spider#461.
-**Priority:** P3. `--concurrency` refuses the values that lose pages, so no
-result is wrong. But a small server cannot get a crawl of 1 request at a
-time.
+**Status:** Resolved (2026-11-30, PR #62). `spider` 2.54.3 has spider-rs/spider#461,
+and a crawl accepts a concurrency of 1.
+**Priority:** P3. Until the fix, `--concurrency` refused the values that
+lose pages, so no result was wrong. But a small server could not get a
+crawl of 1 request at a time.
 **Affects:** the crawl of `webdiff site`, `webdiff page`, and the crawl
 source of `webdiff redirects`
 **Date:** 2026-11-29
@@ -99,9 +99,26 @@ f0015, and they did not come back.
   links wait in `stream`. With 2 or more permits, a free permit takes the
   next link of `stream` before the last task ends. The probes agree. A
   limit of 1 stays refused, and the message names spider-rs/spider#460.
-- **Next step.** When a release of `spider` has the fix, update `spider`,
-  set `MIN_CONCURRENCY` to 1, and add a test with a limit of 1 on the site
-  of 10 leaf pages. Then this bug is resolved.
+- **Resolution.** `spider` 2.54.3 (2026-11-30) has spider-rs/spider#461,
+  and spider-rs/spider#462 keeps the links that wait for a permit in each
+  crawl loop.
+  webdiff makes 2.54.3 the minimum version of `spider` in
+  `webdiff/Cargo.toml`, and sets `MIN_CONCURRENCY` to 1:
+  - `--concurrency 1` and `crawl.concurrency: 1` of the project file now
+    crawl, and 0 stays an error.
+  - With 1, `webdiff site` also reads `robots.txt` and the sitemap of a
+    site one after the other, so each site gets 1 request at a time.
+  - The fixture server counts the most requests that it handled at the
+    same time (`most_in_flight`).
+- **Tests.**
+  - The 10 leaf pages: three crawls with a limit of 1 find each page, with
+    1 request at a time. A crawl with 4 has more, so the count works. With
+    `spider` 2.54.2, the first crawl finds 2 of 11 pages.
+  - The generated site of 1,000 articles: a crawl with 1 finds the same
+    pages as with 16, with 1 request at a time. So does `webdiff site
+    --concurrency 1` on both generated sites.
+  - The project file with `concurrency: 1` crawls the fixture sites with 1
+    request at a time to each site.
 
 ## A resume in webdiff (not used)
 

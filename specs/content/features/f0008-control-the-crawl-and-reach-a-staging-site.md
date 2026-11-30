@@ -75,16 +75,15 @@ time (`crawl::CONCURRENCY` in `cli/src/crawl/mod.rs`). Without a limit, the
 crawl opened a new TCP connection for almost each request.
 `--concurrency <N>` makes the limit a setting:
 
-- The default stays 16. A crawl needs 2 or more: it refuses a smaller
-  value with exit status 2 (b0020). The minimum was 4 until PR #47. The
-  redirect check of `webdiff redirects` has no crawl, so it accepts 1 or
-  more.
+- The default stays 16. A crawl needs 1 or more: it refuses 0 with exit
+  status 2. The minimum was 4 until PR #47, and 2 until PR #62, when
+  `spider` 2.54.3 fixed the loss of pages with 1 (b0020).
 - The limit applies to each crawl. `webdiff site` crawls two sites at the
   same time, so it sends up to N requests to each host, and 2 × N in total.
 - The collector of the CLI loses no page: it collects each page in a
   callback of `spider`, in the crawl task of the page, with no channel
-  (b0012). But with N = 1, `spider` 2.54.2 can stop before it reaches each
-  page (b0020, spider-rs/spider#460).
+  (b0012). With N = 1, `spider` 2.54.2 could stop before it reached each
+  page (b0020, spider-rs/spider#460). `spider` 2.54.3 fixes it.
 - With a limit of N, a crawl opens about N connections for each site. b0013
   measured 4, 16 to 17, and 69 to 72 connections for N = 4, 16, and 64.
 - With N = 1, `spider` 2.54.2 crawled only 22 of the 1,021 pages of a
@@ -156,9 +155,9 @@ The user decided these points after the review of PR #29, on 2026-11-29:
       gives the counts of `generated::generate`.
 - [x] `--concurrency 0` exits with status 2 and an error message.
 - [x] `--concurrency 1` crawls all pages of the generated sites, or exits
-      with status 2 and an error message. It exits with status 2: with 1,
-      `spider` 2.54.2 can lose pages (b0020). The minimum was 4 until
-      PR #47.
+      with status 2 and an error message. Since PR #62 it crawls all pages,
+      with 1 request at a time to each site (b0020). Until then it exited
+      with status 2.
 - [x] A crawl with `--limit 10` sends no more than 10 page requests (b0005,
       tested with `--limit 2`).
 - [x] `--resolve` reaches a fixture host name that has no DNS entry

@@ -21,11 +21,10 @@ pub const USER_AGENT: &str = concat!("webdiff/", env!("CARGO_PKG_VERSION"));
 /// `cli/tests/large_site.rs` uses this value.
 pub const CONCURRENCY: usize = 16;
 
-/// The smallest [`Options::concurrency`] of a crawl. With a limit of 1,
-/// `spider` 2.54.2 can end a crawl before it requests each page: when the
-/// one running page adds no new link, the other links of its batch are lost
-/// (b0020, spider-rs/spider#460).
-pub const MIN_CONCURRENCY: usize = 2;
+/// The smallest [`Options::concurrency`] of a crawl: 1 request at a time.
+/// Before `spider` 2.54.3, a limit of 1 could end a crawl before it
+/// requested each page, so the minimum was 2 (b0020, spider-rs/spider#460).
+pub const MIN_CONCURRENCY: usize = 1;
 
 /// The options of the crawl of one site. Its `Debug` form shows no value of
 /// a header or a cookie.

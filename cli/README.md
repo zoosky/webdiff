@@ -380,7 +380,7 @@ source of the old URLs gets the options of the old site, and the check gets thos
 | `--depth <N>` | The crawl requests no URL with more than N path segments, except the start URL. `--depth 2` crawls `/blog/post.html`, but not `/blog/2024/post.html`. 0 means no limit, and the default is 25 |
 | `-b`, `--exclude <REGEX>` | The crawl does not request a URL that matches the regular expression, for example `/private/`. This applies to the links and to the redirects. Give the option one time for each expression. A pattern that matches a start URL is an error. `--blacklist-url` is the old name, and it stays as an alias |
 | `--include <REGEX>` | The crawl requests only the URLs that match one of the regular expressions, and the start URL. Give the option one time for each expression. `--exclude` applies first |
-| `--concurrency <N>` | The crawl of each site sends at most N requests at the same time. The default is 16. A crawl needs 2 or more. See the note below |
+| `--concurrency <N>` | The crawl of each site sends at most N requests at the same time, 1 or more. The default is 16. See the note below |
 | `--user-agent <TEXT>` | The `User-Agent` header of each request. The default is `webdiff/<version>`. A control character, for example a line break, is an error |
 | `--ignore-robots` | The crawl does not read `robots.txt`. Use it only for a site that you operate. See the note below |
 | `--from-sitemap` | The crawl also requests the URLs of `/sitemap.xml` of the start origin, and the links of their pages. So it finds the pages that no link reaches |
@@ -426,9 +426,8 @@ disallowed links of each site. The HTML report has the same marks. A marked page
 operate, `--ignore-robots` disables the respect for `robots.txt`, so the crawl requests the page.
 
 `webdiff site` crawls the two sites at the same time, so it sends up to 2 × N requests in total. A low
-`--concurrency` is polite to a small server, and a high value finishes a large site sooner. With 1, a crawl
-of `spider` 2.54.2 can stop before it reaches each page (b0020). So a crawl refuses 1. The redirect check of
-`webdiff redirects` accepts 1 or more.
+`--concurrency` is polite to a small server, and a high value finishes a large site sooner. With 1, the crawl
+sends 1 request at a time.
 
 `--from-sitemap` runs a second crawl after the first one. It starts from the URLs of the sitemap that the
 first crawl did not reach. The sitemap is `/sitemap.xml` of the origin where the start page landed, for

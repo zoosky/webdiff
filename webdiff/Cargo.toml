@@ -61,7 +61,9 @@ minijinja = { version = "3", optional = true, default-features = false, features
 # `dns_cache` gives the DNS cache that the guard of the crawl wraps (b0014).
 # `regex` makes the blacklist of spider a set of regular expressions, for the
 # links that the crawl must not follow (b0019).
-spider = { version = "2", optional = true, features = ["headers", "dns_cache", "regex"] }
+# 2.54.3 or later: an older spider loses pages with a concurrency of 1, and
+# crawl::MIN_CONCURRENCY is 1 (b0020, spider-rs/spider#461).
+spider = { version = "2.54.3", optional = true, features = ["headers", "dns_cache", "regex"] }
 # The proxy matcher of reqwest, so the guard of the crawl knows the proxy
 # hosts (b0014), and its URI type.
 hyper-util = { version = "0.1", optional = true, features = ["client-proxy", "client-proxy-system"] }

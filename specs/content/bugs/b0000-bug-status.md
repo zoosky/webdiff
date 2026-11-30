@@ -12,7 +12,6 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 
 | ID | Title | Affects |
 |----|-------|---------|
-| [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | (P3) A crawl with a concurrency limit below 4 loses pages | cli |
 
 ## Closed
 
@@ -42,3 +41,4 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0018](b0018-cargo-test-warns-about-unused-dependencies-of-webdiff-bench.md) | cargo test warns about unused dependencies of webdiff-bench | [PR #43](https://github.com/zoosky/webdiff/pull/43) |
 | [b0022](b0022-the-library-warns-about-an-unused-serde-with-only-the-seo-feature.md) | The library warns about an unused serde with only the seo feature | [PR #46](https://github.com/zoosky/webdiff/pull/46) |
 | [b0023](b0023-the-sitemap-run-of-from-sitemap-reads-the-start-url-before-its-redirect.md) | The sitemap run of from_sitemap reads the start URL before its redirect | [PR #51](https://github.com/zoosky/webdiff/pull/51) |
+| [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | A crawl with a concurrency limit below 4 loses pages | [PR #62](https://github.com/zoosky/webdiff/pull/62) |

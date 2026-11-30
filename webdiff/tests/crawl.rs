@@ -104,9 +104,9 @@ async fn a_crawl_that_ignores_robots_txt_has_no_disallowed_url() {
 }
 
 #[test]
-fn a_crawl_with_a_low_concurrency_does_not_start() {
+fn a_crawl_with_a_concurrency_of_0_does_not_start() {
     let options = Options {
-        concurrency: 1,
+        concurrency: 0,
         ..Options::default()
     };
 
@@ -118,13 +118,14 @@ fn a_crawl_with_a_low_concurrency_does_not_start() {
         Error::NotStarted { url, reason } => {
             // The URL of the error hides the password.
             assert_eq!(url, "https://review:***@staging.example/");
-            assert!(matches!(reason, NotStarted::Concurrency { min: 2 }));
+            assert!(matches!(reason, NotStarted::Concurrency { min: 1 }));
         }
         other => panic!("{other:?}"),
     }
 }
 
-/// A site whose start page links to ten pages with no links (b0020).
+/// A site whose start page links to ten pages with no links (b0020). Each
+/// response waits 30 ms, so the requests of a crawl with no limit overlap.
 fn leaves(dir: &std::path::Path) -> FixtureServer {
     let root = dir.join("leaves");
     std::fs::create_dir_all(&root).unwrap();
@@ -141,25 +142,27 @@ fn leaves(dir: &std::path::Path) -> FixtureServer {
     std::fs::write(root.join("index.html"), index).unwrap();
     let options = webdiff_fixture_server::Options {
         sites_dir: dir.to_path_buf(),
+        delay: std::time::Duration::from_millis(30),
         ..Default::default()
     };
     FixtureServer::start_with("leaves", options).unwrap()
 }
 
 #[tokio::test]
-async fn a_crawl_with_a_concurrency_limit_of_2_requests_each_page() {
-    // With 1, spider 2.54.2 ends the crawl after the first page with no
-    // links, and loses the other links of the batch (b0020,
-    // spider-rs/spider#460). With 2 or more, a task runs while the batch
-    // waits, so no link is lost.
+async fn a_crawl_with_a_concurrency_limit_of_1_requests_each_page() {
+    // With 1, spider 2.54.2 ended the crawl after the first page with no
+    // links, and lost the other links of the batch (b0020,
+    // spider-rs/spider#460). spider 2.54.3 keeps them. A limit of 4 shows
+    // that the count of the requests at the same time works.
     let dir = tempfile::tempdir().unwrap();
     let server = leaves(dir.path());
-    let options = Options {
-        concurrency: 2,
-        ..Options::default()
-    };
 
-    for _ in 0..3 {
+    for concurrency in [1, 1, 1, 4] {
+        server.clear_requests();
+        let options = Options {
+            concurrency,
+            ..Options::default()
+        };
         let crawl = Crawler::new(&server.url_for("/"), &options)
             .unwrap()
             .run()
@@ -170,12 +173,17 @@ async fn a_crawl_with_a_concurrency_limit_of_2_requests_each_page() {
         let expected: Vec<String> = std::iter::once("/".to_owned())
             .chain((0..10).map(|page| format!("/p{page}.html")))
             .collect();
-        assert_eq!(paths, expected);
+        assert_eq!(paths, expected, "concurrency {concurrency}");
+        if concurrency == 1 {
+            assert_eq!(server.most_in_flight(), 1);
+        } else {
+            assert!(server.most_in_flight() > 1, "{}", server.most_in_flight());
+        }
     }
 }
 
 #[tokio::test]
-async fn a_large_crawl_with_a_concurrency_limit_of_2_is_complete() {
+async fn a_large_crawl_with_a_concurrency_limit_of_1_is_complete() {
     use webdiff_fixture_server::generated::{self, OLD};
 
     let dir = tempfile::tempdir().unwrap();
@@ -201,9 +209,11 @@ async fn a_large_crawl_with_a_concurrency_limit_of_2_is_complete() {
         urls
     };
 
-    let two = urls(2).await;
+    let one = urls(1).await;
+    let in_flight = old.most_in_flight();
     let default = urls(16).await;
 
-    assert!(two.len() >= expected.old_pages, "{}", two.len());
-    assert_eq!(two, default);
+    assert!(one.len() >= expected.old_pages, "{}", one.len());
+    assert_eq!(one, default);
+    assert_eq!(in_flight, 1);
 }

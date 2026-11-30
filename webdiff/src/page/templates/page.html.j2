@@ -66,6 +66,8 @@ webdiff {{ tool.version }}</p>
 {%- endfor %}
 </tbody>
 </table>
+{%- elif page.no_page %}
+<p>The two pages give the same status. webdiff has no page to compare.</p>
 {%- else %}
 <p>No difference.</p>
 {%- endif %}

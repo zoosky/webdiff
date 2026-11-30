@@ -84,14 +84,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     if let Some(path) = &args.content_diff {
         check_output_dir(path, "--content-diff")?;
         // The page would replace the report in the same file.
-        if let Some(output) = &args.output
-            && same_path(output, path)
-        {
-            return Err(format!(
-                "--output and --content-diff name the same file {}. Give two files.",
-                path.display()
-            ));
-        }
+        two_files(args.output.as_ref(), path)?;
     }
     // Each site has its own options. The credentials of the command line
     // are for the new site (f0008).
@@ -185,6 +178,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     };
     write_result(args.output.as_ref(), &rendered)?;
     if let Some(path) = &args.content_diff {
+        two_files(args.output.as_ref(), path)?;
         let page = report
             .content_html()
             .map_err(|error| crawl::error_message(&error))?;
@@ -268,12 +262,68 @@ pub(crate) fn check_output_dir(path: &std::path::Path, option: &str) -> Result<(
     }
 }
 
-/// True when `a` and `b` are the same path, after each is made absolute
-/// against the current directory.
+/// True when `a` and `b` name the same file: the same existing file, or
+/// the same name in the same directory after `..` and the symbolic links of
+/// the directories are resolved.
+///
+/// A file that does not exist yet can have an other spelling of the same
+/// name, for example on a file system that ignores the case. So check the
+/// second file again with [`two_files`] before it is written.
 pub(crate) fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
-    match (std::path::absolute(a), std::path::absolute(b)) {
-        (Ok(a), Ok(b)) => a == b,
+    if same_file(a, b) {
+        return true;
+    }
+    // The directory of each file exists (see `check_output_dir`).
+    let resolved = |path: &std::path::Path| {
+        let absolute = std::path::absolute(path).ok()?;
+        let name = absolute.file_name()?.to_owned();
+        let dir = std::fs::canonicalize(absolute.parent()?).ok()?;
+        Some(dir.join(name))
+    };
+    match (resolved(a), resolved(b)) {
+        (Some(a), Some(b)) => a == b,
         _ => a == b,
+    }
+}
+
+/// True when `a` and `b` are the same existing file, also through an other
+/// spelling of its name or a symbolic link.
+fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (std::fs::metadata(a), std::fs::metadata(b)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+            (Ok(a), Ok(b)) => a.as_os_str().eq_ignore_ascii_case(b.as_os_str()),
+            _ => false,
+        }
+    }
+}
+
+/// Checks that `--output` and `--content-diff` name two files, so the
+/// content diff page does not replace the report. Call it before the run,
+/// and again before the content diff page is written: then the report
+/// exists, and an other spelling of its name is the same file.
+///
+/// # Errors
+///
+/// Returns a message for the user when the two options name the same file.
+pub(crate) fn two_files(
+    output: Option<&PathBuf>,
+    content_diff: &std::path::Path,
+) -> Result<(), String> {
+    match output {
+        Some(output) if same_path(output, content_diff) => Err(format!(
+            "--output and --content-diff name the same file {}. Give two files.",
+            content_diff.display()
+        )),
+        _ => Ok(()),
     }
 }
 

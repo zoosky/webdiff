@@ -12,7 +12,14 @@
 //! status and HTML. Each page gets the access of its [`Site`]: its headers,
 //! its cookies, the credentials of its URL, its mappings of hosts, and the
 //! guard of the crawl. The fetch does not read `robots.txt`: it requests
-//! only the two URLs. [`PageReport`] gives the result as text or as JSON.
+//! only the two URLs.
+//!
+//! [`PageReport`] gives the result in these forms:
+//!
+//! - a text summary ([`PageReport::text`]),
+//! - the JSON report ([`PageReport::to_json`]),
+//! - with the feature `html`, the HTML report (`PageReport::to_html`) and
+//!   the content diff page of the texts (`PageReport::content_html`).
 //!
 //! # Example
 //!

@@ -91,6 +91,9 @@
 
 ### Fixed
 
+- `webdiff site --content-diff` no longer replaces the report of `--output` when the two options name the same
+  file in other spellings, for example `sub/../report.json`, a link, or another case of the name on macOS. The
+  command then stops with exit status 2, and the report stays.
 - The notices with a count give the singular for 1 (b0025).
   - The robots notice says "robots.txt of ORIGIN disallows 1 URL that the crawl found, so the crawl did not
     request it".

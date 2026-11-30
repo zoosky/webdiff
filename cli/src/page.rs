@@ -12,7 +12,7 @@ use crate::crawl;
 use crate::options::Cli;
 use crate::options::sub_command::SiteFormat;
 use crate::project::{self, Project};
-use crate::site::{check_output_dir, entries, same_path, write_result};
+use crate::site::{check_output_dir, entries, two_files, write_result};
 
 /// The output of the `page` command.
 pub struct Files<'a> {
@@ -36,11 +36,12 @@ pub struct Files<'a> {
 ///
 /// # Errors
 ///
-/// Returns a message for the user, for exit status 2: when an output file
-/// cannot be written, or `--output` and `--content-diff` name the same
-/// file, when a page cannot be fetched, when the options of a site are not
-/// valid, or when neither page gives a 2xx status. In the last case, the
-/// result is written first.
+/// Returns a message for the user, for exit status 2, in these cases:
+///
+/// - An output file cannot be written.
+/// - `--output` and `--content-diff` name the same file.
+/// - A page cannot be fetched, or the options of a site are not valid.
+/// - Neither page gives a 2xx status. Then the result is written first.
 pub async fn dispatch(
     project: &Project,
     cli: &Cli,
@@ -54,12 +55,7 @@ pub async fn dispatch(
     if let Some(path) = files.content_diff {
         check_output_dir(path, "--content-diff")?;
         // The page would replace the report in the same file.
-        if files.output.is_some_and(|output| same_path(output, path)) {
-            return Err(format!(
-                "--output and --content-diff name the same file {}. Give two files.",
-                path.display()
-            ));
-        }
+        two_files(files.output, path)?;
     }
     // The `basic_auth` of a site of the project file goes to a page on the
     // origin of the site, as for `redirects.host` (f0008).
@@ -97,6 +93,7 @@ pub async fn dispatch(
     };
     write_result(files.output, &rendered)?;
     if let Some(path) = files.content_diff {
+        two_files(files.output, path)?;
         let page = report
             .content_html()
             .map_err(|error| crawl::error_message(&error))?;

@@ -743,14 +743,17 @@ Differences: 3.
 - `differences` has one entry for each difference, with its `kind` (`status`, `redirect`, `content_type`, `seo`,
   or `content`). An `seo` entry has `field`, `change`, `old_value`, and `new_value`. A `content` entry has
   `score` and `threshold`. Two equal pages give an empty list.
-- `content` has the comparison of the texts, also of a text that differs only a little: `score`, `threshold`,
-  `changed` (true for a difference), `old_source` and `new_source` (`main` or `body`), `truncated`, and the
-  `diff`, as in the JSON report of `webdiff site`. It is `null` when webdiff did not compare the texts.
+- `content` has the comparison of the texts. It is `null` when webdiff did not compare the texts. It also has a
+  text that differs only a little. Its fields:
+  - `score` and `threshold`.
+  - `changed`: true for a difference.
+  - `old_source` and `new_source`: `main` or `body`.
+  - `truncated`, and the `diff`, as in the JSON report of `webdiff site`.
 
 `--format html` writes the HTML report: one self-contained page with the two pages, the differences, and the
-diff of the texts. `--content-diff FILE` writes only the diff of the texts as an HTML page, also for a text that
-differs only a little, as `webdiff site --content-diff` does for a site. `--output` and `--content-diff` must
-name two files.
+diff of the texts. `--content-diff FILE` writes only the diff of the texts as an HTML page. It also shows a text
+that differs only a little, as `webdiff site --content-diff` does for a site. `--output` and `--content-diff`
+must name two files.
 
 The old page gets the settings of `sites.old` of the project file, and `--old-header` and `--old-cookie`. The
 new page gets those of `sites.new`, and `--header` and `--cookie`, as in `webdiff site`:

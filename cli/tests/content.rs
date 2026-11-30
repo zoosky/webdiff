@@ -135,6 +135,30 @@ fn the_report_and_the_page_cannot_be_the_same_file() {
 }
 
 #[test]
+fn the_report_and_the_page_cannot_be_the_same_file_through_a_parent_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    let output = webdiff_in(
+        dir.path(),
+        &[
+            "site",
+            "http://127.0.0.1:9/",
+            "http://127.0.0.1:9/",
+            "--output",
+            "report.json",
+            "--content-diff",
+            "sub/../report.json",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("--output and --content-diff name the same file"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
 fn the_project_file_gives_the_selectors_and_the_threshold() {
     let old = FixtureServer::start("site-a").expect("start site-a");
     let new = FixtureServer::start("site-b").expect("start site-b");

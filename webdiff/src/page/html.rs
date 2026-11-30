@@ -33,7 +33,8 @@ struct Facts {
     /// True when neither page gives a 2xx status.
     no_page: bool,
     /// The note of the comparison as a sentence, or `None`. It says why
-    /// webdiff did not compare the metadata and the text.
+    /// webdiff did not compare the metadata and the text. With no 2xx page,
+    /// the summary says why, so the note is `None`.
     note: Option<String>,
     /// The limit of the lines of a diff.
     max_diff_lines: usize,
@@ -54,9 +55,9 @@ impl PageReport {
         render("page.html.j2", None, &self.page_data())
     }
 
-    /// The content diff page: the score and the diff of the texts, also of a
-    /// text that differs only a little, as `webdiff site --content-diff`
-    /// gives them for a site.
+    /// The content diff page: the score and the diff of the texts. It also
+    /// shows a text that differs only a little. `webdiff site
+    /// --content-diff` gives the same page for a site.
     ///
     /// # Errors
     ///
@@ -73,7 +74,10 @@ impl PageReport {
             page: Facts {
                 differences: self.differences(),
                 no_page: self.no_page(),
-                note: self.note().map(|note| sentence(&note)),
+                note: self
+                    .note()
+                    .filter(|_| !self.no_page())
+                    .map(|note| sentence(&note)),
                 max_diff_lines: MAX_DIFF_LINES,
                 max_text_kib: MAX_TEXT_BYTES / 1024,
             },
@@ -171,11 +175,15 @@ mod tests {
 
         let html = report.to_html().unwrap();
 
-        assert!(html.contains("The comparison has no page"), "{html}");
+        // The summary says it one time, and the differences do not say
+        // "No difference."
+        assert_eq!(html.matches("2xx status").count(), 2, "{html}");
         assert!(
-            html.contains("Neither page gives a 2xx status, so webdiff compares no page."),
+            html.contains("The comparison has no page: neither page gives a 2xx status."),
             "{html}"
         );
+        assert!(html.contains("webdiff has no page to compare."), "{html}");
+        assert!(!html.contains("No difference."), "{html}");
         assert!(
             html.contains("webdiff compares the texts only when"),
             "{html}"

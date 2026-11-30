@@ -2,6 +2,9 @@
 //! ([`super::Report::content_html`], f0010) and the HTML report
 //! ([`super::Report::to_html`], f0014).
 //!
+//! The environment also has the templates of a comparison of two pages
+//! (`crate::page`, f0020), so all pages share the style and the diff table.
+//!
 //! The templates are MiniJinja 3, embedded in the binary. They read the data
 //! of the JSON report ([`super::json`]) and the facts of the page, and they
 //! compute nothing, as f0003 defines. So the JSON report and each page show

@@ -30,10 +30,15 @@
 //! # }
 //! ```
 
+#[cfg(feature = "html")]
+mod html;
+mod json;
 mod report;
 
 use url::Url;
 
+#[cfg(feature = "content")]
+pub use report::Content;
 pub use report::{Fetched, PageReport};
 
 use crate::Error;
@@ -145,7 +150,12 @@ impl PageCheck {
                     crate::content::Text::extract(old_html.as_bytes(), &self.selectors.0);
                 let new_text =
                     crate::content::Text::extract(new_html.as_bytes(), &self.selectors.1);
-                content = Some(crate::content::compare(&old_text, &new_text));
+                content = Some(Content {
+                    comparison: crate::content::compare(&old_text, &new_text),
+                    old_source: old_text.source(),
+                    new_source: new_text.source(),
+                    truncated: old_text.truncated() || new_text.truncated(),
+                });
             }
         }
         Ok(PageReport {

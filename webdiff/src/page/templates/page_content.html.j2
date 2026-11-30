@@ -1,0 +1,30 @@
+{#- The content diff page of a comparison of two pages (f0020): only the
+    text section of the HTML report, as `webdiff site --content-diff` gives
+    the text sections of a site comparison.
+
+    The template reads the data of the JSON report and computes nothing
+    (f0003). MiniJinja escapes each value. The page has inline CSS and loads
+    nothing. -#}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="webdiff {{ tool.version }}">
+<title>Text changes: {{ pages.old.url }} and {{ pages.new.url }}</title>
+{% include "_style.html.j2" %}
+</head>
+<body>
+<header>
+<h1>Text changes</h1>
+{#- The URLs are text, not links: a URL with credentials shows `***` in
+    place of its password, and a link would send it. #}
+<p class="meta">Old page: {{ pages.old.url }}<br>
+New page: {{ pages.new.url }}<br>
+webdiff {{ tool.version }}</p>
+</header>
+<main>
+{% include "_page_text.html.j2" %}
+</main>
+</body>
+</html>

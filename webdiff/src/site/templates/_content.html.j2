@@ -20,27 +20,7 @@
 {%- if pair.old_source == "main" %} its main element{% else %} the whole page{% endif %}, and the text of the new page from
 {%- if pair.new_source == "main" %} its main element{% else %} the whole page{% endif %}.
 {%- if pair.truncated %} A text was longer than {{ page.max_text_kib }} KiB, so the comparison has only its first part.{% endif %}</p>
-<table class="diff">
-<thead><tr><th class="number" scope="col">Old</th><th class="number" scope="col">New</th><th class="kind" scope="col">Change</th><th scope="col">Text</th></tr></thead>
-{%- for hunk in pair.diff.hunks %}
-<tbody>
-{%- for line in hunk %}
-<tr class="{{ line.kind }}"><td class="number">{{ line.old_line or "" }}</td><td class="number">{{ line.new_line or "" }}</td><td class="kind">
-{%- if line.kind == "removed" %}removed{% elif line.kind == "added" %}added{% endif -%}
-</td><td class="text">
-{%- for span in line.spans -%}
-{%- if span.changed and line.kind == "removed" %}<del>{{ span.text }}</del>
-{%- elif span.changed %}<ins>{{ span.text }}</ins>
-{%- else %}{{ span.text }}{% endif -%}
-{%- endfor -%}
-</td></tr>
-{%- endfor %}
-</tbody>
-{%- endfor %}
-</table>
-{%- if pair.diff.truncated %}
-<p class="note">The diff has more than {{ page.max_diff_lines }} lines. The page shows its first {{ page.max_diff_lines }} lines.</p>
-{%- endif %}
+{%- with diff = pair.diff %}{% include "_diff.html.j2" %}{% endwith %}
 </article>
 {%- else %}
 <p>{{ empty }}</p>

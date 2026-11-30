@@ -43,7 +43,7 @@ mod disallowed;
 mod fail;
 mod files;
 #[cfg(feature = "html")]
-mod html;
+pub(crate) mod html;
 pub(crate) mod json;
 pub mod links;
 mod notice;

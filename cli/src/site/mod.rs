@@ -270,7 +270,7 @@ pub(crate) fn check_output_dir(path: &std::path::Path, option: &str) -> Result<(
 
 /// True when `a` and `b` are the same path, after each is made absolute
 /// against the current directory.
-fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
+pub(crate) fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
     match (std::path::absolute(a), std::path::absolute(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,

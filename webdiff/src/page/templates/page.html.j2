@@ -1,0 +1,76 @@
+{#- The HTML report of a comparison of two pages (f0020): one self-contained
+    page.
+
+    The template reads the data of the JSON report and the facts of the page,
+    and computes nothing (f0003). MiniJinja escapes each value, because the
+    text and the URLs come from the fetched pages. The page has inline CSS,
+    no script, and loads nothing. -#}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="webdiff {{ tool.version }}">
+<title>Page comparison: {{ pages.old.url }} and {{ pages.new.url }}</title>
+{% include "_style.html.j2" %}
+</head>
+<body>
+<header>
+<h1>Page comparison</h1>
+{#- The URLs are text, not links: a URL with credentials shows `***` in
+    place of its password, and a link would send it. #}
+<p class="meta">Old page: {{ pages.old.url }}<br>
+New page: {{ pages.new.url }}<br>
+webdiff {{ tool.version }}</p>
+</header>
+<main>
+<section id="summary" aria-labelledby="summary-title">
+<h2 id="summary-title">Summary</h2>
+{%- if page.no_page %}
+<p class="status fails">The comparison has no page: neither page gives a 2xx status.</p>
+{%- elif failed %}
+<p class="status fails">The pages differ: {{ page.differences }} {% if page.differences == 1 %}difference{% else %}differences{% endif %}.</p>
+{%- else %}
+<p class="status passes">The pages have no difference.</p>
+{%- endif %}
+{%- if page.note %}
+<p class="note">{{ page.note }}</p>
+{%- endif %}
+<table class="results">
+<thead><tr><th scope="col">Page</th><th scope="col">Requested URL</th><th scope="col">Final URL</th><th class="count" scope="col">Status</th><th scope="col">Content-Type</th></tr></thead>
+<tbody>
+{%- for side, fetched in [["Old", pages.old], ["New", pages.new]] %}
+<tr><td>{{ side }}</td><td>{{ fetched.url }}</td><td>{{ fetched.location }}</td><td class="count">{{ fetched.status }}</td><td>{{ fetched.content_type or "none" }}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</section>
+<section id="differences" aria-labelledby="differences-title">
+<h2 id="differences-title">Differences</h2>
+{%- if differences %}
+<table class="results">
+<thead><tr><th scope="col">Check</th><th scope="col">Detail</th><th scope="col">Old page</th><th scope="col">New page</th></tr></thead>
+<tbody>
+{%- for difference in differences %}
+{%- if difference.kind == "status" %}
+<tr><td>Status</td><td></td><td>HTTP {{ difference.old }}</td><td>HTTP {{ difference.new }}</td></tr>
+{%- elif difference.kind == "redirect" %}
+<tr><td>Redirect</td><td>only one page redirects; the final URLs</td><td>{{ difference.old }}</td><td>{{ difference.new }}</td></tr>
+{%- elif difference.kind == "content_type" %}
+<tr><td>Content-Type</td><td>only one page is HTML</td><td>{{ difference.old or "none" }}</td><td>{{ difference.new or "none" }}</td></tr>
+{%- elif difference.kind == "seo" %}
+<tr><td>SEO</td><td>{{ difference.field }}: {{ difference.change | replace("_", " ") }}</td><td>{{ difference.old_value or "" }}</td><td>{{ difference.new_value or "" }}</td></tr>
+{%- elif difference.kind == "content" %}
+<tr><td>Text</td><td><a href="#text">score {{ difference.score }}, below the threshold {{ difference.threshold }}</a></td><td></td><td></td></tr>
+{%- endif %}
+{%- endfor %}
+</tbody>
+</table>
+{%- else %}
+<p>No difference.</p>
+{%- endif %}
+</section>
+{% include "_page_text.html.j2" %}
+</main>
+</body>
+</html>

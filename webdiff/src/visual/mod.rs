@@ -8,7 +8,9 @@
 //!
 //! - [`Browser`] drives Chrome through the Chrome DevTools Protocol. It takes
 //!   a screenshot of the whole page at a viewport width, after the network
-//!   is idle, with the hidden elements of [`Options::hide`].
+//!   is idle, with the hidden elements of [`Options::hide`]. Each screenshot
+//!   has its own browser context, so no cookie or cache of an earlier page
+//!   changes it.
 //! - [`compare`] compares two screenshots, with a tolerance for
 //!   anti-aliasing, and gives a [`Diff`] with a diff image.
 //!
@@ -35,39 +37,49 @@
 //! ```
 
 mod diff;
+mod headers;
+mod page;
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use chromiumoxide::cdp::browser_protocol::emulation::SetDeviceMetricsOverrideParams;
-use chromiumoxide::cdp::browser_protocol::fetch::{
-    ContinueRequestParams, EnableParams, EventRequestPaused, HeaderEntry, RequestPattern,
-    RequestStage,
+use chromiumoxide::BrowserConfig;
+use chromiumoxide::cdp::browser_protocol::target::{
+    CreateBrowserContextParams, CreateTargetParams,
 };
-use chromiumoxide::cdp::browser_protocol::network::{Headers, SetExtraHttpHeadersParams};
-use chromiumoxide::cdp::browser_protocol::page::CaptureScreenshotFormat;
-use chromiumoxide::page::ScreenshotParams;
-use chromiumoxide::{BrowserConfig, Page};
 use futures_util::StreamExt;
 use url::Url;
 
 pub use diff::{DEFAULT_TOLERANCE, Diff, compare};
 
 use crate::Error;
+use crate::utils::shown;
 
 /// The viewport widths of the default [`Options`], in CSS pixels: a phone, a
 /// tablet, and a desktop.
 pub const DEFAULT_WIDTHS: [u32; 3] = [375, 768, 1280];
 
-/// The height of the viewport. A full-page screenshot covers the whole
-/// page, so the height decides only what the page sees as its viewport.
+/// The largest viewport width, in CSS pixels: the width of a 4K screen.
+pub const MAX_WIDTH: u32 = 3840;
+
+/// The largest height of a screenshot, in CSS pixels. A longer page gives a
+/// screenshot of its top part. The limit keeps the size of the images and
+/// of their comparison in memory to some hundred megabytes.
+pub const MAX_HEIGHT: u32 = 16_384;
+
+/// The height of the viewport. A screenshot covers the whole page, so the
+/// height decides only what the page sees as its viewport, for example for
+/// an element with a height of `100vh`.
 const VIEWPORT_HEIGHT: u32 = 900;
+
+/// The longest wait for Chrome to close a browser context, or to stop.
+const CLOSE_LIMIT: Duration = Duration::from_secs(5);
 
 /// The settings of the screenshots.
 #[derive(Clone, Debug)]
 pub struct Options {
-    /// The viewport widths, in CSS pixels. The default is
-    /// [`DEFAULT_WIDTHS`].
+    /// The viewport widths, in CSS pixels, from 1 to [`MAX_WIDTH`]. The
+    /// default is [`DEFAULT_WIDTHS`].
     pub widths: Vec<u32>,
     /// CSS selectors of the elements to hide, for example a cookie banner or
     /// a carousel. They keep their place, so the layout stays, and their
@@ -76,16 +88,22 @@ pub struct Options {
     /// The headers of the requests of Chrome, as name and value. As in the
     /// crawl, a credential header (`Authorization`, `Cookie`, or
     /// `Proxy-Authorization`), for example of a staging site, goes only to
-    /// the origin of the page. An other header goes with each request, also
-    /// to an other host.
+    /// the origin of the page. The cookies of a `Cookie` header join the
+    /// cookies that the site sets. An other header goes with each request,
+    /// also to an other host.
     pub headers: Vec<(String, String)>,
+    /// True to accept an invalid TLS certificate, for example the
+    /// self-signed certificate of a staging site, as the option
+    /// `accept_invalid_certs` of the crawl. The default is false.
+    pub accept_invalid_certs: bool,
     /// The Chrome executable, or `None` for a search in the usual places.
     pub chrome: Option<PathBuf>,
     /// False to start Chrome with `--no-sandbox`, for example in a container
     /// that has no user namespaces.
     pub sandbox: bool,
     /// The longest time for one screenshot: the load, the wait for the
-    /// network, and the capture.
+    /// network, and the capture. The close of its browser context can take
+    /// 5 s more.
     pub timeout: Duration,
 }
 
@@ -95,6 +113,7 @@ impl Default for Options {
             widths: DEFAULT_WIDTHS.to_vec(),
             hide: Vec::new(),
             headers: Vec::new(),
+            accept_invalid_certs: false,
             chrome: None,
             sandbox: true,
             timeout: Duration::from_secs(30),
@@ -102,7 +121,8 @@ impl Default for Options {
     }
 }
 
-/// A headless Chrome for screenshots. Close it with [`Browser::close`].
+/// A headless Chrome for screenshots. Close it with [`Browser::close`]. It
+/// needs a Tokio runtime with the time driver.
 pub struct Browser {
     browser: chromiumoxide::Browser,
     handler: tokio::task::JoinHandle<()>,
@@ -118,34 +138,46 @@ impl Browser {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Visual`] when Chrome is not found or does not start.
+    /// Returns [`Error::Visual`] for a width of 0 or above [`MAX_WIDTH`], for
+    /// a header that is not valid, for a selector of [`Options::hide`] that
+    /// is not a valid CSS selector, and when Chrome is not found or does not
+    /// start.
+    ///
+    /// # Panics
+    ///
+    /// Panics outside a Tokio runtime, because the browser starts a task
+    /// that reads the messages of Chrome.
     pub async fn launch(options: Options) -> Result<Self, Error> {
+        let fail = |reason: String| Error::Visual { reason };
+        for width in &options.widths {
+            check_width(*width).map_err(fail)?;
+        }
+        headers::check(&options.headers).map_err(fail)?;
         let profile = tempfile::Builder::new()
             .prefix("webdiff-chrome-")
             .tempdir()
-            .map_err(|error| Error::Visual {
-                reason: format!("no profile directory for Chrome: {error}"),
-            })?;
+            .map_err(|error| fail(format!("no profile directory for Chrome: {error}")))?;
         let mut config = BrowserConfig::builder()
             .new_headless_mode()
             .window_size(1280, VIEWPORT_HEIGHT)
             .user_data_dir(profile.path())
             .request_timeout(options.timeout);
+        // chromiumoxide accepts each certificate by default.
+        if !options.accept_invalid_certs {
+            config = config.respect_https_errors();
+        }
         if !options.sandbox {
             config = config.no_sandbox();
         }
         if let Some(chrome) = &options.chrome {
             config = config.chrome_executable(chrome);
         }
-        let config = config.build().map_err(|reason| Error::Visual {
-            reason: format!("Chrome cannot start: {reason}"),
-        })?;
-        let (browser, mut events) =
-            chromiumoxide::Browser::launch(config)
-                .await
-                .map_err(|error| Error::Visual {
-                    reason: format!("Chrome cannot start: {error}"),
-                })?;
+        let config = config
+            .build()
+            .map_err(|reason| fail(format!("Chrome cannot start: {reason}")))?;
+        let (browser, mut events) = chromiumoxide::Browser::launch(config)
+            .await
+            .map_err(|error| fail(format!("Chrome cannot start: {error}")))?;
         // The handler reads the messages of Chrome. Without it, no command
         // gets an answer.
         let handler = tokio::spawn(async move {
@@ -155,12 +187,47 @@ impl Browser {
                 }
             }
         });
-        Ok(Self {
+        let browser = Self {
             browser,
             handler,
             profile,
             options,
-        })
+        };
+        match browser.invalid_selectors().await {
+            Ok(invalid) if invalid.is_empty() => Ok(browser),
+            Ok(invalid) => {
+                browser.close().await;
+                Err(fail(format!(
+                    "these selectors to hide are not valid CSS selectors: {}",
+                    invalid.join(", ")
+                )))
+            }
+            Err(reason) => {
+                browser.close().await;
+                Err(fail(reason))
+            }
+        }
+    }
+
+    /// The selectors of [`Options::hide`] that Chrome does not accept.
+    async fn invalid_selectors(&self) -> Result<Vec<String>, String> {
+        if self.options.hide.is_empty() {
+            return Ok(Vec::new());
+        }
+        let check = async {
+            let page = self.browser.new_page("about:blank").await?;
+            let invalid = page
+                .evaluate_function(page::invalid(&self.options.hide))
+                .await;
+            let _ = page.close().await;
+            invalid?.into_value::<Vec<String>>().map_err(Into::into)
+        };
+        tokio::time::timeout(self.options.timeout, check)
+            .await
+            .map_err(|_| "Chrome does not check the selectors to hide in time".to_owned())?
+            .map_err(|error: chromiumoxide::error::CdpError| {
+                format!("Chrome cannot check the selectors to hide: {error}")
+            })
     }
 
     /// The settings of the browser.
@@ -169,85 +236,65 @@ impl Browser {
     }
 
     /// A full-page screenshot of `url` as PNG, with a viewport of `width`
-    /// CSS pixels. The page counts as loaded when its fonts are ready and it
-    /// loads no new resource for 250 ms. The elements of [`Options::hide`]
-    /// are hidden, and the animations stop.
+    /// CSS pixels, at most [`MAX_HEIGHT`] high. The steps:
+    ///
+    /// 1. A new browser context, with no cookie, storage, or cache of an
+    ///    earlier screenshot.
+    /// 2. The load of the page. The lazy images and frames load at once, and
+    ///    a scroll through the page loads the content that a script adds.
+    /// 3. A wait until no request is open for 500 ms (at most 10 s), and the
+    ///    fonts are ready.
+    /// 4. Each animation with an end goes to its end state, and the others
+    ///    and the transitions stop. The elements of [`Options::hide`] become
+    ///    invisible.
+    /// 5. The capture of the whole page, with the viewport at its height.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Visual`] when the page does not load, or when the
-    /// screenshot takes longer than [`Options::timeout`].
+    /// Returns [`Error::Visual`] for a width of 0 or above [`MAX_WIDTH`], when
+    /// the page does not load, when its HTTP status is 400 or more, when it
+    /// redirects to an other origin while [`Options::headers`] has a
+    /// credential header, and when the screenshot takes longer than
+    /// [`Options::timeout`].
     pub async fn screenshot(&self, url: &Url, width: u32) -> Result<Vec<u8>, Error> {
-        let fail = |what: &str, error: &dyn std::fmt::Display| Error::Visual {
-            reason: format!("{what} of {}: {error}", crate::utils::shown(url)),
+        let fail = |reason: String| Error::Visual {
+            reason: format!("the screenshot of {}: {reason}", shown(url)),
         };
-        let page = self
-            .browser
-            .new_page("about:blank")
-            .await
-            .map_err(|error| fail("a page for the screenshot", &error))?;
-        let shot =
-            tokio::time::timeout(self.options.timeout, self.capture(&page, url, width)).await;
-        let _ = page.close().await;
+        check_width(width).map_err(fail)?;
+        let timeout = self.options.timeout;
+        let deadline = tokio::time::Instant::now() + timeout;
+        let context = tokio::time::timeout_at(
+            deadline,
+            self.browser
+                .create_browser_context(CreateBrowserContextParams::default()),
+        )
+        .await
+        .map_err(|_| fail(format!("it takes longer than {timeout:?}")))?
+        .map_err(|error| fail(format!("Chrome has no new browser context: {error}")))?;
+        let shot = tokio::time::timeout_at(deadline, async {
+            let mut target = CreateTargetParams::new("about:blank");
+            target.browser_context_id = Some(context.clone());
+            let page = self
+                .browser
+                .new_page(target)
+                .await
+                .map_err(|error| format!("Chrome has no new page: {error}"))?;
+            page::shoot(&page, url, width, &self.options).await
+        })
+        .await;
+        // The close of the context closes its page too.
+        let _ =
+            tokio::time::timeout(CLOSE_LIMIT, self.browser.dispose_browser_context(context)).await;
         match shot {
             Ok(Ok(png)) => Ok(png),
-            Ok(Err(error)) => Err(fail("the screenshot", &error)),
-            Err(_) => Err(fail(
-                "the screenshot",
-                &format!("it takes longer than {} s", self.options.timeout.as_secs()),
-            )),
+            Ok(Err(reason)) => Err(fail(reason)),
+            Err(_) => Err(fail(format!("it takes longer than {timeout:?}"))),
         }
     }
 
-    /// The steps of [`Browser::screenshot`] on `page`.
-    async fn capture(
-        &self,
-        page: &Page,
-        url: &Url,
-        width: u32,
-    ) -> Result<Vec<u8>, chromiumoxide::error::CdpError> {
-        page.execute(SetDeviceMetricsOverrideParams::new(
-            width,
-            VIEWPORT_HEIGHT,
-            1.0,
-            false,
-        ))
-        .await?;
-        let (private, public): (Vec<_>, Vec<_>) = self
-            .options
-            .headers
-            .iter()
-            .cloned()
-            .partition(|(name, _)| is_credential(name));
-        if !public.is_empty() {
-            let headers: serde_json::Map<String, serde_json::Value> = public
-                .into_iter()
-                .map(|(name, value)| (name, serde_json::Value::from(value)))
-                .collect();
-            page.execute(SetExtraHttpHeadersParams::new(Headers::new(headers)))
-                .await?;
-        }
-        let guard = if private.is_empty() {
-            None
-        } else {
-            Some(credentials(page, url, private).await?)
-        };
-        page.goto(url.as_str()).await?;
-        page.evaluate_function(SETTLE).await?;
-        page.evaluate_function(style(&self.options.hide)).await?;
-        let shot = page
-            .screenshot(
-                ScreenshotParams::builder()
-                    .format(CaptureScreenshotFormat::Png)
-                    .full_page(true)
-                    .build(),
-            )
-            .await;
-        drop(guard);
-        shot
-    }
-
-    /// Stops Chrome, and removes its profile directory.
+    /// Stops Chrome, and removes its profile directory. When Chrome does not
+    /// stop in 5 s, or the connection to it is gone, the process ends by
+    /// force.
     pub async fn close(self) {
         let Self {
             mut browser,
@@ -255,23 +302,34 @@ impl Browser {
             profile,
             ..
         } = self;
-        let _ = browser.close().await;
-        let _ = browser.wait().await;
+        let closed = tokio::time::timeout(CLOSE_LIMIT, browser.close()).await;
+        if !matches!(closed, Ok(Ok(_)))
+            || tokio::time::timeout(CLOSE_LIMIT, browser.wait())
+                .await
+                .is_err()
+        {
+            let _ = browser.kill().await;
+        }
         handler.abort();
         // Chrome has ended, so its profile directory can go.
         let _ = profile.close();
     }
 }
 
-/// True for a header that carries credentials: `Authorization`, `Cookie`,
-/// or `Proxy-Authorization`, as in the crawl.
-fn is_credential(name: &str) -> bool {
-    ["authorization", "cookie", "proxy-authorization"]
-        .iter()
-        .any(|credential| name.eq_ignore_ascii_case(credential))
+/// Checks a viewport width: from 1 to [`MAX_WIDTH`]. Chrome takes a width of
+/// 0 as no width, and uses its own.
+fn check_width(width: u32) -> Result<(), String> {
+    if (1..=MAX_WIDTH).contains(&width) {
+        Ok(())
+    } else {
+        Err(format!(
+            "the viewport width {width} is not from 1 to {MAX_WIDTH} CSS pixels"
+        ))
+    }
 }
 
-/// Ends the task of [`credentials`] when the screenshot ends.
+/// Ends a task when it drops, for example the task of the headers or of the
+/// network events of a page when its screenshot ends.
 struct AbortOnDrop(tokio::task::JoinHandle<()>);
 
 impl Drop for AbortOnDrop {
@@ -280,166 +338,35 @@ impl Drop for AbortOnDrop {
     }
 }
 
-/// Adds the credential headers `private` to each request of `page` on the
-/// origin of `url`, and to no other request. Chrome pauses each request
-/// (`Fetch.requestPaused`), and a task continues it with the headers of
-/// [`rewrite`]. A redirect to an other origin is a new request, so it gets
-/// no credentials either.
-async fn credentials(
-    page: &Page,
-    url: &Url,
-    private: Vec<(String, String)>,
-) -> Result<AbortOnDrop, chromiumoxide::error::CdpError> {
-    let mut paused = page.event_listener::<EventRequestPaused>().await?;
-    page.execute(
-        EnableParams::builder()
-            .pattern(
-                RequestPattern::builder()
-                    .url_pattern("*")
-                    .request_stage(RequestStage::Request)
-                    .build(),
-            )
-            .build(),
-    )
-    .await?;
-    let page = page.clone();
-    let origin = url.origin();
-    let task = tokio::spawn(async move {
-        while let Some(event) = paused.next().await {
-            let mut params = ContinueRequestParams::new(event.request_id.clone());
-            let same =
-                Url::parse(&event.request.url).is_ok_and(|request| request.origin() == origin);
-            if let Some(headers) = rewrite(event.request.headers.inner(), same, &private) {
-                params.headers = Some(
-                    headers
-                        .into_iter()
-                        .map(|(name, value)| HeaderEntry::new(name, value))
-                        .collect(),
-                );
-            }
-            let _ = page.execute(params).await;
-        }
-    });
-    Ok(AbortOnDrop(task))
-}
-
-/// The headers of a paused request with the request headers `headers` (a
-/// JSON object), or `None` to continue the request with no change:
-///
-/// - A request on the origin of the page (`same_origin`) gets the
-///   credential headers `private`, in place of a header with the same name.
-/// - A request of an other origin loses each header with a name of
-///   `private`. Chrome can keep the headers of a request across a redirect,
-///   so a redirect to an other origin could carry them. An other request
-///   has no change.
-fn rewrite(
-    headers: &serde_json::Value,
-    same_origin: bool,
-    private: &[(String, String)],
-) -> Option<Vec<(String, String)>> {
-    let mut list: Vec<(String, String)> = headers
-        .as_object()
-        .map(|map| {
-            map.iter()
-                .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
-                .collect()
-        })
-        .unwrap_or_default();
-    let count = list.len();
-    list.retain(|(name, _)| {
-        !private
-            .iter()
-            .any(|(credential, _)| credential.eq_ignore_ascii_case(name))
-    });
-    if same_origin {
-        list.extend(private.iter().cloned());
-        Some(list)
-    } else {
-        (list.len() != count).then_some(list)
-    }
-}
-
-/// Waits for the fonts, and until the page loads no new resource for
-/// 250 ms, at most 10 s.
-const SETTLE: &str = "async () => {
-    if (document.fonts) { await document.fonts.ready; }
-    let last = -1;
-    for (let i = 0; i < 40; i++) {
-        const count = performance.getEntriesByType('resource').length;
-        if (count === last) { break; }
-        last = count;
-        await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-    return true;
-}";
-
-/// A function that adds a style: the elements of `hide` become invisible,
-/// in their place, and each animation, transition, and caret stops. The
-/// selectors go into the script as a JSON string, so they cannot break it.
-fn style(hide: &[String]) -> String {
-    let mut css = String::from(
-        "*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }",
-    );
-    if !hide.is_empty() {
-        css.push_str(&format!(
-            " {} {{ visibility: hidden !important; }}",
-            hide.join(", ")
-        ));
-    }
-    let css = serde_json::to_string(&css).unwrap_or_else(|_| "\"\"".to_owned());
-    format!(
-        "() => {{ const style = document.createElement('style'); style.textContent = {css}; (document.head || document.documentElement).appendChild(style); return true; }}"
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn private() -> Vec<(String, String)> {
-        vec![("Authorization".to_owned(), "Basic c2VjcmV0".to_owned())]
+    #[test]
+    fn a_width_must_be_from_1_to_the_maximum() {
+        assert!(check_width(1).is_ok());
+        assert!(check_width(MAX_WIDTH).is_ok());
+        assert!(check_width(0).unwrap_err().contains("width 0"));
+        assert!(check_width(MAX_WIDTH + 1).is_err());
     }
 
-    #[test]
-    fn a_request_of_the_page_origin_gets_the_credentials() {
-        let headers = serde_json::json!({"Accept": "*/*", "authorization": "Basic old"});
+    #[tokio::test]
+    async fn invalid_options_are_an_error_before_chrome_starts() {
+        let options = Options {
+            widths: vec![0],
+            // A path that is not Chrome: the check comes first.
+            chrome: Some(PathBuf::from("/no/chrome")),
+            ..Options::default()
+        };
+        let error = Browser::launch(options).await.err().unwrap();
+        assert!(error.to_string().contains("width 0"), "{error}");
 
-        let rewritten = rewrite(&headers, true, &private()).unwrap();
-
-        assert_eq!(
-            rewritten,
-            [
-                ("Accept".to_owned(), "*/*".to_owned()),
-                ("Authorization".to_owned(), "Basic c2VjcmV0".to_owned()),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_request_of_an_other_origin_loses_a_carried_credential() {
-        let headers = serde_json::json!({"Accept": "*/*", "AUTHORIZATION": "Basic c2VjcmV0"});
-
-        let rewritten = rewrite(&headers, false, &private()).unwrap();
-
-        assert_eq!(rewritten, [("Accept".to_owned(), "*/*".to_owned())]);
-    }
-
-    #[test]
-    fn a_request_of_an_other_origin_with_no_credential_has_no_change() {
-        // A cookie of the browser is not a header of the options, so it stays.
-        let headers = serde_json::json!({"Accept": "*/*", "Cookie": "jar=1"});
-
-        assert_eq!(rewrite(&headers, false, &private()), None);
-    }
-
-    #[test]
-    fn the_style_hides_the_selectors_as_a_json_string() {
-        let script = style(&["#banner".to_owned(), "div[data-x=\"a'b\"]".to_owned()]);
-        assert!(
-            script.contains(r#"#banner, div[data-x=\"a'b\"] { visibility: hidden !important; }"#),
-            "{script}"
-        );
-        assert!(style(&[]).contains("animation: none"));
-        assert!(!style(&[]).contains("visibility"));
+        let options = Options {
+            headers: vec![("Authorization".to_owned(), "Bearer token\n".to_owned())],
+            chrome: Some(PathBuf::from("/no/chrome")),
+            ..Options::default()
+        };
+        let error = Browser::launch(options).await.err().unwrap();
+        assert!(error.to_string().contains("Authorization"), "{error}");
     }
 }

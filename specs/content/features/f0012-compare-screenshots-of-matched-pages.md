@@ -65,14 +65,36 @@ The user decided on 2026-11-30:
 - `webdiff::visual` (`webdiff/src/visual/`), with the feature `visual`, off
   by default.
 - `Browser::launch(Options)` starts a headless Chrome with an own profile
-  directory, so two browsers do not share one. `Browser::screenshot(url,
-  width)` takes a full-page PNG at the viewport width:
-  - It sets the device metrics to the width, and the extra headers of
-    `Options::headers`, for example the `Authorization` of a staging site.
-  - It waits for the fonts, and until the page loads no new resource for
-    250 ms (at most 10 s): the network is idle.
-  - It hides the elements of `Options::hide` with `visibility: hidden`, so
-    they keep their place, and it stops each animation and transition.
+  directory: a random name and mode 0700, so two browsers do not share one,
+  and no other local user can take it. It checks the widths, the headers,
+  and the selectors to hide first. Chrome refuses an invalid TLS
+  certificate, unless `Options::accept_invalid_certs` is set, as in the
+  crawl.
+- `Browser::screenshot(url, width)` takes a full-page PNG at the viewport
+  width:
+  - Each screenshot has its own browser context, so no cookie, storage, or
+    cache of an earlier page changes it.
+  - The headers of `Options::headers` go with the requests. As in the
+    crawl, a credential header goes only to the origin of the page. Chrome
+    pauses each request (`Fetch.requestPaused`), and webdiff adds the
+    credentials only for that origin, and removes them from a request of
+    an other origin. The cookies of a `Cookie` header join the cookies that
+    the site sets.
+  - An HTTP status of 400 or more is an error, and so is a redirect to an
+    other origin while the options have a credential header.
+  - The lazy images and frames load at once, and a scroll through the page
+    loads the content that a script adds. Then a wait until no request is
+    open for 500 ms (at most 10 s), from the network events of Chrome: the
+    network is idle. Then the fonts.
+  - Each animation with an end goes to its end state, so an element that
+    fades in is visible. The other animations, the transitions, and the
+    caret stop. The elements of `Options::hide` get `visibility: hidden`, so
+    they keep their place. Each selector has its own CSS rule.
+  - The capture goes beyond the viewport, which keeps its height of 900 px.
+    So an element with a height of `100vh` keeps its size. A screenshot is
+    at most 16,384 px high, and a viewport at most 3,840 px wide.
+  - `Options::timeout` covers the whole screenshot.
+- `Browser::close` stops Chrome by force when it does not stop in 5 s.
 - `compare(old, new, tolerance)` compares two PNG screenshots pixel by
   pixel. A pixel differs when a color channel differs by more than the
   tolerance (`DEFAULT_TOLERANCE`, 24 of 255). A pixel of only one image

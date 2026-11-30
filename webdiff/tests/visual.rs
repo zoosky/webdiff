@@ -4,9 +4,11 @@
 //! always runs them.
 #![cfg(feature = "visual")]
 
+use std::path::Path;
+
 use webdiff::url::Url;
 use webdiff::visual::{Browser, DEFAULT_TOLERANCE, Options, compare};
-use webdiff_fixture_server::FixtureServer;
+use webdiff_fixture_server::{FixtureServer, RecordedRequest};
 
 /// The box of the page: its place and its size, in CSS pixels.
 const BOX: (u32, u32, u32, u32) = (40, 60, 50, 30);
@@ -22,29 +24,60 @@ fn page(color: &str) -> String {
     )
 }
 
-/// A fixture site with the two pages `a.html` and `b.html`. They differ only
-/// in the color of the box.
-fn site(dir: &std::path::Path) -> FixtureServer {
-    let root = dir.join("visual");
-    std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("a.html"), page("#2563eb")).unwrap();
-    std::fs::write(root.join("b.html"), page("#16a34a")).unwrap();
-    let options = webdiff_fixture_server::Options {
-        sites_dir: dir.to_path_buf(),
-        ..Default::default()
-    };
-    FixtureServer::start_with("visual", options).unwrap()
+/// A page with only a box of 40 × 40 pixels: static, or with `script` that
+/// adds it.
+fn box_page(script: Option<&str>) -> String {
+    const STYLE: &str = "position: absolute; left: 10px; top: 10px; width: 40px; height: 40px; \
+                         background: #16a34a";
+    match script {
+        None => format!(
+            "<!doctype html><html><body style=\"margin: 0\"><div style=\"{STYLE}\"></div></body></html>"
+        ),
+        Some(script) => format!(
+            "<!doctype html><html><body style=\"margin: 0\"><script>\
+             const add = () => document.body.insertAdjacentHTML('beforeend', '<div style=\"{STYLE}\"></div>');\
+             {script}</script></body></html>"
+        ),
+    }
 }
 
-/// A headless Chrome with `hide`, or `None` with a message when no Chrome
-/// starts on a machine that is not CI.
-async fn browser(hide: &[&str]) -> Option<Browser> {
+/// Serves the site `name` in `dir` with the files `files` (path and
+/// content), with `tls` for HTTPS.
+fn serve(dir: &Path, name: &str, files: &[(&str, &str)], tls: bool) -> FixtureServer {
+    let root = dir.join(name);
+    for (path, content) in files {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, content).unwrap();
+    }
+    std::fs::create_dir_all(&root).unwrap();
+    let options = webdiff_fixture_server::Options {
+        sites_dir: dir.to_path_buf(),
+        tls,
+        ..Default::default()
+    };
+    FixtureServer::start_with(name, options).unwrap()
+}
+
+/// The fixture site with the two pages `a.html` and `b.html`. They differ
+/// only in the color of the box.
+fn site(dir: &Path) -> FixtureServer {
+    serve(
+        dir,
+        "visual",
+        &[("a.html", &page("#2563eb")), ("b.html", &page("#16a34a"))],
+        false,
+    )
+}
+
+/// A headless Chrome with `options`, or `None` with a message when no
+/// Chrome starts on a machine that is not CI.
+async fn launch(options: Options) -> Option<Browser> {
     let ci = std::env::var_os("CI").is_some();
     let options = Options {
-        hide: hide.iter().map(|selector| (*selector).to_owned()).collect(),
         // A CI runner can have no user namespaces for the sandbox of Chrome.
         sandbox: !ci,
-        ..Options::default()
+        ..options
     };
     match Browser::launch(options).await {
         Ok(browser) => Some(browser),
@@ -56,18 +89,59 @@ async fn browser(hide: &[&str]) -> Option<Browser> {
     }
 }
 
+/// [`Options`] with the headers `headers`.
+fn with_headers(headers: &[(&str, &str)]) -> Options {
+    Options {
+        headers: headers
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect(),
+        ..Options::default()
+    }
+}
+
+/// The value of the header `name` (lowercase) of `request`.
+fn header(request: &RecordedRequest, name: &str) -> Option<String> {
+    request
+        .headers
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.clone())
+}
+
+/// The request of `path` to `server`.
+fn request(server: &FixtureServer, path: &str) -> RecordedRequest {
+    server
+        .requests()
+        .into_iter()
+        .find(|request| request.path == path)
+        .unwrap_or_else(|| panic!("no request of {path}"))
+}
+
+fn url(server: &FixtureServer, path: &str) -> Url {
+    Url::parse(&server.url_for(path)).unwrap()
+}
+
 #[tokio::test]
 async fn the_diff_image_marks_only_the_changed_element() {
     let dir = tempfile::tempdir().unwrap();
     let server = site(dir.path());
-    let Some(browser) = browser(&[]).await else {
+    let Some(browser) = launch(Options::default()).await else {
         return;
     };
-    let url = |path: &str| Url::parse(&server.url_for(path)).unwrap();
 
-    let old = browser.screenshot(&url("/a.html"), 375).await.unwrap();
-    let new = browser.screenshot(&url("/b.html"), 375).await.unwrap();
-    let same = browser.screenshot(&url("/a.html"), 375).await.unwrap();
+    let old = browser
+        .screenshot(&url(&server, "/a.html"), 375)
+        .await
+        .unwrap();
+    let new = browser
+        .screenshot(&url(&server, "/b.html"), 375)
+        .await
+        .unwrap();
+    let same = browser
+        .screenshot(&url(&server, "/a.html"), 375)
+        .await
+        .unwrap();
     browser.close().await;
 
     let diff = compare(&old, &new, DEFAULT_TOLERANCE).unwrap();
@@ -91,13 +165,22 @@ async fn the_diff_image_marks_only_the_changed_element() {
 async fn a_hidden_element_does_not_count() {
     let dir = tempfile::tempdir().unwrap();
     let server = site(dir.path());
-    let Some(browser) = browser(&["#box"]).await else {
+    let options = Options {
+        hide: vec!["#box".to_owned()],
+        ..Options::default()
+    };
+    let Some(browser) = launch(options).await else {
         return;
     };
-    let url = |path: &str| Url::parse(&server.url_for(path)).unwrap();
 
-    let old = browser.screenshot(&url("/a.html"), 768).await.unwrap();
-    let new = browser.screenshot(&url("/b.html"), 768).await.unwrap();
+    let old = browser
+        .screenshot(&url(&server, "/a.html"), 768)
+        .await
+        .unwrap();
+    let new = browser
+        .screenshot(&url(&server, "/b.html"), 768)
+        .await
+        .unwrap();
     browser.close().await;
 
     let diff = compare(&old, &new, DEFAULT_TOLERANCE).unwrap();
@@ -105,82 +188,207 @@ async fn a_hidden_element_does_not_count() {
     assert_eq!(diff.different, 0, "{diff:?}");
 }
 
-/// A browser with the headers `headers`, as [`browser`] gives it.
-async fn browser_with(headers: &[(&str, &str)]) -> Option<Browser> {
-    let ci = std::env::var_os("CI").is_some();
+#[tokio::test]
+async fn an_invalid_selector_to_hide_is_an_error() {
     let options = Options {
-        headers: headers
-            .iter()
-            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-            .collect(),
-        sandbox: !ci,
+        hide: vec!["#banner".to_owned(), ".carousel:has(".to_owned()],
         ..Options::default()
     };
-    match Browser::launch(options).await {
-        Ok(browser) => Some(browser),
-        Err(error) if !ci => {
+    let ci = std::env::var_os("CI").is_some();
+    match Browser::launch(Options {
+        sandbox: !ci,
+        ..options
+    })
+    .await
+    {
+        Ok(_) => panic!("an invalid selector must be an error"),
+        Err(error)
+            if error
+                .to_string()
+                .contains("not valid CSS selectors: .carousel:has(") => {}
+        Err(error) if !ci && error.to_string().contains("Chrome cannot start") => {
             eprintln!("no Chrome, so the test does not run: {error}");
-            None
         }
-        Err(error) => panic!("CI must have Chrome: {error}"),
+        Err(error) => panic!("{error}"),
     }
+}
+
+#[tokio::test]
+async fn an_element_of_100vh_keeps_the_height_of_the_viewport() {
+    // A hero of 100vh, then 2,000 px of content: the page is 2,900 px high.
+    let dir = tempfile::tempdir().unwrap();
+    let html = "<!doctype html><html><body style=\"margin: 0\">\
+                <div style=\"height: 100vh; background: #2563eb\"></div>\
+                <div style=\"height: 2000px; background: #f59e0b\"></div></body></html>";
+    let server = serve(dir.path(), "tall", &[("index.html", html)], false);
+    let Some(browser) = launch(Options::default()).await else {
+        return;
+    };
+
+    let png = browser.screenshot(&url(&server, "/"), 375).await.unwrap();
+    browser.close().await;
+
+    let image = image::load_from_memory(&png).unwrap().to_rgba8();
+    assert_eq!((image.width(), image.height()), (375, 2900));
+    assert_eq!(image.get_pixel(10, 899).0, [37, 99, 235, 255]);
+    assert_eq!(image.get_pixel(10, 900).0, [245, 158, 11, 255]);
+}
+
+#[tokio::test]
+async fn the_screenshot_waits_for_a_slow_request() {
+    // The box comes after a request of 800 ms, after the load of the page.
+    let dir = tempfile::tempdir().unwrap();
+    let late = box_page(Some(
+        "window.addEventListener('load', () => fetch('/slow.txt').then((r) => r.text()).then(add));",
+    ));
+    let server = serve(
+        dir.path(),
+        "slow",
+        &[
+            ("late.html", &late),
+            ("static.html", &box_page(None)),
+            ("slow.txt", "slow"),
+            (
+                "_routes.toml",
+                "[[delay]]\npath = \"/slow.txt\"\nms = 800\n",
+            ),
+        ],
+        false,
+    );
+    let Some(browser) = launch(Options::default()).await else {
+        return;
+    };
+
+    let late = browser
+        .screenshot(&url(&server, "/late.html"), 375)
+        .await
+        .unwrap();
+    let expected = browser
+        .screenshot(&url(&server, "/static.html"), 375)
+        .await
+        .unwrap();
+    browser.close().await;
+
+    assert_eq!(compare(&late, &expected, 0).unwrap().different, 0);
+}
+
+#[tokio::test]
+async fn an_element_that_fades_in_is_visible() {
+    let dir = tempfile::tempdir().unwrap();
+    let fade = "<!doctype html><html><head><style>\
+                @keyframes fade { to { opacity: 1; } }\
+                div { position: absolute; left: 10px; top: 10px; width: 40px; height: 40px; \
+                background: #16a34a; opacity: 0; animation: fade 5s forwards; }\
+                </style></head><body style=\"margin: 0\"><div></div></body></html>";
+    let server = serve(
+        dir.path(),
+        "fade",
+        &[("fade.html", fade), ("static.html", &box_page(None))],
+        false,
+    );
+    let Some(browser) = launch(Options::default()).await else {
+        return;
+    };
+
+    let fade = browser
+        .screenshot(&url(&server, "/fade.html"), 375)
+        .await
+        .unwrap();
+    let expected = browser
+        .screenshot(&url(&server, "/static.html"), 375)
+        .await
+        .unwrap();
+    browser.close().await;
+
+    assert_eq!(compare(&fade, &expected, 0).unwrap().different, 0);
+}
+
+#[tokio::test]
+async fn each_screenshot_has_its_own_cookies() {
+    // The box shows only on the first visit: the page sets a cookie.
+    let dir = tempfile::tempdir().unwrap();
+    let first = box_page(Some(
+        "if (!document.cookie.includes('seen=1')) { add(); document.cookie = 'seen=1; path=/'; }",
+    ));
+    let server = serve(dir.path(), "first", &[("index.html", &first)], false);
+    let Some(browser) = launch(Options::default()).await else {
+        return;
+    };
+
+    let one = browser.screenshot(&url(&server, "/"), 375).await.unwrap();
+    let two = browser.screenshot(&url(&server, "/"), 375).await.unwrap();
+    browser.close().await;
+
+    assert_eq!(compare(&one, &two, 0).unwrap().different, 0);
+}
+
+#[tokio::test]
+async fn an_error_status_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = site(dir.path());
+    let Some(browser) = launch(Options::default()).await else {
+        return;
+    };
+
+    let error = browser
+        .screenshot(&url(&server, "/missing.html"), 375)
+        .await
+        .unwrap_err();
+    browser.close().await;
+
+    assert!(error.to_string().contains("HTTP status 404"), "{error}");
+}
+
+#[tokio::test]
+async fn an_invalid_certificate_is_an_error_unless_accepted() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = serve(dir.path(), "tls", &[("index.html", &box_page(None))], true);
+    let Some(browser) = launch(Options::default()).await else {
+        return;
+    };
+    let refused = browser.screenshot(&url(&server, "/"), 375).await;
+    browser.close().await;
+    let Some(browser) = launch(Options {
+        accept_invalid_certs: true,
+        ..Options::default()
+    })
+    .await
+    else {
+        return;
+    };
+    let accepted = browser.screenshot(&url(&server, "/"), 375).await;
+    browser.close().await;
+
+    let error = refused.unwrap_err();
+    assert!(error.to_string().contains("CERT"), "{error}");
+    accepted.unwrap();
 }
 
 #[tokio::test]
 async fn a_credential_header_goes_only_to_the_origin_of_the_page() {
     // The page on `site` loads an image from `other`, an other origin.
     let dir = tempfile::tempdir().unwrap();
-    let options = |dir: &std::path::Path| webdiff_fixture_server::Options {
-        sites_dir: dir.to_path_buf(),
-        ..Default::default()
-    };
-    std::fs::create_dir_all(dir.path().join("other")).unwrap();
-    std::fs::write(dir.path().join("other/logo.png"), b"no image").unwrap();
-    let other = FixtureServer::start_with("other", options(dir.path())).unwrap();
-    std::fs::create_dir_all(dir.path().join("site")).unwrap();
-    std::fs::write(
-        dir.path().join("site/index.html"),
-        format!(
-            "<!doctype html><html><body><img src=\"{}\" width=\"10\" height=\"10\"></body></html>",
-            other.url_for("/logo.png")
-        ),
-    )
-    .unwrap();
-    let site = FixtureServer::start_with("site", options(dir.path())).unwrap();
-    let Some(browser) =
-        browser_with(&[("Authorization", "Basic c2VjcmV0"), ("X-Public", "1")]).await
-    else {
+    let other = serve(dir.path(), "other", &[("logo.png", "no image")], false);
+    let html = format!(
+        "<!doctype html><html><body><img src=\"{}\" width=\"10\" height=\"10\"></body></html>",
+        other.url_for("/logo.png")
+    );
+    let site = serve(dir.path(), "site", &[("index.html", &html)], false);
+    let options = with_headers(&[("Authorization", "Basic c2VjcmV0"), ("X-Public", "1")]);
+    let Some(browser) = launch(options).await else {
         return;
     };
 
-    browser
-        .screenshot(&Url::parse(&site.url_for("/")).unwrap(), 375)
-        .await
-        .unwrap();
+    browser.screenshot(&url(&site, "/"), 375).await.unwrap();
     browser.close().await;
 
-    let header = |request: &webdiff_fixture_server::RecordedRequest, name: &str| {
-        request
-            .headers
-            .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.clone())
-    };
-    let page = site
-        .requests()
-        .into_iter()
-        .find(|request| request.path == "/")
-        .expect("the page");
+    let page = request(&site, "/");
     assert_eq!(
         header(&page, "authorization").as_deref(),
         Some("Basic c2VjcmV0")
     );
     assert_eq!(header(&page, "x-public").as_deref(), Some("1"));
-    let image = other
-        .requests()
-        .into_iter()
-        .find(|request| request.path == "/logo.png")
-        .expect("the image of the other origin");
+    let image = request(&other, "/logo.png");
     assert_eq!(header(&image, "authorization"), None, "{:?}", image.headers);
     assert_eq!(header(&image, "x-public").as_deref(), Some("1"));
 }
@@ -189,65 +397,37 @@ async fn a_credential_header_goes_only_to_the_origin_of_the_page() {
 async fn a_redirect_to_an_other_origin_gets_no_credential_header() {
     // `/start` on `site` redirects to `/landing.html` on `other`.
     let dir = tempfile::tempdir().unwrap();
-    let options = |dir: &std::path::Path| webdiff_fixture_server::Options {
-        sites_dir: dir.to_path_buf(),
-        ..Default::default()
-    };
-    std::fs::create_dir_all(dir.path().join("other")).unwrap();
-    std::fs::write(
-        dir.path().join("other/landing.html"),
-        "<!doctype html><html><body><p>Landed.</p></body></html>",
-    )
-    .unwrap();
-    let other = FixtureServer::start_with("other", options(dir.path())).unwrap();
-    std::fs::create_dir_all(dir.path().join("site")).unwrap();
-    std::fs::write(
-        dir.path().join("site/_routes.toml"),
-        format!(
-            "[[redirect]]\nfrom = \"/start\"\nto = \"{}\"\nstatus = 302\n",
-            other.url_for("/landing.html")
-        ),
-    )
-    .unwrap();
-    let site = FixtureServer::start_with("site", options(dir.path())).unwrap();
-    let Some(browser) = browser_with(&[
+    let landing = "<!doctype html><html><body><p>Landed.</p></body></html>";
+    let other = serve(dir.path(), "other", &[("landing.html", landing)], false);
+    let routes = format!(
+        "[[redirect]]\nfrom = \"/start\"\nto = \"{}\"\nstatus = 302\n",
+        other.url_for("/landing.html")
+    );
+    let site = serve(dir.path(), "site", &[("_routes.toml", &routes)], false);
+    let options = with_headers(&[
         ("Authorization", "Basic c2VjcmV0"),
         ("Cookie", "session=secret"),
         ("X-Public", "1"),
-    ])
-    .await
-    else {
+    ]);
+    let Some(browser) = launch(options).await else {
         return;
     };
 
-    browser
-        .screenshot(&Url::parse(&site.url_for("/start")).unwrap(), 375)
+    let error = browser
+        .screenshot(&url(&site, "/start"), 375)
         .await
-        .unwrap();
+        .unwrap_err();
     browser.close().await;
 
-    let header = |request: &webdiff_fixture_server::RecordedRequest, name: &str| {
-        request
-            .headers
-            .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.clone())
-    };
-    let start = site
-        .requests()
-        .into_iter()
-        .find(|request| request.path == "/start")
-        .expect("the start");
+    // The landing page has no credentials, so its screenshot is an error.
+    assert!(error.to_string().contains("on an other origin"), "{error}");
+    let start = request(&site, "/start");
     assert_eq!(
         header(&start, "authorization").as_deref(),
         Some("Basic c2VjcmV0")
     );
     assert_eq!(header(&start, "cookie").as_deref(), Some("session=secret"));
-    let landing = other
-        .requests()
-        .into_iter()
-        .find(|request| request.path == "/landing.html")
-        .expect("the landing page on the other origin");
+    let landing = request(&other, "/landing.html");
     for credential in ["authorization", "cookie"] {
         assert_eq!(
             header(&landing, credential),
@@ -257,4 +437,29 @@ async fn a_redirect_to_an_other_origin_gets_no_credential_header() {
         );
     }
     assert_eq!(header(&landing, "x-public").as_deref(), Some("1"));
+}
+
+#[tokio::test]
+async fn a_cookie_header_joins_the_cookies_of_the_site() {
+    // The page sets a cookie in the jar of Chrome, then loads an image of
+    // its own origin.
+    let dir = tempfile::tempdir().unwrap();
+    let html = "<!doctype html><html><body><script>document.cookie = 'consent=0; path=/'; \
+                const image = new Image(); image.src = '/after.png'; document.body.appendChild(image);\
+                </script></body></html>";
+    let site = serve(
+        dir.path(),
+        "site",
+        &[("index.html", html), ("after.png", "no image")],
+        false,
+    );
+    let Some(browser) = launch(with_headers(&[("Cookie", "session=secret")])).await else {
+        return;
+    };
+
+    browser.screenshot(&url(&site, "/"), 375).await.unwrap();
+    browser.close().await;
+
+    let cookie = header(&request(&site, "/after.png"), "cookie");
+    assert_eq!(cookie.as_deref(), Some("consent=0; session=secret"));
 }

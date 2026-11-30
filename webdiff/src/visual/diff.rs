@@ -117,11 +117,11 @@ pub fn compare(old: &[u8], new: &[u8], tolerance: u8) -> Result<Diff, Error> {
     })
 }
 
-/// `pixel` as a light gray, so the red marks stand out.
+/// `pixel` as a light gray, so the red marks are easy to see.
 fn light(pixel: Rgba<u8>) -> Rgba<u8> {
     let [r, g, b, _] = pixel.0;
     let luma = (299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b)) / 1000;
-    // From 191 for black to 255 for white.
+    // From 192 for black to 255 for white.
     let value = u8::try_from(255 - (255 - luma) / 4).unwrap_or(u8::MAX);
     Rgba([value, value, value, 255])
 }

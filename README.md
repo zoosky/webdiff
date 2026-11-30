@@ -7,7 +7,16 @@
 [![rust-version](https://img.shields.io/badge/rust--version-1.100.1-blue.svg)](webdiff/Cargo.toml)
 [![license](https://img.shields.io/crates/l/webdiff.svg)](LICENSE)
 
-Web Diff (`webdiff`) is a tool for website migration, redesign verification.
+Web Diff (`webdiff`) is a tool for website migration and redesign verification. It crawls an old site and a
+new site, and finds what the change broke:
+
+- the pages of the old site that the new site does not have, and the new pages,
+- the differences of the SEO metadata and of the text of each page,
+- the broken links and assets of the new site,
+- the old URLs that do not redirect to their new page,
+- the pages that look different from an earlier screenshot.
+
+The command line program is `webdiff`. The library is the crate [`webdiff`](https://docs.rs/webdiff).
 
 ## Install
 
@@ -30,6 +39,26 @@ and `pkg-config`, for example the packages `libssl-dev` and `pkg-config` of Debi
 ```console
 cargo install --locked webdiff_cli
 ```
+
+## Quick start
+
+1. Install webdiff, as above.
+2. Compare an old site with a new site. Give the start URL of each site:
+
+   ```console
+   webdiff site https://www.old.example/ https://www.new.example/
+   ```
+
+3. Read the result. Each line names a problem, and the last line gives the counts. The exit status is 1 when
+   a page of the old site is missing on the new site, so the command can stop a CI job. For a report that you
+   can send to other persons, write the HTML report:
+
+   ```console
+   webdiff site https://www.old.example/ https://www.new.example/ --format html --output report.html
+   ```
+
+When the new site has other URLs for the same pages, give a mapping rule, as in the next section. Crawl only
+sites that you own or have permission to test.
 
 ## Compare the pages of an old site and a new site
 
@@ -72,12 +101,28 @@ one request for each page, with no secret in the plan. See
 then compares the new site with it, for example after the cutover, when the old site is gone. See
 [`cli/README.md`](cli/README.md#save-a-snapshot).
 
+## Check the look of the pages
+
+`webdiff snapshot --screenshots` also saves a full-page screenshot of each page, in headless Chrome, at the widths
+of a phone, a tablet, and a desktop. Later, `webdiff site snapshot:DIR NEW --screenshots` takes the screenshots
+again, and finds the pages that look different. Chrome or Chromium must be installed. See
+[`cli/README.md`](cli/README.md#visual-check).
+
 ## Describe a check in a project file
 
 `webdiff init` writes `webdiff.yml`, a YAML file with the sites, the mapping rules, the crawl settings, and
 the thresholds of a migration check. Then `webdiff site` and `webdiff redirects` read it, so a team can
 commit the check and run it the same way each time. See
 [`cli/README.md`](cli/README.md#project-file).
+
+## Use the library
+
+The crate [`webdiff`](https://docs.rs/webdiff) has the crawl, the comparisons, and the reports of the command
+line program, for a program of your own. See [`webdiff/README.md`](webdiff/README.md).
+
+## Contribute
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## How to run the examples
 

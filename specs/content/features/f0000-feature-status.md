@@ -92,11 +92,11 @@ A public API, releases, user documentation, and the performance record across re
 |---------|-------|--------|----------|
 | [f0015](f0015-define-the-public-library-api.md) | Define the public library API | Done | P2 |
 | [f0016](f0016-release-binaries-and-publish-to-crates-io.md) | Release binaries and publish to crates.io | In Progress | P3 |
-| [f0017](f0017-write-the-user-documentation.md) | Write the user documentation | Proposed | P3 |
+| [f0017](f0017-write-the-user-documentation.md) | Write the user documentation | Done | P3 |
 | [f0019](f0019-benchmark-the-cli-and-the-library-across-releases.md) | Benchmark the CLI and the library across releases | Done | P2 |
 | [f0025](f0025-build-the-linux-binaries-with-no-openssl.md) | Build the Linux binaries with no OpenSSL | Proposed | P3 |
 
-**Progress: 2/5 done**
+**Progress: 3/5 done**
 
 ---
 
@@ -108,5 +108,5 @@ A public API, releases, user documentation, and the performance record across re
 | Migration check | 7 | 0 | 0 |
 | Page comparison | 5 | 0 | 1 |
 | Visual and regression | 3 | 0 | 1 |
-| Library and distribution | 2 | 1 | 2 |
-| **Total** | **21** | **1** | **4** |
+| Library and distribution | 3 | 1 | 1 |
+| **Total** | **22** | **1** | **3** |

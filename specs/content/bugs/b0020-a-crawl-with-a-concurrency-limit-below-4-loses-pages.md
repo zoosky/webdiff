@@ -2,7 +2,7 @@
 title: 'B0020: A crawl with a concurrency limit below 4 loses pages'
 uid: 01a22631-c2dc-7368-acc4-a8ff61db310f
 alias: b0020
-state: open
+state: resolved
 priority: p3
 affects: cli
 fixed_in: ""
@@ -16,8 +16,8 @@ related: [b0013, f0008]
 
 # B0020: A crawl with a concurrency limit below 4 loses pages
 
-**Status:** Open. Since PR #47, a crawl needs 2 or more. A limit of 1 waits
-for a release of `spider` with spider-rs/spider#461.
+**Status:** Resolved (2026-11-30). `spider` 2.54.3 has spider-rs/spider#461,
+and a crawl accepts a concurrency of 1.
 **Priority:** P3. `--concurrency` refuses the values that lose pages, so no
 result is wrong. But a small server cannot get a crawl of 1 request at a
 time.
@@ -99,9 +99,13 @@ f0015, and they did not come back.
   links wait in `stream`. With 2 or more permits, a free permit takes the
   next link of `stream` before the last task ends. The probes agree. A
   limit of 1 stays refused, and the message names spider-rs/spider#460.
-- **Next step.** When a release of `spider` has the fix, update `spider`,
-  set `MIN_CONCURRENCY` to 1, and add a test with a limit of 1 on the site
-  of 10 leaf pages. Then this bug is resolved.
+- **Resolution.** `spider` 2.54.3 (2026-11-30) has spider-rs/spider#461,
+  and spider-rs/spider#462 keeps the waiting links in each crawl loop.
+  webdiff updates `spider` to 2.54.3 and sets `MIN_CONCURRENCY` to 1.
+  `--concurrency 1` and `crawl.concurrency: 1` of the project file now
+  crawl, and 0 stays an error. The test of the 10 leaf pages runs three
+  times with a limit of 1, and once with 2, and finds each page each time.
+  The CLI test compares the fixture sites with `--concurrency 1`.
 
 ## A resume in webdiff (not used)
 

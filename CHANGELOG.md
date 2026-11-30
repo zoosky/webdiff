@@ -32,6 +32,12 @@
   - A source that starts with `snapshot:` is always a snapshot. A text file with such a name needs a path
     such as `./snapshot:urls.txt`.
 
+### Fixed
+
+- A crawl accepts `--concurrency 1`, so it can send 1 request at a time to a small server (b0020). `spider`
+  2.54.3 keeps the links that wait for a free request (spider-rs/spider#461). Before, a crawl refused a value
+  below 2, because `spider` 2.54.2 lost pages with 1. The library constant `crawl::MIN_CONCURRENCY` is now 1.
+
 ## 0.2.0 - 2026-11-30
 
 ### Added

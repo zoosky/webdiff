@@ -3681,9 +3681,9 @@ dependencies = [
 
 [[package]]
 name = "spider"
-version = "2.54.2"
+version = "2.54.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "707a407a2cd808e14ff89c4e98334121c74dad55e77e5a51f308320ec8882fba"
+checksum = "246ce4040d7b4feea370fbd318651a6a64b6f3709287eb7283405639834e8661"
 dependencies = [
  "ahash",
  "aho-corasick",
@@ -3734,9 +3734,9 @@ dependencies = [
 
 [[package]]
 name = "spider_agent_types"
-version = "2.54.2"
+version = "2.54.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "095688158561d41797d96de8548347a747123acf50853938939eaeac8848f853"
+checksum = "b9001110793ad682243c090a9d0c56fa9546e1903dffdb4a2198599248a9e020"
 dependencies = [
  "aho-corasick",
  "llm_models_spider",

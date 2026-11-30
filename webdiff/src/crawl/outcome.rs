@@ -207,9 +207,11 @@ pub enum Notice {
         reason: String,
     },
     /// The sitemap of [`Options::from_sitemap`](super::Options::from_sitemap)
-    /// lists `listed` URLs, but none on the origin of the crawl.
+    /// gives `listed` URLs to the crawl, but none on the origin of the crawl.
+    /// For a sitemap index, `listed` counts the URLs of the child sitemaps
+    /// that the crawl read.
     #[error(
-        "the sitemap {sitemap} lists {}, but no URL on {origin}, so the crawl does not use {}",
+        "the crawl read {} from the sitemap {sitemap}, but none on {origin}, so it does not use {}",
         urls(*listed),
         them(*listed)
     )]
@@ -258,11 +260,11 @@ mod tests {
         };
         assert_eq!(
             notice(1),
-            "the sitemap https://www.example.com/sitemap.xml lists 1 URL, but no URL on https://staging.example, so the crawl does not use it"
+            "the crawl read 1 URL from the sitemap https://www.example.com/sitemap.xml, but none on https://staging.example, so it does not use it"
         );
         assert_eq!(
             notice(2),
-            "the sitemap https://www.example.com/sitemap.xml lists 2 URLs, but no URL on https://staging.example, so the crawl does not use them"
+            "the crawl read 2 URLs from the sitemap https://www.example.com/sitemap.xml, but none on https://staging.example, so it does not use them"
         );
     }
 }

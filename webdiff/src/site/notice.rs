@@ -79,7 +79,7 @@ pub enum Notice {
     /// screenshots (f0012). It comes after each 10 pages, and after the
     /// last page.
     #[cfg(feature = "visual")]
-    #[error("screenshots of {done} of {total} pages")]
+    #[error("screenshots of {done} of {}", super::text::pages(*total))]
     ScreenshotProgress {
         /// The pages with their screenshots.
         done: usize,
@@ -90,9 +90,7 @@ pub enum Notice {
     /// compared page pairs. Their text comes from the whole page, with no
     /// `header`, `nav`, `footer`, and `aside` (f0010).
     #[cfg(feature = "content")]
-    #[error(
-        "in {pairs} of {compared} compared page pairs, no element matched the main selector on a site. Their text comes from the whole page, with no header, nav, footer, and aside"
-    )]
+    #[error("in {}", super::text::fallback(*pairs, *compared))]
     ContentFallback {
         /// The number of these pairs.
         pairs: usize,
@@ -114,5 +112,35 @@ impl Notify {
         if let Some(callback) = &self.0 {
             callback(&notice);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(feature = "content")]
+    #[test]
+    fn the_fallback_notice_gives_the_singular_for_one_pair() {
+        let notice = |pairs, compared| Notice::ContentFallback { pairs, compared }.to_string();
+        assert_eq!(
+            notice(1, 1),
+            "in 1 of 1 compared page pair, no element matched the main selector on a site. Its text comes from the whole page, with no header, nav, footer, and aside"
+        );
+        assert!(
+            notice(2, 7).starts_with(
+                "in 2 of 7 compared page pairs, no element matched the main selector on a site. Their text"
+            ),
+            "{}",
+            notice(2, 7)
+        );
+    }
+
+    #[cfg(feature = "visual")]
+    #[test]
+    fn the_progress_notice_gives_the_singular_for_one_page() {
+        let notice = |done, total| Notice::ScreenshotProgress { done, total }.to_string();
+        assert_eq!(notice(1, 1), "screenshots of 1 of 1 page");
+        assert_eq!(notice(10, 100), "screenshots of 10 of 100 pages");
     }
 }

@@ -94,9 +94,10 @@ A public API, releases, user documentation, and the performance record across re
 | [f0016](f0016-release-binaries-and-publish-to-crates-io.md) | Release binaries and publish to crates.io | In Progress | P3 |
 | [f0017](f0017-write-the-user-documentation.md) | Write the user documentation | Done | P3 |
 | [f0019](f0019-benchmark-the-cli-and-the-library-across-releases.md) | Benchmark the CLI and the library across releases | Done | P2 |
-| [f0025](f0025-build-the-linux-binaries-with-no-openssl.md) | Build the Linux binaries with no OpenSSL | In Progress | P3 |
+| [f0025](f0025-build-the-linux-binaries-with-no-openssl.md) | Build the Linux binaries with no OpenSSL | Done | P3 |
+| [f0028](f0028-measure-the-speed-of-the-static-musl-binary.md) | Measure the speed of the static musl binary | Proposed | P4 |
 
-**Progress: 3/5 done**
+**Progress: 4/6 done**
 
 ---
 
@@ -108,5 +109,5 @@ A public API, releases, user documentation, and the performance record across re
 | Migration check | 7 | 0 | 0 |
 | Page comparison | 5 | 0 | 1 |
 | Visual and regression | 3 | 0 | 1 |
-| Library and distribution | 3 | 2 | 0 |
-| **Total** | **22** | **2** | **2** |
+| Library and distribution | 4 | 1 | 1 |
+| **Total** | **23** | **1** | **3** |

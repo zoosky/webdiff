@@ -4,6 +4,7 @@
 
 ### Added
 
+- Each release has static Linux binaries (musl) for x86_64 and ARM, which need no glibc (f0025).
 - `webdiff site snapshot:DIR NEW --screenshots` compares the screenshots of the matched pages of the new site
   with the screenshots of the snapshot (f0012, step 1b-2).
   - A pair counts as visually changed above `--visual-threshold` percent of different pixels (default 0.1).

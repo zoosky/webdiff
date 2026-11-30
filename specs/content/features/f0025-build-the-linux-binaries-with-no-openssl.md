@@ -2,7 +2,7 @@
 title: 'F0025: Build the Linux binaries with no OpenSSL'
 uid: 01a22c63-09fa-77ed-9dfd-c7659c13b8a9
 alias: f0025
-state: in_progress
+state: done
 priority: p3
 complexity: medium
 dependencies: [f0016]
@@ -15,7 +15,8 @@ related: [f0016, f0008]
 
 # F0025: Build the Linux binaries with no OpenSSL
 
-**Status:** In Progress. Step 1, the build with no OpenSSL, is done (PR #70).
+**Status:** Done (2026-11-30). Step 1, the build with no OpenSSL (PR #70). Step 2,
+the static musl binaries (PR #71).
 **Priority:** P3
 **Dependencies:** f0016
 
@@ -82,10 +83,48 @@ rustls, despite its name. So only `disk_native_tls` still used OpenSSL:
   events of the crates that log with `tracing`. The CLI now turns it on
   itself.
 
+## Step 2: the static musl binaries
+
+- The dist targets are now also `x86_64-unknown-linux-musl` and
+  `aarch64-unknown-linux-musl`, as yqr has the first. `dist plan` builds
+  each on a native runner (`ubuntu-22.04` and `ubuntu-22.04-arm`), and
+  installs `musl-tools` there. `musl-gcc` compiles the C code of
+  `aws-lc-sys` and `zstd-sys`.
+- yqr has no C code, so only a real build could show that the build works.
+  So PR #71 first set `pr-run-mode = "upload"`, for a dry run. The Release
+  workflow then built each of the six targets on the pull request, with no
+  release and no publish. Each build passed.
+- The two musl archives of the dry run have a valid checksum. `file`
+  gives "static-pie linked" for x86_64 and "statically linked" for
+  aarch64.
+- The review of PR #71 asked for a run of the binaries (rule 8). A
+  temporary workflow of PR #71 (run 46519386507) ran the two binaries of
+  the dry run on an x86_64 and an ARM runner. Each check passed on both:
+  - `--version`.
+  - `webdiff page` of the fixture site `site-a` gives 8 pages, over HTTP,
+    through the name `localhost` (the resolver of musl), and over HTTPS
+    with `--accept-invalid-certs` (rustls with aws-lc).
+  - With no `--accept-invalid-certs`, the invalid certificate stops the
+    crawl.
+  - `webdiff site` of `site-a` and `site-b` gives "Matched: 7. Missing: 1.
+    New: 1. SEO: 11. Content: 7. Links: 2.", as the glibc build.
+  - In Alpine, which has no glibc, `--version` and a crawl of 8 pages.
+  A later commit removed the workflow.
+- The installer and the formula of the dry run show two more facts. The
+  shell installer takes the glibc binary from glibc 2.35 on, the glibc of
+  the build runner, and else the static binary. The Homebrew formula
+  always takes the glibc binary on Linux. The README says so.
+- The static binary uses the allocator of musl, which can be slow with
+  many threads. f0028 measures it.
+- A later commit of PR #71 set `pr-run-mode = "skip"` again. The README
+  and the changelog name the static binaries.
+
 ## Acceptance criteria
 
 - [x] `cargo tree -i openssl-sys --target x86_64-unknown-linux-gnu` of the
       CLI finds nothing.
 - [x] The quality gate passes, and the crawl of each fixture site gives the
       same pages as before.
-- [ ] The release has a static Linux binary (musl), which needs no glibc.
+- [x] The release has a static Linux binary (musl), which needs no glibc:
+      the dry run of PR #71 built it for x86_64 and ARM, and the binaries
+      ran on Linux and in Alpine. The next release has them.

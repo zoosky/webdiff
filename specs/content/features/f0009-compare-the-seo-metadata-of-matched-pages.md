@@ -3,6 +3,7 @@ title: 'F0009: Compare the SEO metadata of matched pages'
 alias: f0009
 state: done
 priority: p2
+group: page_comparison
 complexity: medium
 dependencies: [f0004]
 acceptance: []

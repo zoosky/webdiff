@@ -23,8 +23,9 @@ Bugs to fix and bugs that were fixed.
 3. Set the `priority` field in the frontmatter to the level of the
    `**Priority:**` line: `**Priority:** P2` is `priority: p2`. The
    [home page](/) gives the P0 to P4 scale.
-4. Add a row to [b0000](b0000-bug-status) under **Open**.
-5. Run `accent validate --config specs/config.yaml`.
+4. Run `accent validate --config specs/config.yaml`.
 
-When a PR fixes the bug, set `state: resolved` and the `**Status:**` line,
-fill in `fixed_in`, and move the row to **Closed** in the same PR.
+[b0000](b0000-bug-status) makes its tables from the frontmatter of the bug
+reports, so do not edit them. When a PR fixes the bug, set
+`state: resolved`, the `**Status:**` line, and `fixed_in`. b0000 then lists
+the bug under **Closed**.

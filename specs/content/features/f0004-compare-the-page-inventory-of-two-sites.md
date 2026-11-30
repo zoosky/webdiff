@@ -3,6 +3,7 @@ title: 'F0004: Compare the page inventory of two sites'
 alias: f0004
 state: done
 priority: p1
+group: migration_check
 complexity: high
 dependencies: [f0002, f0003]
 acceptance: []

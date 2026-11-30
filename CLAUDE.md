@@ -5,7 +5,8 @@
 Do the specs in this cycle:
 
 1. Pick the next item. That is the next feature of `f0000-feature-status.md`, or the next open bug of
-   `b0000-bug-status.md`. Take the foundation group first, then go by priority.
+   `b0000-bug-status.md`. Take the foundation group first, then go by priority. The tracker files hold no
+   rows, so list the specs with the `accent query` commands in [Specs site](AGENTS.md#specs-site).
 2. Implement it on a branch, with tests.
 3. Build it, and run the quality gate: `.github/scripts/ci.sh --parallel`.
 4. Update the spec status (rule 18 of AGENTS.md), before you open the pull request.

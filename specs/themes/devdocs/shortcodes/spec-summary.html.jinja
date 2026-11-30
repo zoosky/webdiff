@@ -1,0 +1,37 @@
+{#- The summary of the feature groups (f0027).
+
+    One row for each entry of `attrs.groups`, and an "Other" row for the
+    features with a group that the list does not name. The columns count
+    the features by `state`: done or resolved, in progress, open or
+    proposed, and all. Superseded and historical features count only in
+    the Total column.
+
+    The output is one raw-HTML block with no blank line, so the markdown
+    pipeline leaves it alone. tracker-tables.js aligns the count columns.
+-#}
+{%- set features = all_pages | selectattr("model", "equalto", "feature") | list -%}
+{%- set keys = attrs.groups | map(attribute="key") | list -%}
+{%- set sum = namespace(done=0, in_progress=0, waiting=0, all=0) -%}
+<table class="spec-summary"><thead><tr><th>Group</th><th>Done</th><th>In Progress</th><th>Open or Proposed</th><th>Total</th></tr></thead><tbody>
+{%- for g in attrs.groups + [{"key": "", "title": "Other"}] -%}
+{%- set n = namespace(done=0, in_progress=0, waiting=0, all=0) -%}
+{%- for p in features -%}
+{%- set c = p.custom or {} -%}
+{%- if (g.key and c.group == g.key) or (not g.key and c.group not in keys) -%}
+{%- set n.all = n.all + 1 -%}
+{%- if c.state in ["done", "resolved"] %}{% set n.done = n.done + 1 -%}
+{%- elif c.state == "in_progress" %}{% set n.in_progress = n.in_progress + 1 -%}
+{%- elif c.state in ["open", "proposed"] %}{% set n.waiting = n.waiting + 1 -%}
+{%- endif -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if g.key or n.all -%}
+<tr><td>{{ g.title }}</td><td>{{ n.done }}</td><td>{{ n.in_progress }}</td><td>{{ n.waiting }}</td><td>{{ n.all }}</td></tr>
+{%- endif -%}
+{%- set sum.done = sum.done + n.done -%}
+{%- set sum.in_progress = sum.in_progress + n.in_progress -%}
+{%- set sum.waiting = sum.waiting + n.waiting -%}
+{%- set sum.all = sum.all + n.all -%}
+{%- endfor -%}
+<tr><td><strong>Total</strong></td><td><strong>{{ sum.done }}</strong></td><td><strong>{{ sum.in_progress }}</strong></td><td><strong>{{ sum.waiting }}</strong></td><td><strong>{{ sum.all }}</strong></td></tr>
+</tbody></table>

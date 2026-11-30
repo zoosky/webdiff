@@ -1,7 +1,7 @@
 name: Bug
 description: >-
   A locally-filed webdiff defect or finding under specs/content/bugs/ in the
-  bNNNN namespace -- symptom, repro, and fix status. Registered in
+  bNNNN namespace -- symptom, repro, and fix status. Listed in
   b0000-bug-status.md.
 
 # Copied from the Accent CMS specs site (specs/models/bug.yaml). Changes: no

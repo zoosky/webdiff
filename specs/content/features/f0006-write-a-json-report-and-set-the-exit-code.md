@@ -3,6 +3,7 @@ title: 'F0006: Write a JSON report and set the exit code'
 alias: f0006
 state: done
 priority: p1
+group: migration_check
 complexity: medium
 dependencies: [f0004]
 acceptance: []

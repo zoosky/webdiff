@@ -3,6 +3,7 @@ title: 'F0017: Write the user documentation'
 alias: f0017
 state: done
 priority: p3
+group: library_and_distribution
 complexity: low
 dependencies: [f0004, f0006]
 acceptance: []

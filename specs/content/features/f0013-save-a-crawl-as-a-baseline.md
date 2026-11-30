@@ -17,7 +17,7 @@ uid: 01a21f0e-67c1-7776-a8de-5024c45ef2ee
 
 # F0013: Save a crawl as a baseline
 
-**Status:** Done. Step 1 (`webdiff snapshot`, and `snapshot:DIR` in `webdiff site`) is in PR #59, and step 2 (`webdiff redirects --from snapshot:DIR`) is done.
+**Status:** Done. Step 1 (`webdiff snapshot`, and `snapshot:DIR` in `webdiff site`) is in PR #59, and step 2 (`webdiff redirects --from snapshot:DIR`) is in PR #60.
 **Priority:** P3
 **Dependencies:** f0004, f0006
 

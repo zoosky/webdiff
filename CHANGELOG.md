@@ -4,6 +4,16 @@
 
 ### Added
 
+- The library module `webdiff::visual`, with the new Cargo feature `visual`, off by default (f0012, step 1).
+  - `Browser` drives headless Chrome through the Chrome DevTools Protocol (chromiumoxide). It takes a
+    full-page screenshot at a viewport width, after the network is idle, with hidden elements.
+  - Each screenshot has its own browser context. Lazy content loads, and animations show their end state.
+  - A credential header goes only to the origin of the page, as in the crawl. An HTTP status of 400 or more
+    is an error, and Chrome refuses an invalid TLS certificate unless `accept_invalid_certs` is set.
+  - `compare` compares two screenshots pixel by pixel, with a tolerance for anti-aliasing. It gives the share
+    of different pixels and a diff image, with each different pixel in red.
+  - The default build needs no Chrome. The commands follow in a later step.
+
 - `webdiff snapshot` saves the crawl of a site into a directory, and `webdiff site` reads it in place of a
   live site: `webdiff site snapshot:DIR NEW` (f0013, step 1).
   - The snapshot has the status and the redirect of each URL, the SEO metadata, the main text, the links and

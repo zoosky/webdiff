@@ -11,6 +11,8 @@
 //! - The check of the redirects of old URLs ([`redirects`]).
 //! - A load test plan for driller from the pages of a crawl (`plan`, with
 //!   the Cargo feature `plan`, on by default).
+//! - Full-page screenshots in headless Chrome, and their comparison
+//!   (`visual`, with the Cargo feature `visual`, off by default).
 //! - The crawl of a site, with a guard against requests to internal
 //!   services (`crawl`, with the Cargo feature `crawl`, on by default).
 //! - The SEO metadata of a page, and the comparison of a page pair
@@ -38,6 +40,9 @@ pub mod inventory;
 pub mod plan;
 
 pub mod redirects;
+
+#[cfg(feature = "visual")]
+pub mod visual;
 
 #[cfg(feature = "seo")]
 pub mod seo;

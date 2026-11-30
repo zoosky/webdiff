@@ -158,6 +158,25 @@ async fn redirect_check() -> webdiff::Result<bool> {
 }
 ```
 
+The `visual` module (the Cargo feature `visual`, off by default) takes full-page screenshots in headless Chrome,
+and compares them pixel by pixel (f0012). It needs Chrome at run time. Chrome loads each resource of a page,
+also from an other host, with no guard, so take screenshots only of sites that you trust.
+
+```rust,no_run
+use webdiff::url::Url;
+use webdiff::visual::{Browser, DEFAULT_TOLERANCE, Options, compare};
+
+# async fn run() -> webdiff::Result<()> {
+let browser = Browser::launch(Options::default()).await?;
+let url = Url::parse("https://www.example.com/").unwrap();
+let (old, new) = (browser.screenshot(&url, 375).await?, browser.screenshot(&url, 375).await?);
+browser.close().await;
+let diff = compare(&old, &new, DEFAULT_TOLERANCE)?;
+std::fs::write("diff.png", &diff.image).unwrap();
+# Ok(())
+# }
+```
+
 The `plan` module writes a load test plan for [driller](https://github.com/zoosky/driller) from the pages of a
 crawl: one request for each page, against the origin of the site.
 

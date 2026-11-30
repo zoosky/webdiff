@@ -129,12 +129,16 @@ crates:
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
 | `bench/` | `webdiff-bench` | The benchmarks of the CLI and the library across releases, `publish = false`. See [Benchmarks](#benchmarks) |
 
-The `webdiff` crate has four Cargo features, all on by default:
+The `webdiff` crate has these Cargo features. All but `visual` are on by default:
 
 - `crawl`: the module `webdiff::crawl`.
 - `seo`: the module `webdiff::seo`.
 - `content`: the module `webdiff::content`.
 - `html`: the HTML pages of `webdiff::site`.
+- `plan`: the module `webdiff::plan`, the load test plan for driller (f0021).
+- `visual`: the module `webdiff::visual`, the screenshots in headless Chrome (f0012). It is off by default,
+  because it needs Chrome at run time. Its tests need Chrome too: with no Chrome they skip, but in CI they
+  fail, so CI always runs them.
 
 With `crawl` and `seo`, it also has the module `webdiff::site`. Put a new optional
 capability behind a feature (see [Feature gating](#feature-gating)). Each feature combination must compile,

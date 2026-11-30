@@ -178,7 +178,7 @@ job_clippy() {
     # reads the SEO metadata only with `seo`, `seo` and `content` share the
     # text helpers of the HTML parser, and `html` turns on the other three.
     local feature
-    for feature in crawl seo content html plan; do
+    for feature in crawl seo content html plan visual; do
         cargo clippy -p webdiff --all-targets --no-default-features --features "$feature" \
             -- -D warnings || return 1
     done
@@ -186,7 +186,7 @@ job_clippy() {
     # not with `--all-targets`. The library denies it (b0022), so this check
     # fails when a feature turns on an optional dependency that its code does
     # not use.
-    for feature in "" crawl seo content html plan; do
+    for feature in "" crawl seo content html plan visual; do
         cargo check -p webdiff --no-default-features ${feature:+--features "$feature"} || return 1
     done
 }
@@ -217,7 +217,11 @@ job_test() {
     fi
     echo "cargo-nextest: $have"
     cargo nextest run --workspace || return 1
-    cargo test --workspace --doc
+    # The visual check (f0012) is off by default. Its tests need Chrome: they
+    # skip with no Chrome, but fail in CI, where the runner has Chrome.
+    cargo nextest run -p webdiff --features visual -E 'binary(visual) | test(/^visual::/)' || return 1
+    cargo test --workspace --doc || return 1
+    cargo test -p webdiff --features visual --doc visual
 }
 
 job_doc() {
@@ -225,7 +229,7 @@ job_doc() {
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps || return 1
     # A doc link to an item of a feature breaks the docs with no features.
     local features
-    for features in "" crawl seo content html plan; do
+    for features in "" crawl seo content html plan visual; do
         RUSTDOCFLAGS="-D warnings" cargo doc -p webdiff --no-deps --no-default-features \
             --features "$features" --target-dir target-doc-no-default || return 1
     done

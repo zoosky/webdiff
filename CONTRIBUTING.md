@@ -1,34 +1,80 @@
 # Contributing to Web Diff
 
-:+1::tada: Thanks for taking the time to contribute! :tada::+1:
+Thank you for your help. This file tells you how to report a problem, propose a feature, and send a change.
+[AGENTS.md](AGENTS.md) has all the rules of the repository: the quality gate, the test requirements, and the
+coding conventions.
 
-The following is a set of guidelines for contributing to the webdiff project. These are mostly guidelines, not rules. Use your best judgment, and feel free to propose changes to this document in a pull request.
+## Report a bug
 
-Contributions are welcome and will be fully credited!
+Open an issue on [GitHub](https://github.com/zoosky/webdiff/issues). Give these facts:
 
-We accept contributions via Pull Requests on [Github](<https://github.com/{{> githubAccount }}/{{ name }}).
+- the version of webdiff (`webdiff --version`) and of your operating system,
+- the full command, with each secret replaced by a placeholder,
+- what webdiff did, and what you expected. Copy the output, and the exit status (`echo $?`).
 
-## Pull Requests
+A small site that shows the problem helps most. Use a placeholder domain, for example `www.example.com`, and
+not the domain of a real site. The fixture server of the tests (`fixture-server/`) can serve such a site:
 
-Here are some guidelines to make the process smoother:
+1. Put the HTML files of the site into a directory, for example `repro/mysite/`. An optional `_routes.toml`
+   gives redirects, status codes, and delays. The module docs of `fixture-server/src/routes.rs` describe it.
+2. Serve the site: `cargo run -p webdiff-fixture-server -- --sites-dir repro --site mysite --port 9000`.
+3. Run webdiff against `http://127.0.0.1:9000/`.
 
-- **Add a test** - New features and bugfixes need tests. If you find it difficult to test, please tell us in the pull request and we will try to help you!
-- **Document any change in behaviour** - Make sure the `README.md` and any other relevant documentation are kept up-to-date.
-- **Run `cargo test` locally** - This will allow you to go faster
-- **One pull request per feature** - If you want to do more than one thing, send multiple pull requests.
-- **Send coherent history** - Make sure your commits message means something
-- **Consider our release cycle** - We try to follow [SemVer v2.0.0](http://semver.org/).
+Crawl only sites that you own or have permission to test.
 
-## Creating issues
+## Propose a feature
 
-### Bug reports
+Open an issue that tells the problem first: what you want to check, and why the current commands cannot do
+it. Then give an example: the command, and the result that you expect. A feature that has no agreed design
+starts as a feature spec (see below).
 
-Always try to provide as much information as possible. If you are reporting a bug, try to provide a repro on jsfiddle.net (or anything else) or a stacktrace at the very least. This will help us check the problem quicker.
+## Track the work
 
-### Feature requests
+The work items are in `specs/`, an Accent CMS site:
 
-Lay out the reasoning behind it and propose an API for it. Ideally, you should have a practical example to prove the utility of the feature you're requesting.
+- Feature specs: `specs/content/features/`, listed in `f0000-feature-status.md`.
+- Bug reports: `specs/content/bugs/`, listed in `b0000-bug-status.md`.
 
-## Code of Conduct
+Make each new item with `accent new`, so it gets the next free identifier:
 
-This project and everyone participating in it is governed by github code of conduct guidelines.
+```console
+accent new feature "Short title" --path specs/content/features --config specs/config.yaml
+accent new bug "Short title" --path specs/content/bugs --config specs/config.yaml
+```
+
+The section pages `specs/content/features/README.md` and `specs/content/bugs/README.md` describe the format.
+
+## Send a change
+
+1. Fork the repository, and make a branch: `feature/<name>` or `fix/<name>`.
+2. Make the change, with tests. The tests use the fixture server, never a public website.
+3. Update the documentation of a change that a user can see: the applicable README, and an entry under
+   `## Unreleased` in `CHANGELOG.md`.
+4. Update the spec of the change: its state, its status line, and its row in the tracker.
+5. Run the quality gate. It is the same as CI:
+
+   ```console
+   .github/scripts/ci.sh --parallel
+   ```
+
+   `ci.sh --help` lists the jobs, and AGENTS.md tells how to install the tools that they need.
+6. Open a pull request. One pull request has one feature or one fix.
+
+webdiff follows [Semantic Versioning](https://semver.org/). A change of the public API of the library needs a
+new major or minor version. So tell in the pull request when your change breaks an API.
+
+## Write the documentation
+
+The documentation, the comments, the messages of the program, and the commit messages use ASD-STE100
+Simplified Technical English. In short:
+
+- Write short sentences: 20 words or fewer in an instruction, 25 words or fewer in a description.
+- Use the active voice and the simple tenses.
+- Do not use the -ing form of a verb, and do not use a phrasal verb such as "set up" or "find out".
+- Use no emoji.
+
+AGENTS.md has the full rules.
+
+## Code of conduct
+
+Be respectful and helpful in each issue, pull request, and review. The GitHub Community Guidelines apply.

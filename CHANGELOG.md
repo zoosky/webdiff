@@ -59,6 +59,12 @@
   - A source that starts with `snapshot:` is always a snapshot. A text file with such a name needs a path
     such as `./snapshot:urls.txt`.
 
+### Changed
+
+- `README.md` says what webdiff checks, and has a quick start and a section on the visual check (f0017).
+  `CONTRIBUTING.md` replaces its template text with the work flow of the repository, and `cli/README.md` has a
+  section on `webdiff page`.
+
 ### Fixed
 
 - A crawl accepts `--concurrency 1`, so it can send 1 request at a time to a small server (b0020). `spider`

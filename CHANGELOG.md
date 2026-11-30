@@ -13,6 +13,8 @@
   - When neither page gives a 2xx status, the exit status is 2.
   - The `basic_auth` of the project file, `--map`, and the `map` of the project file apply as in
     `webdiff site`.
+  - `--format html` writes the HTML report, and `--content-diff FILE` writes the diff of the texts as an HTML
+    page (f0020, step 2). The JSON report has the object `content` with the score and the diff of the texts.
 - `webdiff crawl <URL>` lists the pages of a site, one URL on each line, as `webdiff page` did before.
 - Each release has static Linux binaries (musl) for x86_64 and ARM, which need no glibc (f0025).
 - `webdiff site snapshot:DIR NEW --screenshots` compares the screenshots of the matched pages of the new site
@@ -89,6 +91,9 @@
 
 ### Fixed
 
+- `webdiff site --content-diff` no longer replaces the report of `--output` when the two options name the same
+  file in other spellings, for example `sub/../report.json`, a link, or another case of the name on macOS. The
+  command then stops with exit status 2, and the report stays.
 - The notices with a count give the singular for 1 (b0025).
   - The robots notice says "robots.txt of ORIGIN disallows 1 URL that the crawl found, so the crawl did not
     request it".

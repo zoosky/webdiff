@@ -10,9 +10,19 @@ use webdiff::url::Url;
 
 use crate::crawl;
 use crate::options::Cli;
-use crate::options::sub_command::Format;
+use crate::options::sub_command::SiteFormat;
 use crate::project::{self, Project};
-use crate::site::{check_output_dir, entries, write_result};
+use crate::site::{check_output_dir, entries, two_files, write_result};
+
+/// The output of the `page` command.
+pub struct Files<'a> {
+    /// The format of the result. The default is the text summary.
+    pub format: Option<SiteFormat>,
+    /// The file of the result, or `None` for stdout.
+    pub output: Option<&'a PathBuf>,
+    /// The file of the content diff page, or `None` (`--content-diff`).
+    pub content_diff: Option<&'a PathBuf>,
+}
 
 /// The `page` command with the options of the command line and the project
 /// file, for the pages `old` and `new`. The old page gets the settings of
@@ -20,25 +30,32 @@ use crate::site::{check_output_dir, entries, write_result};
 /// `--old-header` and `--old-cookie`. The new page gets those of
 /// `sites.new`, `--header`, and `--cookie`, as in `webdiff site`. `rules`
 /// map the links of the old page, as `--map` does for `webdiff site`.
+/// `files` names the format and the files of the result.
 ///
 /// Returns `true` when the pages differ, so the exit status must be 1.
 ///
 /// # Errors
 ///
-/// Returns a message for the user, for exit status 2: when the output file
-/// cannot be written, when a page cannot be fetched, when the options of a
-/// site are not valid, or when neither page gives a 2xx status. In the last
-/// case, the result is written first.
+/// Returns a message for the user, for exit status 2, in these cases:
+///
+/// - An output file cannot be written.
+/// - `--output` and `--content-diff` name the same file.
+/// - A page cannot be fetched, or the options of a site are not valid.
+/// - Neither page gives a 2xx status. Then the result is written first.
 pub async fn dispatch(
     project: &Project,
     cli: &Cli,
     (old, new): (&Url, &Url),
     rules: Vec<MapRule>,
-    format: Option<Format>,
-    output: Option<&PathBuf>,
+    files: Files<'_>,
 ) -> Result<bool, String> {
-    if let Some(path) = output {
+    if let Some(path) = files.output {
         check_output_dir(path, "--output")?;
+    }
+    if let Some(path) = files.content_diff {
+        check_output_dir(path, "--content-diff")?;
+        // The page would replace the report in the same file.
+        two_files(files.output, path)?;
     }
     // The `basic_auth` of a site of the project file goes to a page on the
     // origin of the site, as for `redirects.host` (f0008).
@@ -67,11 +84,21 @@ pub async fn dispatch(
         check = check.with_content_threshold(threshold);
     }
     let report = check.run().await.map_err(|error| message(&error))?;
-    let rendered = match format.unwrap_or(Format::Text) {
-        Format::Text => report.text(),
-        Format::Json => report.to_json(),
+    let rendered = match files.format.unwrap_or(SiteFormat::Text) {
+        SiteFormat::Text => report.text(),
+        SiteFormat::Json => report.to_json(),
+        SiteFormat::Html => report
+            .to_html()
+            .map_err(|error| crawl::error_message(&error))?,
     };
-    write_result(output, &rendered)?;
+    write_result(files.output, &rendered)?;
+    if let Some(path) = files.content_diff {
+        two_files(files.output, path)?;
+        let page = report
+            .content_html()
+            .map_err(|error| crawl::error_message(&error))?;
+        write_result(Some(path), &page)?;
+    }
     if report.no_page() {
         return Err(format!(
             "Neither page gives a 2xx status (HTTP {} and HTTP {}), so webdiff has no page to compare. Make sure that the URLs are correct and that the sites are available.",

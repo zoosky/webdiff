@@ -12,7 +12,14 @@
 //! status and HTML. Each page gets the access of its [`Site`]: its headers,
 //! its cookies, the credentials of its URL, its mappings of hosts, and the
 //! guard of the crawl. The fetch does not read `robots.txt`: it requests
-//! only the two URLs. [`PageReport`] gives the result as text or as JSON.
+//! only the two URLs.
+//!
+//! [`PageReport`] gives the result in these forms:
+//!
+//! - a text summary ([`PageReport::text`]),
+//! - the JSON report ([`PageReport::to_json`]),
+//! - with the feature `html`, the HTML report (`PageReport::to_html`) and
+//!   the content diff page of the texts (`PageReport::content_html`).
 //!
 //! # Example
 //!
@@ -30,10 +37,15 @@
 //! # }
 //! ```
 
+#[cfg(feature = "html")]
+mod html;
+mod json;
 mod report;
 
 use url::Url;
 
+#[cfg(feature = "content")]
+pub use report::Content;
 pub use report::{Fetched, PageReport};
 
 use crate::Error;
@@ -145,7 +157,12 @@ impl PageCheck {
                     crate::content::Text::extract(old_html.as_bytes(), &self.selectors.0);
                 let new_text =
                     crate::content::Text::extract(new_html.as_bytes(), &self.selectors.1);
-                content = Some(crate::content::compare(&old_text, &new_text));
+                content = Some(Content {
+                    comparison: crate::content::compare(&old_text, &new_text),
+                    old_source: old_text.source(),
+                    new_source: new_text.source(),
+                    truncated: old_text.truncated() || new_text.truncated(),
+                });
             }
         }
         Ok(PageReport {

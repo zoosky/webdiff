@@ -3,7 +3,6 @@
 
 use std::fmt::Write as _;
 
-use serde::Serialize;
 use url::Url;
 
 use crate::seo;
@@ -43,6 +42,23 @@ impl Fetched {
     }
 }
 
+/// The comparison of the main texts of the two pages (f0010).
+#[cfg(feature = "content")]
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct Content {
+    /// The score and the diff of the texts.
+    pub comparison: crate::content::Comparison,
+    /// Where the text of the old page comes from.
+    pub old_source: crate::content::Source,
+    /// Where the text of the new page comes from.
+    pub new_source: crate::content::Source,
+    /// True when the text of a page was longer than
+    /// [`MAX_TEXT_BYTES`](crate::content::MAX_TEXT_BYTES). Then the
+    /// comparison is of the first part of the texts.
+    pub truncated: bool,
+}
+
 /// The result of a comparison of two pages
 /// ([`PageCheck::run`](super::PageCheck::run)). Its `Debug` form gives the
 /// pages and the number of differences.
@@ -55,10 +71,10 @@ pub struct PageReport {
     /// The differences of the SEO metadata, in the order of
     /// [`seo::Field::ALL`]. Empty when a page gives no body.
     pub seo: Vec<seo::Difference>,
-    /// The comparison of the main texts, or `None` when a page gives no
-    /// body (f0010).
+    /// The comparison of the main texts, or `None` when webdiff did not
+    /// compare them: a page gives no 2xx status, or is not HTML (f0010).
     #[cfg(feature = "content")]
-    pub content: Option<crate::content::Comparison>,
+    pub content: Option<Content>,
     /// The score below which the text counts as changed.
     #[cfg(feature = "content")]
     pub threshold: f64,
@@ -96,7 +112,7 @@ impl PageReport {
     pub fn text_changed(&self) -> bool {
         self.content
             .as_ref()
-            .is_some_and(|comparison| comparison.score < self.threshold)
+            .is_some_and(|content| content.comparison.score < self.threshold)
     }
 
     /// The number of differences: the status, the redirect, the HTML, each
@@ -135,7 +151,7 @@ impl PageReport {
     /// The note of the text summary when the metadata and the text are not
     /// compared and no difference says why: when neither page gives a 2xx
     /// status, or when neither page is HTML.
-    fn note(&self) -> Option<String> {
+    pub(super) fn note(&self) -> Option<String> {
         if self.no_page() {
             return Some("neither page gives a 2xx status, so webdiff compares no page".to_owned());
         }
@@ -200,7 +216,7 @@ impl PageReport {
             let _ = writeln!(out, "seo      {}", crate::site::seo::describe(difference));
         }
         #[cfg(feature = "content")]
-        if let Some(comparison) = &self.content
+        if let Some(comparison) = self.content.as_ref().map(|content| &content.comparison)
             && !comparison.is_same()
         {
             let counts = crate::site::content::line_counts(comparison);
@@ -232,139 +248,18 @@ impl PageReport {
 
     /// The JSON report, pretty, with a final newline. `differences` has one
     /// entry for each difference, so two equal pages give an empty list.
+    /// With the feature `content`, `content` has the score and the diff of
+    /// the texts, or `null` when webdiff did not compare them.
     pub fn to_json(&self) -> String {
-        let page = |page: &Fetched| Page {
-            url: shown(&page.url),
-            location: shown(&page.location),
-            status: page.status,
-            content_type: page.content_type.clone(),
-        };
-        let mut differences = Vec::new();
-        if self.status_changed() {
-            differences.push(Entry::Status {
-                old: self.old.status,
-                new: self.new.status,
-            });
-        }
-        if self.redirect_changed() {
-            differences.push(Entry::Redirect {
-                old: shown(&self.old.location),
-                new: shown(&self.new.location),
-            });
-        }
-        if self.html_changed() {
-            differences.push(Entry::ContentType {
-                old: self.old.content_type.clone(),
-                new: self.new.content_type.clone(),
-            });
-        }
-        for difference in &self.seo {
-            differences.push(Entry::Seo {
-                field: difference.field.name(),
-                change: difference.change.name(),
-                old_value: difference.old.clone(),
-                new_value: difference.new.clone(),
-            });
-        }
-        #[cfg(feature = "content")]
-        if let Some(comparison) = self.content.as_ref().filter(|_| self.text_changed()) {
-            differences.push(Entry::Content {
-                score: comparison.score,
-                threshold: self.threshold,
-                diff: crate::site::json::content::content_diff(&comparison.diff),
-            });
-        }
-        let report = Json {
-            schema_version: 1,
-            tool: Tool {
-                name: "webdiff",
-                version: env!("CARGO_PKG_VERSION"),
-            },
-            command: "page",
-            pages: Pages {
-                old: page(&self.old),
-                new: page(&self.new),
-            },
-            failed: !differences.is_empty(),
-            differences,
-        };
-        let mut json = serde_json::to_string_pretty(&report).unwrap_or_default();
+        let mut json = serde_json::to_string_pretty(&self.json()).unwrap_or_default();
         json.push('\n');
         json
     }
 }
 
 /// The `Content-Type` of `page` for a line of the text summary.
-fn kind(page: &Fetched) -> String {
+pub(super) fn kind(page: &Fetched) -> String {
     page.content_type
         .clone()
         .unwrap_or_else(|| "no Content-Type".to_owned())
-}
-
-/// The JSON report of a comparison of two pages.
-#[derive(Serialize)]
-struct Json {
-    /// The version of the format of the report.
-    schema_version: u32,
-    tool: Tool,
-    /// `page`.
-    command: &'static str,
-    pages: Pages,
-    /// One entry for each difference.
-    differences: Vec<Entry>,
-    /// True when the pages have a difference.
-    failed: bool,
-}
-
-/// The program that wrote the report.
-#[derive(Serialize)]
-struct Tool {
-    name: &'static str,
-    version: &'static str,
-}
-
-/// The two pages.
-#[derive(Serialize)]
-struct Pages {
-    old: Page,
-    new: Page,
-}
-
-/// One page: the requested URL, the final URL, the status, and the
-/// `Content-Type`.
-#[derive(Serialize)]
-struct Page {
-    url: String,
-    location: String,
-    status: u16,
-    content_type: Option<String>,
-}
-
-/// One difference, with its kind.
-#[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum Entry {
-    /// The pages give different statuses.
-    Status { old: u16, new: u16 },
-    /// Only one page redirects: the final URL of each page.
-    Redirect { old: String, new: String },
-    /// Only one page is HTML: the `Content-Type` of each page.
-    ContentType {
-        old: Option<String>,
-        new: Option<String>,
-    },
-    /// A field of the SEO metadata differs.
-    Seo {
-        field: &'static str,
-        change: &'static str,
-        old_value: Option<String>,
-        new_value: Option<String>,
-    },
-    /// The text changed below the threshold.
-    #[cfg(feature = "content")]
-    Content {
-        score: f64,
-        threshold: f64,
-        diff: crate::site::json::content::ContentDiff,
-    },
 }

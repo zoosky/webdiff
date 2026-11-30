@@ -19,7 +19,7 @@ related: [f0009, f0010, b0003, b0007]
 
 # F0020: Compare two pages with webdiff page
 
-**Status:** In Progress. Step 1 is in review (PR #73).
+**Status:** In Progress. Step 1 is done (PR #73). Step 2 is in review (PR #74).
 **Priority:** P4
 **Dependencies:** f0006 (the report and the exit status)
 
@@ -114,6 +114,25 @@ PR #73.
   module of b0025 did not compile with no `content` and no `visual`, and
   four doc links needed `content`.
 
+## Step 2: the HTML report and the content diff page
+
+PR #74.
+
+- `PageReport::to_html` and `PageReport::content_html` (`page/html.rs`,
+  feature `html`). The templates are in `page/templates/`. The
+  environment of the site pages (`site::html::render`) has them, so all
+  pages share the style.
+- The diff table moved from `_content.html.j2` into the partial
+  `_diff.html.j2`, which the site pages and the page pages include.
+- The JSON report has the object `content`: the score, the threshold,
+  `changed`, the source of each text, `truncated`, and the diff. The diff
+  is also there for a text that differs only a little, so the content
+  diff page can show it. The `content` entry of `differences` has only
+  the score and the threshold.
+- `page/json.rs` has the JSON form, so `page/report.rs` stays small.
+- The CLI: `--format html` and `--content-diff FILE`. `--output` and
+  `--content-diff` must name two files.
+
 ## Acceptance criteria
 
 The fixture sites have more differences on these pages than when the spec
@@ -128,5 +147,6 @@ was written (see `fixture-server/sites/README.md`):
 - [x] Two equal pages give exit status 0, and the JSON report has no entry.
 - [x] `webdiff crawl <URL>` lists the pages of a site, as `webdiff page`
       did after b0024 (`cli/tests/listing.rs`).
-- [ ] The HTML report and `--content-diff` show the differences (step 2).
+- [x] The HTML report and `--content-diff` show the differences (step 2,
+      `cli/tests/page.rs`).
 - [ ] `--screenshots` reports a changed look of the page (step 3).

@@ -22,13 +22,17 @@ pub enum Commands {
         /// old page to other old pages with it, for example `hreflang`.
         #[clap(long = "map", value_name = "RULE")]
         map: Vec<MapRule>,
-        /// The format of the result: a short text summary (the default), or
-        /// the JSON report.
+        /// The format of the result: a short text summary (the default), the
+        /// JSON report, or the HTML report.
         #[clap(long, value_enum)]
-        format: Option<Format>,
+        format: Option<SiteFormat>,
         /// Write the result into this file, not to stdout.
         #[clap(long, value_name = "FILE")]
         output: Option<PathBuf>,
+        /// Write the diff of the texts as an HTML page into this file, also
+        /// for a text that differs only a little.
+        #[clap(long, value_name = "FILE")]
+        content_diff: Option<PathBuf>,
     },
     /// Crawl a site and print the URLs of its pages, one on each line, for a
     /// script (f0020).
@@ -237,8 +241,8 @@ pub enum Format {
     Json,
 }
 
-/// The output format of `webdiff site`: the formats of [`Format`], and the
-/// HTML report (f0014).
+/// The output format of `webdiff site` and `webdiff page`: the formats of
+/// [`Format`], and the HTML report (f0014, f0020).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum SiteFormat {
     /// A short summary for a person.

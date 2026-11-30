@@ -61,7 +61,8 @@ fn the_about_pages_differ_in_title_description_and_text() {
     );
     assert_eq!(json["failed"], true);
     assert_eq!(json["pages"]["old"]["status"], 200);
-    let removed = json["differences"][2]["diff"]["hunks"].to_string();
+    assert_eq!(json["content"]["changed"], true);
+    let removed = json["content"]["diff"]["hunks"].to_string();
     assert!(
         removed.contains("We answer each mail in one day."),
         "{removed}"
@@ -96,7 +97,7 @@ fn the_contact_pages_differ_in_their_paragraph_and_description() {
     assert_eq!(code, Some(1), "{json}");
     assert_eq!(kinds(&json), ["seo:description", "content"], "{json}");
     assert_eq!(json["differences"][0]["change"], "missing_on_new");
-    let diff = json["differences"][1]["diff"]["hunks"].to_string();
+    let diff = json["content"]["diff"]["hunks"].to_string();
     assert!(diff.contains("Saturday"), "{diff}");
 }
 
@@ -292,4 +293,151 @@ fn a_failed_request_gives_its_cause() {
     assert!(output.stdout.is_empty());
     let text = stderr(&output);
     assert!(text.contains("failed: "), "{text}");
+}
+
+#[test]
+fn the_html_report_shows_the_differences_and_the_diff() {
+    let (a, b) = (
+        FixtureServer::start("site-a").unwrap(),
+        FixtureServer::start("site-b").unwrap(),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let (report, diff) = (dir.path().join("page.html"), dir.path().join("text.html"));
+
+    let output = webdiff(&[
+        "page",
+        &a.url_for("/about.html"),
+        &b.url_for("/about.html"),
+        "--format",
+        "html",
+        "--output",
+        report.to_str().unwrap(),
+        "--content-diff",
+        diff.to_str().unwrap(),
+    ]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty());
+    let html = std::fs::read_to_string(&report).unwrap();
+    assert!(html.contains("<h1>Page comparison</h1>"), "{html}");
+    assert!(html.contains("The pages differ: 3 differences."), "{html}");
+    assert!(html.contains("About Example Shop"), "{html}");
+    assert!(html.contains("<tr class=\"removed\">"), "{html}");
+    // The content diff page has only the text, with the removed paragraph.
+    let page = std::fs::read_to_string(&diff).unwrap();
+    assert!(page.contains("<h1>Text changes</h1>"), "{page}");
+    assert!(page.contains("We answer each mail in one day."), "{page}");
+    assert!(!page.contains("id=\"differences\""), "{page}");
+}
+
+#[test]
+fn the_content_diff_page_shows_a_text_that_differs_a_little() {
+    let (a, b) = (
+        FixtureServer::start("site-a").unwrap(),
+        FixtureServer::start("site-b").unwrap(),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let diff = dir.path().join("text.html");
+    let file = dir.path().join("webdiff.yml");
+    // With a threshold of 0, no text is a difference.
+    std::fs::write(&file, "content:\n  threshold: 0\n").unwrap();
+
+    let output = webdiff(&[
+        "--config",
+        file.to_str().unwrap(),
+        "page",
+        &a.url_for("/about.html"),
+        &b.url_for("/about.html"),
+        "--content-diff",
+        diff.to_str().unwrap(),
+    ]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(!stdout(&output).contains("content  the text changed"));
+    let page = std::fs::read_to_string(&diff).unwrap();
+    assert!(page.contains("The text differs a little"), "{page}");
+    assert!(page.contains("We answer each mail in one day."), "{page}");
+}
+
+#[test]
+fn output_and_content_diff_must_name_two_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("page.html");
+    let file = file.to_str().unwrap();
+
+    let output = webdiff(&[
+        "page",
+        "http://127.0.0.1:9/a",
+        "http://127.0.0.1:9/b",
+        "--output",
+        file,
+        "--content-diff",
+        file,
+    ]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("name the same file"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn output_and_content_diff_must_name_two_files_through_a_parent_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    let (report, other) = (
+        dir.path().join("page.json"),
+        dir.path().join("sub/../page.json"),
+    );
+
+    let output = webdiff(&[
+        "page",
+        "http://127.0.0.1:9/a",
+        "http://127.0.0.1:9/b",
+        "--output",
+        report.to_str().unwrap(),
+        "--content-diff",
+        other.to_str().unwrap(),
+    ]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("name the same file"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// A link to the report does not exist before the run, so only the check
+/// before the second write finds it. The report stays.
+#[cfg(unix)]
+#[test]
+fn a_content_diff_through_a_link_to_the_report_does_not_replace_it() {
+    let a = FixtureServer::start("site-a").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let (report, link) = (dir.path().join("page.json"), dir.path().join("link.html"));
+    std::os::unix::fs::symlink(&report, &link).unwrap();
+
+    let output = webdiff(&[
+        "page",
+        &a.url_for("/about.html"),
+        &a.url_for("/about.html"),
+        "--format",
+        "json",
+        "--output",
+        report.to_str().unwrap(),
+        "--content-diff",
+        link.to_str().unwrap(),
+    ]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("name the same file"),
+        "{}",
+        stderr(&output)
+    );
+    let json: Value = serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
+    assert_eq!(json["command"], "page");
 }

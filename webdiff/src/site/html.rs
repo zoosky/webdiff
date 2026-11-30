@@ -2,6 +2,9 @@
 //! ([`super::Report::content_html`], f0010) and the HTML report
 //! ([`super::Report::to_html`], f0014).
 //!
+//! The environment also has the templates of a comparison of two pages
+//! (`crate::page`, f0020), so all pages share the style and the diff table.
+//!
 //! The templates are MiniJinja 3, embedded in the binary. They read the data
 //! of the JSON report ([`super::json`]) and the facts of the page, and they
 //! compute nothing, as f0003 defines. So the JSON report and each page show
@@ -38,15 +41,30 @@ const MAX_PAGE_FINDINGS: usize = 5;
 const MAX_MOJIBAKE_PAGES: usize = MAX_TABLE_ROWS / MAX_PAGE_FINDINGS;
 
 /// The templates, by name. The pages include the partials, whose names start
-/// with `_`.
-const TEMPLATES: [(&str, &str); 4] = [
+/// with `_`. The templates of `webdiff::page` are here too, so all pages
+/// share the style and the diff table.
+const TEMPLATES: [(&str, &str); 8] = [
     ("_style.html.j2", include_str!("templates/_style.html.j2")),
+    ("_diff.html.j2", include_str!("templates/_diff.html.j2")),
     (
         "_content.html.j2",
         include_str!("templates/_content.html.j2"),
     ),
     ("content.html.j2", include_str!("templates/content.html.j2")),
     ("report.html.j2", include_str!("templates/report.html.j2")),
+    // The pages of a comparison of two pages (f0020).
+    (
+        "_page_text.html.j2",
+        include_str!("../page/templates/_page_text.html.j2"),
+    ),
+    (
+        "page.html.j2",
+        include_str!("../page/templates/page.html.j2"),
+    ),
+    (
+        "page_content.html.j2",
+        include_str!("../page/templates/page_content.html.j2"),
+    ),
 ];
 
 /// The data of a page: the JSON report, with at most [`MAX_PAGE_PAIRS`]
@@ -411,7 +429,11 @@ fn render_page(name: &str, data: &json::Report, page: PageFacts) -> Result<Strin
 /// template that is not one of [`TEMPLATES`], for a test. A value that the
 /// data does not have is an error, so a typo in a template does not give an
 /// empty value.
-fn render<T: Serialize>(name: &str, source: Option<&str>, data: &T) -> Result<String, Error> {
+pub(crate) fn render<T: Serialize>(
+    name: &str,
+    source: Option<&str>,
+    data: &T,
+) -> Result<String, Error> {
     let mut environment = Environment::new();
     environment.set_undefined_behavior(UndefinedBehavior::Strict);
     let error = |error: minijinja::Error| Error::Template {

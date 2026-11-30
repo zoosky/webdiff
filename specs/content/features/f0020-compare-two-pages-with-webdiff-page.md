@@ -19,7 +19,7 @@ related: [f0009, f0010, b0003, b0007]
 
 # F0020: Compare two pages with webdiff page
 
-**Status:** In Progress. Step 1 is done (PR #73). Step 2 is in review.
+**Status:** In Progress. Step 1 is done (PR #73). Step 2 is in review (PR #74).
 **Priority:** P4
 **Dependencies:** f0006 (the report and the exit status)
 
@@ -115,6 +115,8 @@ PR #73.
   four doc links needed `content`.
 
 ## Step 2: the HTML report and the content diff page
+
+PR #74.
 
 - `PageReport::to_html` and `PageReport::content_html` (`page/html.rs`,
   feature `html`). The templates are in `page/templates/`. The

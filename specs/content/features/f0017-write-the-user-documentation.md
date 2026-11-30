@@ -17,7 +17,7 @@ uid: 01a21f0e-67c1-7776-a8de-50288e6e9197
 
 # F0017: Write the user documentation
 
-**Status:** Done (PR #66)
+**Status:** Done (2026-11-30, PR #66)
 **Priority:** P3
 **Dependencies:** f0004, f0006
 
@@ -56,14 +56,14 @@ READMEs, so this spec closes the gaps:
   `webdiff_cli`, and `README.md` links each of its sections. A copy in
   `docs/` would need the same update in two places.
 - `README.md`: a list of what webdiff checks, the installation, a quick
-  start in three steps, a section for each command with a link to its
-  details, the visual check (f0012), the library, and the link to
-  `CONTRIBUTING.md`.
+  start in three steps, and a section for each command with a link to its
+  section in `cli/README.md`. It also has sections on the visual check
+  (f0012) and the library, and a link to `CONTRIBUTING.md`.
 - `CONTRIBUTING.md`: a new text in place of the template. It tells how to
-  report a bug (with a site on the fixture server in place of jsfiddle),
-  how to propose a feature, how the specs track the work, how to send a
-  change through the quality gate, and the writing rules. AGENTS.md has
-  the full rules.
+  report a bug, with a site on the fixture server in place of jsfiddle. It
+  also tells how to propose a feature, how the specs track the work, how
+  to send a change through the quality gate, and the writing rules.
+  AGENTS.md has the full rules.
 - `cli/README.md`: a section for `webdiff page`, the only command with no
   section.
 - A script compared each key that the reader of the project file accepts

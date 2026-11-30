@@ -14,8 +14,13 @@ Open an issue on [GitHub](https://github.com/zoosky/webdiff/issues). Give these 
 
 A small site that shows the problem helps most. Use a placeholder domain, for example `www.example.com`, and
 not the domain of a real site. The fixture server of the tests (`fixture-server/`) can serve such a site:
-`cargo run -p webdiff-fixture-server -- --site site-a --port 9000`. Crawl only sites that you own or have
-permission to test.
+
+1. Put the HTML files of the site into a directory, for example `repro/mysite/`. An optional `_routes.toml`
+   gives redirects, status codes, and delays. The module docs of `fixture-server/src/routes.rs` describe it.
+2. Serve the site: `cargo run -p webdiff-fixture-server -- --sites-dir repro --site mysite --port 9000`.
+3. Run webdiff against `http://127.0.0.1:9000/`.
+
+Crawl only sites that you own or have permission to test.
 
 ## Propose a feature
 
@@ -37,7 +42,7 @@ accent new feature "Short title" --path specs/content/features --config specs/co
 accent new bug "Short title" --path specs/content/bugs --config specs/config.yaml
 ```
 
-The section pages `features/README.md` and `bugs/README.md` describe the format.
+The section pages `specs/content/features/README.md` and `specs/content/bugs/README.md` describe the format.
 
 ## Send a change
 
@@ -56,7 +61,7 @@ The section pages `features/README.md` and `bugs/README.md` describe the format.
 6. Open a pull request. One pull request has one feature or one fix.
 
 webdiff follows [Semantic Versioning](https://semver.org/). A change of the public API of the library needs a
-new major or minor version, so say in the pull request if your change breaks an API.
+new major or minor version. So tell in the pull request when your change breaks an API.
 
 ## Write the documentation
 

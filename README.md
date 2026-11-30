@@ -14,7 +14,7 @@ new site, and finds what the change broke:
 - the differences of the SEO metadata and of the text of each page,
 - the broken links and assets of the new site,
 - the old URLs that do not redirect to their new page,
-- the pages that look different from an earlier screenshot.
+- the pages that look different from an earlier screenshot (after version 0.2.0).
 
 The command line program is `webdiff`. The library is the crate [`webdiff`](https://docs.rs/webdiff).
 
@@ -49,9 +49,10 @@ cargo install --locked webdiff_cli
    webdiff site https://www.old.example/ https://www.new.example/
    ```
 
-3. Read the result. Each line names a problem, and the last line gives the counts. The exit status is 1 when
-   a page of the old site is missing on the new site, so the command can stop a CI job. For a report that you
-   can send to other persons, write the HTML report:
+3. Read the result. The first line names the two crawls. The next lines name the problems, at most 20 of each
+   kind, and a line with the counts ends the summary. The exit status is 1 when a page of the old site is
+   missing on the new site. So the command can stop a CI job. For a report that you can send to other persons,
+   write the HTML report:
 
    ```console
    webdiff site https://www.old.example/ https://www.new.example/ --format html --output report.html
@@ -103,10 +104,17 @@ then compares the new site with it, for example after the cutover, when the old 
 
 ## Check the look of the pages
 
-`webdiff snapshot --screenshots` also saves a full-page screenshot of each page, in headless Chrome, at the widths
-of a phone, a tablet, and a desktop. Later, `webdiff site snapshot:DIR NEW --screenshots` takes the screenshots
-again, and finds the pages that look different. Chrome or Chromium must be installed. See
-[`cli/README.md`](cli/README.md#visual-check).
+The visual check comes with the release after 0.2.0. Version 0.2.0 does not have it.
+
+`webdiff snapshot --screenshots` also saves a full-page screenshot of each HTML page, in headless Chrome, at the
+widths of a phone, a tablet, and a desktop. It takes at most 100 pages by default (`--screenshot-limit`).
+Later, `webdiff site snapshot:DIR NEW --screenshots` takes the screenshots again, and finds the pages that look
+different. Chrome or Chromium must be installed. See [`cli/README.md`](cli/README.md#visual-check).
+
+## List the pages of a site
+
+`webdiff page` crawls a site and prints the URLs of its pages. See
+[`cli/README.md`](cli/README.md#list-the-pages-of-a-site).
 
 ## Describe a check in a project file
 

@@ -40,7 +40,7 @@ fn the_site_example_compares_the_fixture_sites() {
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        stdout.ends_with("Matched: 7. Missing: 1. New: 1. SEO: 11. Content: 7.\n"),
+        stdout.ends_with("Matched: 7. Missing: 1. New: 1. SEO: 11. Content: 7. Links: 2.\n"),
         "{stdout}"
     );
     // A missing page gives exit status 1.

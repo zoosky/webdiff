@@ -60,7 +60,8 @@ crawl:
 #   threshold: 0.95       # A pair with a lower score is `changed`.
 # The options of `webdiff site`.
 site:
-  fail_on: [missing]      # missing, new, seo, content, or none
+  fail_on: [missing]      # missing, new, seo, content, links, or none
+  # staging_hosts: [staging.new.example]   # A link to it is `to_staging`.
   # format: json         # text, json, or html
   # output: webdiff-report.json
   # content_diff: content-diff.html   # The HTML page of the text changes.

@@ -4,6 +4,17 @@
 
 ### Added
 
+- `webdiff site` checks the links and the assets of the new site (f0011, step 1). Each URL with a problem
+  gets one result, with the pages where it occurs:
+  - `broken`: a URL on the new site with a 4xx or 5xx status, or no response.
+  - `to_old_host`: a URL on the host of the old site.
+  - `to_staging`: a URL on a host of the new option `--staging-host` (or `site.staging_hosts`).
+  - `mixed_content`: an `http://` asset on an `https://` page.
+  - `redirected`: a URL on the new site that goes through a redirect. It is information only.
+
+  The check sends one `HEAD` request for each asset on the new site, and no request to an other host. The
+  new class `--fail-on links` counts each result but `redirected`. The text, the JSON, and the HTML report
+  have the results. The library has them as `site::Report::links`.
 - `webdiff site` marks each missing page and each new page that a `robots.txt` explains (f0022). A marked
   page still counts for `--fail-on`.
   - A missing page: `robots.txt` of the new site disallows its expected URL.

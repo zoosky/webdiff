@@ -102,7 +102,9 @@ and it compares:
 - their page inventories,
 - the SEO metadata of each page pair,
 - the main text of each page pair, and the mojibake of the new site (with the feature `content`),
-- their `robots.txt` files and their sitemaps.
+- their `robots.txt` files and their sitemaps,
+- the links and the assets of the new site (`Report::links`): the broken URLs, the URLs on the old host or a
+  staging host (`Check::with_staging_hosts`), the mixed content, and the redirects.
 
 `Report::robots_disallowed` marks each missing page and each new page that a `robots.txt` explains: the crawl
 found its URL, and `robots.txt` of one site disallowed it. The report gives JSON or text, as `webdiff site` writes them. `Check::with_selectors` gives the selectors of

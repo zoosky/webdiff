@@ -1,19 +1,23 @@
 ---
 title: 'F0011: Check the links and assets of the new site'
 alias: f0011
-state: proposed
+state: in_progress
 priority: p3
 complexity: medium
 dependencies: [f0004]
 acceptance: []
-file_refs: []
+file_refs:
+  - webdiff/src/site/links/
+  - webdiff/src/crawl/page.rs
+  - webdiff/src/site/json/links.rs
+  - cli/tests/link_check.rs
 related: [f0008]
 uid: 01a21f0e-67c0-72d2-9f51-79f6d45eb2db
 ---
 
 # F0011: Check the links and assets of the new site
 
-**Status:** Proposed
+**Status:** In Progress. Step 1 (the internal links and the assets) is done.
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -40,9 +44,56 @@ missing, or an `https://` page can load them over `http://`.
 - Check external links only with `--check-external`, and with a lower rate
   limit, because these requests go to third parties.
 
+## Decisions
+
+The user decided on 2026-11-30:
+
+- **Place.** The check is a part of `webdiff site`: a new result class
+  `links` in the text, the JSON, and the HTML report. `to_old_host` needs the
+  host of the old site, and the crawl of the new site runs there already.
+- **Assets.** The check sends one `HEAD` request for each distinct asset URL
+  on the new site (`GET` when `HEAD` gives 405 or 501), with the delay and
+  the concurrency of the crawl. So `broken` covers the assets too.
+- **fail-on.** `--fail-on links` counts `broken`, `to_old_host`,
+  `to_staging`, and `mixed_content`. `redirected` is in the report as
+  information only. `links` is not in the default `--fail-on missing`.
+- **Steps.** Two pull requests:
+  1. The internal links and the assets, with all five results and
+     `--staging-host`.
+  2. `--check-external`, with a lower rate for the requests to other hosts:
+     one at a time for each host, and at least 1 s between two requests.
+
+## Step 1: the internal links and the assets
+
+- `site::links::References` (`webdiff/src/site/links/parse.rs`) reads the
+  links (`a` and `area`) and the assets (`img`, `source`, `script`,
+  `iframe`, `embed`, `video`, `audio`, `track`, `object`, `input`, and `link`
+  with an asset `rel`, also `srcset`) of a page. It resolves them against the
+  first `<base href>`, and keeps only `http` and `https` URLs.
+- The crawl of the new site reads them in its one parse of each page
+  (f0024), with `Crawler::with_links`. They are in `Crawl::references`.
+- `site::links::check` (`webdiff/src/site/links/mod.rs`) gives the results:
+  - The status of a link comes from the crawl. An asset, and a link in the
+    scope of the crawl that the crawl did not request, get a `HEAD` request
+    with the guarded client of the site (`fetch.rs`).
+  - No request goes to an other host, and none that `robots.txt` or
+    `--exclude` disallow. A link outside `--include` or `--depth`, or after
+    the page limit, gets no request. These URLs count as `unchecked`.
+  - `to_old_host` compares the host with no port, and does not apply when
+    the old site and the new site have the same host. The host of the new
+    site is never a staging host.
+- `--staging-host` (repeatable) and `site.staging_hosts` of the project file
+  name the staging hosts.
+- Fixture site B has each result on `/about.html`, outside its `main`
+  element: a missing script, a redirected link, a link to a staging host,
+  and an `http://` image. `cli/tests/link_check.rs` serves site B over HTTPS
+  for the mixed content, and names site A `old.example` with `--resolve`.
+
 ## Acceptance criteria
 
-- [ ] Each result class occurs in the fixture site B and is reported. Each
-      result names its source page.
+- [x] Each result class occurs in the fixture site B and is reported. Each
+      result names its source page (step 1, `cli/tests/link_check.rs`).
 - [ ] Without `--check-external`, webdiff sends no request to an external
-      host.
+      host. Step 1 sends no request to an other host at all
+      (`the_link_check_sends_no_request_to_an_other_host`). Step 2 adds
+      `--check-external`.

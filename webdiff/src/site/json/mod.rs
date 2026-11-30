@@ -15,12 +15,15 @@ use crate::inventory::TrailingSlash;
 use crate::utils::shown;
 #[cfg(feature = "content")]
 use content::{Content, content_section};
+pub(super) use links::Links;
+use links::links_section;
 
 /// The version of the schema of the JSON report.
 pub const SCHEMA_VERSION: u32 = 1;
 
 #[cfg(feature = "content")]
 mod content;
+mod links;
 
 /// The JSON report of one `site` comparison.
 #[derive(Debug, Serialize)]
@@ -116,6 +119,9 @@ pub struct Summary {
     /// (f0010).
     #[cfg(feature = "content")]
     pub content: usize,
+    /// The link results that count for `fail_on`: each one but
+    /// `redirected` (f0011).
+    pub links: usize,
 }
 
 /// The SEO results (f0009).
@@ -172,6 +178,8 @@ pub struct Results {
     /// The content results (f0010).
     #[cfg(feature = "content")]
     pub content: Content,
+    /// The results of the link check (f0011).
+    pub links: Links,
 }
 
 /// A page of the old site that exists on the new site.
@@ -289,6 +297,7 @@ impl Report {
                 seo: seo.count(),
                 #[cfg(feature = "content")]
                 content: report.content.count(),
+                links: report.links.count(),
             },
             fail_on: report.fail_on.iter().map(|class| class.name()).collect(),
             failed: report.failed(),
@@ -327,6 +336,7 @@ impl Report {
                 seo: seo_section(seo),
                 #[cfg(feature = "content")]
                 content: content_section(&report.content),
+                links: links_section(&report.links),
             },
         }
     }

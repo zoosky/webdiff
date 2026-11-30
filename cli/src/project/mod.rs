@@ -128,6 +128,8 @@ pub struct SiteSection {
     pub content_diff: Option<PathBuf>,
     /// `--fail-on`.
     pub fail_on: Option<Vec<FailClass>>,
+    /// `--staging-host`, one host for each item (f0011).
+    pub staging_hosts: Option<Vec<String>>,
 }
 
 /// The `content` section: the settings of the content check (f0010).

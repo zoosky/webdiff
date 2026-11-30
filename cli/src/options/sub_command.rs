@@ -59,11 +59,18 @@ pub enum Commands {
         #[clap(long, value_name = "FILE")]
         content_diff: Option<PathBuf>,
         /// The result classes that give exit status 1, separated by commas:
-        /// `missing`, `new`, `seo` (the SEO metadata), and `content` (the
-        /// text of the pages). The default is `missing`. `none` gives exit
-        /// status 0 for each complete comparison.
+        /// `missing`, `new`, `seo` (the SEO metadata), `content` (the text
+        /// of the pages), and `links` (the links and the assets of the new
+        /// site). The default is `missing`. `none` gives exit status 0 for
+        /// each complete comparison.
         #[clap(long, value_enum, value_delimiter = ',', value_name = "CLASSES")]
         fail_on: Option<Vec<FailClass>>,
+        /// A staging host: a link or an asset of the new site on it gives
+        /// the link result `to_staging`. A host, or a host and a port, for
+        /// example `staging.new.example`. Give the option one time for each
+        /// host.
+        #[clap(long, value_name = "HOST")]
+        staging_host: Vec<String>,
     },
     /// Check that each old URL reaches its page with a permanent redirect.
     ///
@@ -201,6 +208,9 @@ pub enum FailClass {
     /// A page pair whose text changed below the threshold, or a page of the
     /// new site with mojibake that its old page does not have (f0010).
     Content,
+    /// A link or an asset of the new site that is broken, on the old host,
+    /// on a staging host, or mixed content (f0011).
+    Links,
     /// No class: a complete comparison always gives exit status 0.
     None,
 }
@@ -213,6 +223,7 @@ impl FailClass {
             Self::New => "new",
             Self::Seo => "seo",
             Self::Content => "content",
+            Self::Links => "links",
             Self::None => "none",
         }
     }

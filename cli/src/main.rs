@@ -67,6 +67,7 @@ async fn main() -> ExitCode {
             output,
             content_diff,
             fail_on,
+            staging_host,
         } => {
             let (Some(old), Some(new)) = (
                 old.clone().or_else(|| project.old.clone()),
@@ -78,6 +79,11 @@ async fn main() -> ExitCode {
                 return ExitCode::from(2);
             };
             let rules = rules(map, project.map.as_ref());
+            let staging_hosts = if staging_host.is_empty() {
+                project.site.staging_hosts.clone().unwrap_or_default()
+            } else {
+                staging_host.clone()
+            };
             let fail_on = fail_on
                 .clone()
                 .or_else(|| project.site.fail_on.clone())
@@ -118,6 +124,7 @@ async fn main() -> ExitCode {
                 ),
                 content_threshold: project.content.threshold,
                 fail_on: &fail_on,
+                staging_hosts: &staging_hosts,
             };
             let options = match site_options(
                 &project,

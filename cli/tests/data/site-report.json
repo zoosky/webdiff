@@ -37,7 +37,8 @@
     "missing": 1,
     "new": 1,
     "seo": 11,
-    "content": 7
+    "content": 7,
+    "links": 2
   },
   "fail_on": [
     "missing"
@@ -621,6 +622,43 @@
               "before": "Which size (Gr",
               "after": "e) fits me? Use the "
             }
+          ]
+        }
+      ]
+    },
+    "links": {
+      "internal": 13,
+      "requested": 2,
+      "unchecked": 1,
+      "problems": [
+        {
+          "result": "broken",
+          "kind": "asset",
+          "url": "http://new.test/missing.js",
+          "status": 404,
+          "detail": null,
+          "pages": [
+            "http://new.test/about.html"
+          ]
+        },
+        {
+          "result": "broken",
+          "kind": "link",
+          "url": "http://new.test/news/2023.html",
+          "status": 404,
+          "detail": null,
+          "pages": [
+            "http://new.test/news/2024.html"
+          ]
+        },
+        {
+          "result": "redirected",
+          "kind": "link",
+          "url": "http://new.test/old-contact.html",
+          "status": null,
+          "detail": "http://new.test/contact.html",
+          "pages": [
+            "http://new.test/about.html"
           ]
         }
       ]

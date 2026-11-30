@@ -200,7 +200,7 @@ async fn file_with(client: &crate::Client, url: &Url) -> Result<File, String> {
 ///
 /// Returns the reason when the client cannot be built, or when the guard
 /// refuses `url`.
-async fn client(
+pub(crate) async fn client(
     url: &Url,
     start: &Url,
     fetch: &Fetch,

@@ -99,6 +99,11 @@ struct PageFacts {
     /// For each page with mojibake that the page shows: the number of its
     /// findings over [`MAX_PAGE_FINDINGS`].
     mojibake_more: Vec<usize>,
+    /// The number of link results, also those over the limit (f0011).
+    links: usize,
+    /// For each link result that the page shows: the number of its pages
+    /// over [`MAX_ROW_PAGES`].
+    link_more: Vec<usize>,
     /// The number of SEO differences of all fields.
     seo_differences: usize,
     /// A table for each field of the SEO metadata, in the order of the JSON
@@ -125,7 +130,7 @@ struct SeoTable {
 #[derive(Serialize)]
 struct ClassFacts {
     /// The name of the class, for the filter: `missing`, `new`, `seo`,
-    /// `content`, or `matched`.
+    /// `content`, `links`, or `matched`.
     name: &'static str,
     /// The label of the class, for example `Missing pages`.
     label: &'static str,
@@ -231,6 +236,13 @@ fn prepare(report: &Report) -> (json::Report, PageFacts) {
         MAX_ROW_PAGES,
         |check| &mut check.pages,
     );
+    let links = results.links.problems.len();
+    let link_more = truncate_nested(
+        &mut results.links.problems,
+        MAX_TABLE_ROWS,
+        MAX_ROW_PAGES,
+        |problem| &mut problem.pages,
+    );
     let mojibake = results.content.mojibake.len();
     let mojibake_more = truncate_nested(
         &mut results.content.mojibake,
@@ -255,6 +267,8 @@ fn prepare(report: &Report) -> (json::Report, PageFacts) {
         max_mojibake_pages: MAX_MOJIBAKE_PAGES,
         max_page_findings: MAX_PAGE_FINDINGS,
         mojibake_more,
+        links,
+        link_more,
         seo_differences: results.seo.fields.values().map(Vec::len).sum(),
         seo: results
             .seo
@@ -293,6 +307,13 @@ fn prepare(report: &Report) -> (json::Report, PageFacts) {
                 "Content results",
                 "changed",
                 report.count(FailClass::Content),
+            ),
+            class(
+                Some(FailClass::Links),
+                "links",
+                "Link results",
+                "links",
+                report.count(FailClass::Links),
             ),
             class(
                 None,

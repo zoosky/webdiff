@@ -1,5 +1,6 @@
-//! The parse of the HTML of one crawled page: its SEO metadata and its main
-//! text, in one pass of the parser (f0024).
+//! The parse of the HTML of one crawled page: its SEO metadata, its main
+//! text, and its links and assets (f0011), in one pass of the parser
+//! (f0024).
 //!
 //! [`Metadata::parse`] and [`Text::extract`] each parse the page alone. The
 //! crawl needs both for each page of a site comparison, so it gives the
@@ -13,6 +14,8 @@ use crate::content::{Selectors, Text, TextParser};
 use crate::html::rewrite;
 #[cfg(feature = "seo")]
 use crate::seo::{Metadata, MetadataParser};
+#[cfg(feature = "seo")]
+use crate::site::links::{LinkParser, References};
 
 /// What the crawl reads from each page.
 pub(super) struct Readers<'a> {
@@ -22,6 +25,9 @@ pub(super) struct Readers<'a> {
     /// The selectors of the main text, when the crawl reads the text.
     #[cfg(feature = "content")]
     pub selectors: Option<&'a Selectors>,
+    /// True when the crawl reads the links and the assets (f0011).
+    #[cfg(feature = "seo")]
+    pub links: bool,
     /// The lifetime of the selectors, also with no feature `content`.
     pub _selectors: std::marker::PhantomData<&'a ()>,
 }
@@ -34,7 +40,7 @@ impl Readers<'_> {
         let mut any = false;
         #[cfg(feature = "seo")]
         {
-            any |= self.metadata;
+            any |= self.metadata || self.links;
         }
         #[cfg(feature = "content")]
         {
@@ -52,6 +58,9 @@ pub(super) struct Read {
     /// The main text, when the crawl reads it.
     #[cfg(feature = "content")]
     pub text: Option<Text>,
+    /// The links and the assets, when the crawl reads them.
+    #[cfg(feature = "seo")]
+    pub references: Option<References>,
 }
 
 /// Reads the HTML `html` of the page at `location` in one parse, with
@@ -64,6 +73,12 @@ pub(super) fn read(html: &[u8], location: &Url, readers: &Readers<'_>) -> Read {
     let seo = readers.metadata.then(MetadataParser::new);
     #[cfg(feature = "seo")]
     if let Some(parser) = &seo {
+        elements.extend(parser.handlers());
+    }
+    #[cfg(feature = "seo")]
+    let links = readers.links.then(LinkParser::new);
+    #[cfg(feature = "seo")]
+    if let Some(parser) = &links {
         elements.extend(parser.handlers());
     }
     #[cfg(feature = "content")]
@@ -85,6 +100,8 @@ pub(super) fn read(html: &[u8], location: &Url, readers: &Readers<'_>) -> Read {
         metadata: seo.map(|parser| parser.finish(location)),
         #[cfg(feature = "content")]
         text: text.map(TextParser::finish),
+        #[cfg(feature = "seo")]
+        references: links.map(|parser| parser.finish(location)),
     }
 }
 
@@ -110,6 +127,7 @@ mod tests {
         let readers = Readers {
             metadata: true,
             selectors: Some(&selectors),
+            links: true,
             _selectors: std::marker::PhantomData,
         };
         for html in PAGES {
@@ -124,6 +142,11 @@ mod tests {
                 Some(Text::extract(html.as_bytes(), &selectors)),
                 "{html}"
             );
+            assert_eq!(
+                read.references,
+                Some(References::parse(html.as_bytes(), &url)),
+                "{html}"
+            );
         }
     }
 
@@ -133,10 +156,11 @@ mod tests {
         let readers = Readers {
             metadata: false,
             selectors: None,
+            links: false,
             _selectors: std::marker::PhantomData,
         };
         assert!(!readers.any());
         let read = read(PAGES[0].as_bytes(), &url, &readers);
-        assert!(read.metadata.is_none() && read.text.is_none());
+        assert!(read.metadata.is_none() && read.text.is_none() && read.references.is_none());
     }
 }

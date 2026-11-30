@@ -10,6 +10,8 @@ use crate::content::Text;
 use crate::inventory::CrawledPage;
 #[cfg(feature = "seo")]
 use crate::seo::Metadata;
+#[cfg(feature = "seo")]
+use crate::site::links::References;
 use url::Url;
 
 use super::credentials::AccessError;
@@ -53,6 +55,12 @@ pub struct Crawl {
     /// [`Crawler::with_content`](super::Crawler::with_content) (f0010).
     #[cfg(feature = "content")]
     pub content: HashMap<Url, Text>,
+    /// The links and the assets of each HTML page with a 2xx status, by the
+    /// URL where the page is ([`CrawledPage::location`]). The crawl reads
+    /// them only after [`Crawler::with_links`](super::Crawler::with_links)
+    /// (f0011).
+    #[cfg(feature = "seo")]
+    pub references: HashMap<Url, References>,
 }
 
 /// The advice for a crawl with credentials whose start page redirects. The

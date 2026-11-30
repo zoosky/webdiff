@@ -12,6 +12,8 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 
 | ID | Title | Affects |
 |----|-------|---------|
+| [b0024](b0024-webdiff-page-requires-an-unused-url2-and-prints-a-debug-list.md) | webdiff page requires an unused --url2 and prints a debug list | the CLI command `webdiff page` |
+| [b0025](b0025-two-crawl-notices-say-1-urls.md) | Two crawl notices say 1 URLs | two notices of the crawl |
 
 ## Closed
 

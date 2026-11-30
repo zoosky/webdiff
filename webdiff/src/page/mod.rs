@@ -6,10 +6,12 @@
 //! - the HTTP status of the final response,
 //! - the redirect: a difference when only one page redirects,
 //! - the SEO metadata (f0009, [`seo::compare`]),
-//! - the main text (f0010, `content::compare`), with the feature `content`.
+//! - the main text (f0010, `content::compare`), with the feature `content`,
+//! - the look of the pages in screenshots (f0012), with the feature
+//!   `visual` and `PageCheck::with_screenshots`.
 //!
-//! The metadata and the text are compared only when both pages give a 2xx
-//! status and HTML. Each page gets the access of its [`Site`]: its headers,
+//! The metadata, the text, and the screenshots are compared only when both
+//! pages give a 2xx status and HTML. Each page gets the access of its [`Site`]: its headers,
 //! its cookies, the credentials of its URL, its mappings of hosts, and the
 //! guard of the crawl. The fetch does not read `robots.txt`: it requests
 //! only the two URLs.
@@ -41,6 +43,8 @@
 mod html;
 mod json;
 mod report;
+#[cfg(feature = "visual")]
+mod visual;
 
 use url::Url;
 
@@ -63,6 +67,8 @@ pub struct PageCheck {
     old: Site,
     new: Site,
     rules: Vec<MapRule>,
+    #[cfg(feature = "visual")]
+    visual: Option<crate::site::visual::VisualCheck>,
     #[cfg(feature = "content")]
     selectors: (crate::content::Selectors, crate::content::Selectors),
     #[cfg(feature = "content")]
@@ -77,11 +83,25 @@ impl PageCheck {
             old,
             new,
             rules: Vec::new(),
+            #[cfg(feature = "visual")]
+            visual: None,
             #[cfg(feature = "content")]
             selectors: Default::default(),
             #[cfg(feature = "content")]
             threshold: crate::site::content::DEFAULT_THRESHOLD,
         }
+    }
+
+    /// Compares the screenshots of the two pages at each width of
+    /// `settings` (f0012). Each page gets its own headless Chrome, with the
+    /// access of its site. A width whose share of different pixels is above
+    /// the threshold is a difference. `settings.parallel` has no effect: the
+    /// two pages get their screenshots at the same time, one width after the
+    /// other. [`PageReport::visual`] gives the results.
+    #[cfg(feature = "visual")]
+    pub fn with_screenshots(mut self, settings: crate::site::visual::VisualCheck) -> Self {
+        self.visual = Some(settings);
+        self
     }
 
     /// The rules that change the path of a URL of the old site, as in
@@ -115,9 +135,9 @@ impl PageCheck {
     }
 
     /// Fetches the two pages at the same time, and compares them. The
-    /// metadata and the text are compared only when both pages give a 2xx
-    /// status and HTML (a `Content-Type` with `html`), as the crawl reads
-    /// them only for HTML pages.
+    /// metadata, the text, and the screenshots are compared only when both
+    /// pages give a 2xx status and HTML (a `Content-Type` with `html`), as
+    /// the crawl reads them only for HTML pages.
     ///
     /// # Errors
     ///
@@ -126,7 +146,9 @@ impl PageCheck {
     /// its patterns of `exclude` are not valid, or the guard refuses its
     /// URL. Returns the errors of the fetch, for example [`Error::Request`]
     /// when a page does not answer. With the feature `content`, returns
-    /// `Error::Threshold` for a threshold that is not from 0 to 1.
+    /// `Error::Threshold` for a threshold that is not from 0 to 1. With the
+    /// screenshots, returns `Error::Visual` when Chrome cannot start. A
+    /// failed screenshot is no error: its width has no comparison.
     pub async fn run(self) -> Result<PageReport, Error> {
         #[cfg(feature = "content")]
         if !(0.0..=1.0).contains(&self.threshold) {
@@ -165,6 +187,14 @@ impl PageCheck {
                 });
             }
         }
+        // The screenshots, only of two pages that the comparison reads.
+        #[cfg(feature = "visual")]
+        let visual = match &self.visual {
+            Some(check) if old.success() && new.success() && old.is_html() && new.is_html() => {
+                Some(visual::run((&self.old, &old.url), (&self.new, &new.url), check).await?)
+            }
+            _ => None,
+        };
         Ok(PageReport {
             old,
             new,
@@ -173,6 +203,10 @@ impl PageCheck {
             content,
             #[cfg(feature = "content")]
             threshold: self.threshold,
+            #[cfg(feature = "visual")]
+            visual,
+            #[cfg(feature = "visual")]
+            visual_images: None,
         })
     }
 }

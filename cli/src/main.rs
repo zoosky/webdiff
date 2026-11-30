@@ -55,11 +55,13 @@ async fn main() -> ExitCode {
             format,
             output,
             content_diff,
+            screenshots,
         } => {
             let files = page::Files {
                 format: *format,
                 output: output.as_ref(),
                 content_diff: content_diff.as_ref(),
+                screenshots,
             };
             let rules = rules(map, project.map.as_ref());
             page::dispatch(&project, &cli, (old, new), rules, files).await

@@ -1,5 +1,5 @@
 //! The flags of the screenshots of the pages (f0012), for `webdiff
-//! snapshot` and `webdiff site`.
+//! snapshot`, `webdiff site`, and `webdiff page`.
 
 use std::path::PathBuf;
 
@@ -110,6 +110,75 @@ impl SiteScreenshotArgs {
     pub fn settings(&self) -> Option<VisualCheck> {
         self.screenshots.then(|| VisualCheck {
             options: Options {
+                chrome: self.chrome.clone(),
+                sandbox: !self.no_chrome_sandbox,
+                ..Options::default()
+            },
+            threshold: self.visual_threshold / 100.0,
+            parallel: DEFAULT_PARALLEL,
+            // The report keeps the images only to write them.
+            images: self.visual_diff.is_some(),
+        })
+    }
+}
+
+/// The flags of the screenshots of `webdiff page` (f0020). Each flag but
+/// `--screenshots` needs `--screenshots`.
+#[derive(Args, Clone, Debug)]
+pub struct PageScreenshotArgs {
+    /// Compare screenshots of the two pages in headless Chrome, at each width
+    /// of --widths. Chrome or Chromium must be installed. Chrome runs the
+    /// scripts of the pages, so take screenshots of sites that you trust.
+    #[clap(long = "screenshots")]
+    pub screenshots: bool,
+    /// The viewport widths of the screenshots, in CSS pixels, from 1 to
+    /// 3840, separated by commas.
+    #[clap(
+        long,
+        value_name = "PX,...",
+        value_delimiter = ',',
+        default_value = "375,768,1280",
+        value_parser = clap::value_parser!(u32).range(1..=i64::from(MAX_WIDTH)),
+        requires = "screenshots"
+    )]
+    pub widths: Vec<u32>,
+    /// A CSS selector of the elements to hide in the screenshots, for
+    /// example a cookie banner or a carousel. They keep their place. Give
+    /// the option one time for each selector.
+    #[clap(long, value_name = "SELECTOR", requires = "screenshots")]
+    pub hide: Vec<String>,
+    /// The share of different pixels, in percent, above which a width
+    /// counts as visually changed.
+    #[clap(
+        long,
+        value_name = "PERCENT",
+        default_value_t = 0.1,
+        value_parser = parse_percent,
+        requires = "screenshots"
+    )]
+    pub visual_threshold: f64,
+    /// Write the images of each visually changed width into this directory:
+    /// page_WIDTH-old.png, page_WIDTH-new.png, and page_WIDTH-diff.png. The
+    /// HTML report links to them.
+    #[clap(long, value_name = "DIR", requires = "screenshots")]
+    pub visual_diff: Option<PathBuf>,
+    /// The Chrome executable. The default is a search in the usual places.
+    #[clap(long, value_name = "PATH", requires = "screenshots")]
+    pub chrome: Option<PathBuf>,
+    /// Start Chrome with no sandbox, for example in a container with no
+    /// user namespaces. Use it only for sites that you trust.
+    #[clap(long, requires = "screenshots")]
+    pub no_chrome_sandbox: bool,
+}
+
+impl PageScreenshotArgs {
+    /// The settings of the comparison of the screenshots, or `None` with no
+    /// `--screenshots`.
+    pub fn settings(&self) -> Option<VisualCheck> {
+        self.screenshots.then(|| VisualCheck {
+            options: Options {
+                widths: self.widths.clone(),
+                hide: self.hide.clone(),
                 chrome: self.chrome.clone(),
                 sandbox: !self.no_chrome_sandbox,
                 ..Options::default()

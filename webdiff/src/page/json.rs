@@ -50,6 +50,21 @@ impl PageReport {
                 threshold: self.threshold,
             });
         }
+        #[cfg(feature = "visual")]
+        let visual = self
+            .visual
+            .as_ref()
+            .map(crate::site::json::visual::visual_section);
+        #[cfg(feature = "visual")]
+        if let Some(section) = &visual {
+            for pair in section.pairs.iter().filter(|pair| pair.changed) {
+                differences.push(Entry::Visual {
+                    width: pair.width,
+                    percent: pair.percent.unwrap_or_default(),
+                    threshold_percent: section.threshold_percent,
+                });
+            }
+        }
         Json {
             schema_version: 1,
             tool: Tool {
@@ -73,6 +88,8 @@ impl PageReport {
                 truncated: content.truncated,
                 diff: crate::site::json::content::content_diff(&content.comparison.diff),
             }),
+            #[cfg(feature = "visual")]
+            visual,
         }
     }
 }
@@ -94,6 +111,12 @@ pub(super) struct Json {
     /// them.
     #[cfg(feature = "content")]
     content: Option<ContentJson>,
+    /// The comparison of the screenshots, one pair for each width, in the
+    /// form of the visual check of `webdiff site`. No field with no
+    /// screenshots, and `null` when webdiff did not take them.
+    #[cfg(feature = "visual")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) visual: Option<crate::site::json::visual::Visual>,
 }
 
 /// The comparison of the texts: also a text that differs only a little, so
@@ -166,4 +189,12 @@ enum Entry {
     /// its diff.
     #[cfg(feature = "content")]
     Content { score: f64, threshold: f64 },
+    /// The screenshots at `width` differ by more than the threshold. The
+    /// share is in percent, rounded up, as in `visual` of the report.
+    #[cfg(feature = "visual")]
+    Visual {
+        width: u32,
+        percent: f64,
+        threshold_percent: f64,
+    },
 }

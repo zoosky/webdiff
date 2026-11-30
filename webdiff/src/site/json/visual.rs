@@ -40,7 +40,7 @@ pub struct VisualPair {
 }
 
 /// The JSON section of `results`.
-pub(super) fn visual_section(results: &VisualResults) -> Visual {
+pub(crate) fn visual_section(results: &VisualResults) -> Visual {
     Visual {
         threshold_percent: (results.threshold * 100_000.0).round() / 1_000.0,
         compared: results.compared(),

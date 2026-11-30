@@ -62,6 +62,8 @@ webdiff {{ tool.version }}</p>
 <tr><td>SEO</td><td>{{ difference.field }}: {{ difference.change | replace("_", " ") }}</td><td>{{ difference.old_value or "" }}</td><td>{{ difference.new_value or "" }}</td></tr>
 {%- elif difference.kind == "content" %}
 <tr><td>Text</td><td><a href="#text">score {{ difference.score }}, below the threshold {{ difference.threshold }}</a></td><td></td><td></td></tr>
+{%- elif difference.kind == "visual" %}
+<tr><td>Screenshots</td><td><a href="#screenshots">{{ difference.width }} px: {{ difference.percent }} % of the pixels differ</a></td><td></td><td></td></tr>
 {%- endif %}
 {%- endfor %}
 </tbody>
@@ -73,6 +75,33 @@ webdiff {{ tool.version }}</p>
 {%- endif %}
 </section>
 {% include "_page_text.html.j2" %}
+{#- `page.visual` is not defined in a build with no feature `visual`. #}
+{%- if page.visual is defined and page.visual %}
+<section id="screenshots" aria-labelledby="screenshots-title">
+<h2 id="screenshots-title">Screenshots</h2>
+<p class="legend">webdiff compared the screenshots of the two pages at each width. A width with more than
+{{ visual.threshold_percent }} % different pixels is changed.
+{%- if not page.visual.images %} Give <code>--visual-diff DIR</code> for the images of the changed widths.{% endif %}</p>
+<table class="results">
+<thead><tr><th class="count" scope="col">Width</th><th class="count" scope="col">Different pixels</th><th scope="col">Result</th>
+{%- if page.visual.images %}<th scope="col">Images</th>{% endif %}</tr></thead>
+<tbody>
+{%- for pair in visual.pairs %}
+<tr><td class="count">{{ pair.width }} px</td>
+{#- The JSON report has `error` only for a pair with no comparison. #}
+{%- if pair.error is defined %}<td class="count"></td><td>no comparison: {{ pair.error }}</td>
+{%- else %}<td class="count">{{ pair.percent }} %</td><td class="status {% if pair.changed %}fails{% else %}passes{% endif %}">{% if pair.changed %}changed{% else %}same{% endif %}</td>
+{%- endif %}
+{%- if page.visual.images %}<td>
+{%- if pair.changed %}<a href="{{ page.visual.images }}{{ pair.name }}-old.png">old</a>
+<a href="{{ page.visual.images }}{{ pair.name }}-new.png">new</a>
+<a href="{{ page.visual.images }}{{ pair.name }}-diff.png">diff</a>{% endif -%}
+</td>{% endif %}</tr>
+{%- endfor %}
+</tbody>
+</table>
+</section>
+{%- endif %}
 </main>
 </body>
 </html>

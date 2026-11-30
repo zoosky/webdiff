@@ -706,6 +706,8 @@ Chrome runs the scripts of the pages, so take screenshots of sites that you trus
 
 ```bash
 webdiff page <OLD> <NEW> [--map <RULE>]... [--format text|json|html] [--output <FILE>] [--content-diff <FILE>]
+             [--screenshots [--widths <PX,...>] [--hide <SELECTOR>]... [--visual-threshold <PERCENT>]
+             [--visual-diff <DIR>]]
 ```
 
 `webdiff page` fetches two single pages, with no crawl of their sites, and compares them (f0020):
@@ -717,6 +719,7 @@ webdiff page <OLD> <NEW> [--map <RULE>]... [--format text|json|html] [--output <
 | `content_type` | Both pages give a 2xx status, and only one of them is HTML, for example a page that became a PDF |
 | `seo` | A field of the SEO metadata differs, as in `webdiff site` (see [SEO metadata](#seo-metadata)). The canonical link of a page to itself is no difference. The other URLs of the old site go through the `--map` rules and the `map` of the project file |
 | `content` | The main text changed below the threshold of the project file (default 0.95), as in `webdiff site` (see [Page content](#page-content)) |
+| `visual` | With `--screenshots`: the screenshots at a width differ by more than the threshold (default 0.1 % of the pixels) |
 
 The metadata and the text are compared only when both pages give a 2xx status and HTML (a `Content-Type` with
 `html`). Two pages that are not HTML, for example two PDF files, are compared only by their status and their
@@ -754,6 +757,19 @@ Differences: 3.
 diff of the texts. `--content-diff FILE` writes only the diff of the texts as an HTML page. It also shows a text
 that differs only a little, as `webdiff site --content-diff` does for a site. `--output` and `--content-diff`
 must name two files.
+
+`--screenshots` compares full-page screenshots of the two pages in headless Chrome, at each width of `--widths`
+(default 375, 768, and 1280). Chrome or Chromium must be installed. Each page gets its own Chrome, with the
+access of its site, also its headers and its `basic_auth`.
+
+- A width with more than `--visual-threshold` percent different pixels is a `visual` difference.
+- `--hide` hides the elements of a CSS selector, for example a cookie banner. They keep their place.
+- `--visual-diff DIR` writes the images of each changed width: `page_WIDTH-old.png`, `page_WIDTH-new.png`, and
+  `page_WIDTH-diff.png`. The HTML report links to them.
+- The JSON report has the object `visual`, in the form of the visual check of `webdiff site`.
+- webdiff takes the screenshots only when both pages give a 2xx status and HTML.
+
+Chrome runs the scripts of the pages, so take screenshots of sites that you trust.
 
 The old page gets the settings of `sites.old` of the project file, and `--old-header` and `--old-cookie`. The
 new page gets those of `sites.new`, and `--header` and `--cookie`, as in `webdiff site`:

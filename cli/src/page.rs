@@ -10,9 +10,10 @@ use webdiff::url::Url;
 
 use crate::crawl;
 use crate::options::Cli;
+use crate::options::screenshots::PageScreenshotArgs;
 use crate::options::sub_command::SiteFormat;
 use crate::project::{self, Project};
-use crate::site::{check_output_dir, entries, two_files, write_result};
+use crate::site::{check_output_dir, entries, two_files, visual, write_result};
 
 /// The output of the `page` command.
 pub struct Files<'a> {
@@ -22,6 +23,8 @@ pub struct Files<'a> {
     pub output: Option<&'a PathBuf>,
     /// The file of the content diff page, or `None` (`--content-diff`).
     pub content_diff: Option<&'a PathBuf>,
+    /// The flags of the screenshots, and the directory of their images.
+    pub screenshots: &'a PageScreenshotArgs,
 }
 
 /// The `page` command with the options of the command line and the project
@@ -30,7 +33,9 @@ pub struct Files<'a> {
 /// `--old-header` and `--old-cookie`. The new page gets those of
 /// `sites.new`, `--header`, and `--cookie`, as in `webdiff site`. `rules`
 /// map the links of the old page, as `--map` does for `webdiff site`.
-/// `files` names the format and the files of the result.
+/// `files` names the format and the files of the result, and the
+/// screenshots. With `--visual-diff`, the images of each changed width go
+/// into its directory, and the HTML report links to them.
 ///
 /// Returns `true` when the pages differ, so the exit status must be 1.
 ///
@@ -56,6 +61,10 @@ pub async fn dispatch(
         check_output_dir(path, "--content-diff")?;
         // The page would replace the report in the same file.
         two_files(files.output, path)?;
+    }
+    let visual_diff = files.screenshots.visual_diff.as_ref();
+    if let Some(dir) = visual_diff {
+        visual::check(dir)?;
     }
     // The `basic_auth` of a site of the project file goes to a page on the
     // origin of the site, as for `redirects.host` (f0008).
@@ -83,7 +92,20 @@ pub async fn dispatch(
     if let Some(threshold) = project.content.threshold {
         check = check.with_content_threshold(threshold);
     }
-    let report = check.run().await.map_err(|error| message(&error))?;
+    if let Some(settings) = files.screenshots.settings() {
+        check = check.with_screenshots(settings);
+    }
+    let mut report = check.run().await.map_err(|error| message(&error))?;
+    if let Some(dir) = visual_diff {
+        let written = visual::write_images(dir, report.visual.as_ref())?;
+        eprintln!(
+            "webdiff: {} has the images of {written} visually changed {}.",
+            dir.display(),
+            if written == 1 { "width" } else { "widths" }
+        );
+        let output = files.output.map(PathBuf::as_path);
+        report.set_visual_images(visual::link_base(dir, output)?);
+    }
     let rendered = match files.format.unwrap_or(SiteFormat::Text) {
         SiteFormat::Text => report.text(),
         SiteFormat::Json => report.to_json(),

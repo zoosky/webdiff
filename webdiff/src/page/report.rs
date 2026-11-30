@@ -78,6 +78,14 @@ pub struct PageReport {
     /// The score below which the text counts as changed.
     #[cfg(feature = "content")]
     pub threshold: f64,
+    /// The comparison of the screenshots, one pair for each width, or
+    /// `None` with no screenshots (f0012).
+    #[cfg(feature = "visual")]
+    pub visual: Option<crate::site::visual::VisualResults>,
+    /// The start of the links of the HTML report to the images of the
+    /// changed widths ([`PageReport::set_visual_images`]).
+    #[cfg(feature = "visual")]
+    pub(super) visual_images: Option<String>,
 }
 
 impl std::fmt::Debug for PageReport {
@@ -115,24 +123,41 @@ impl PageReport {
             .is_some_and(|content| content.comparison.score < self.threshold)
     }
 
+    /// Lets the HTML report link to the images of each changed width. A link
+    /// is `base`, then the [`name`](crate::site::visual::VisualPair::name)
+    /// of the pair, then `-old.png`, `-new.png`, or `-diff.png`. `base` is
+    /// relative to the HTML report and ends with `/`, for example
+    /// `visual/`. The caller writes the images.
+    #[cfg(feature = "visual")]
+    pub fn set_visual_images(&mut self, base: impl Into<String>) {
+        self.visual_images = Some(base.into());
+    }
+
+    /// The number of widths whose screenshots changed.
+    #[cfg(feature = "visual")]
+    pub fn visual_changed(&self) -> usize {
+        self.visual
+            .as_ref()
+            .map_or(0, crate::site::visual::VisualResults::count)
+    }
+
     /// The number of differences: the status, the redirect, the HTML, each
-    /// SEO field, and the text.
+    /// SEO field, the text, and each changed width of the screenshots.
     pub fn differences(&self) -> usize {
-        let text = {
-            #[cfg(feature = "content")]
-            {
-                usize::from(self.text_changed())
-            }
-            #[cfg(not(feature = "content"))]
-            {
-                0
-            }
-        };
-        usize::from(self.status_changed())
+        #[allow(unused_mut)]
+        let mut count = usize::from(self.status_changed())
             + usize::from(self.redirect_changed())
             + usize::from(self.html_changed())
-            + self.seo.len()
-            + text
+            + self.seo.len();
+        #[cfg(feature = "content")]
+        {
+            count += usize::from(self.text_changed());
+        }
+        #[cfg(feature = "visual")]
+        {
+            count += self.visual_changed();
+        }
+        count
     }
 
     /// True when the pages have a difference. The CLI then exits with
@@ -233,6 +258,10 @@ impl PageReport {
                     comparison.score, self.threshold
                 );
             }
+        }
+        #[cfg(feature = "visual")]
+        if let Some(results) = &self.visual {
+            crate::site::visual::text(&mut out, results);
         }
         match self.differences() {
             // The note says that the comparison has no page.

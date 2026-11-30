@@ -118,7 +118,7 @@ different. Chrome or Chromium must be installed. See [`cli/README.md`](cli/READM
 ## Compare two pages
 
 `webdiff page <OLD> <NEW>` fetches two single pages, with no crawl, and compares their status, their redirect,
-their SEO metadata, and their text. See [`cli/README.md`](cli/README.md#compare-two-pages).
+their SEO metadata, and their text. With `--screenshots`, it also compares their look in headless Chrome. See [`cli/README.md`](cli/README.md#compare-two-pages).
 
 ## List the pages of a site
 

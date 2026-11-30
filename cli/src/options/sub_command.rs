@@ -33,6 +33,8 @@ pub enum Commands {
         /// for a text that differs only a little.
         #[clap(long, value_name = "FILE")]
         content_diff: Option<PathBuf>,
+        #[clap(flatten)]
+        screenshots: super::screenshots::PageScreenshotArgs,
     },
     /// Crawl a site and print the URLs of its pages, one on each line, for a
     /// script (f0020).

@@ -309,3 +309,141 @@ fn the_site_command_writes_the_images_of_a_visual_change() {
     assert!(html.contains(&link), "{link} not in the report");
     assert!(html.contains("Visual changes"));
 }
+
+/// `webdiff page OLD NEW --screenshots --widths 375` with `extra`, or `None`
+/// with a message when Chrome does not start on a machine that is not CI.
+fn page(old: &str, new: &str, extra: &[&str]) -> Option<Output> {
+    let ci = std::env::var_os("CI").is_some();
+    let mut args = vec!["page", old, new, "--screenshots", "--widths", "375"];
+    if ci {
+        args.push("--no-chrome-sandbox");
+    }
+    args.extend(extra);
+    let output = webdiff(&args);
+    if !ci && stderr(&output).contains("Chrome cannot start") {
+        eprintln!("no Chrome, so the test does not run: {}", stderr(&output));
+        return None;
+    }
+    Some(output)
+}
+
+#[test]
+fn the_page_command_reports_a_visual_change_and_writes_its_images() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = three_pages(dir.path(), "page-old", "#16a34a");
+    let new = three_pages(dir.path(), "page-new", "#dc2626");
+    let (report, images) = (dir.path().join("page.html"), dir.path().join("visual"));
+
+    // Only the square of b.html changed its color.
+    let Some(output) = page(
+        &old.url_for("/b.html"),
+        &new.url_for("/b.html"),
+        &[
+            "--format",
+            "html",
+            "--output",
+            report.to_str().unwrap(),
+            "--visual-diff",
+            images.to_str().unwrap(),
+        ],
+    ) else {
+        return;
+    };
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let html = std::fs::read_to_string(&report).unwrap();
+    assert!(
+        html.contains("<h2 id=\"screenshots-title\">Screenshots</h2>"),
+        "{html}"
+    );
+    // The HTML escape gives `/` as `&#x2f;`, and a browser reads it as `/`.
+    assert!(
+        html.contains("href=\"visual&#x2f;page_375-diff.png\""),
+        "{html}"
+    );
+    for suffix in ["old", "new", "diff"] {
+        assert!(images.join(format!("page_375-{suffix}.png")).is_file());
+    }
+
+    // The JSON report has a difference for the width.
+    let Some(output) = page(
+        &old.url_for("/b.html"),
+        &new.url_for("/b.html"),
+        &["--format", "json"],
+    ) else {
+        return;
+    };
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let visual: Vec<_> = json["differences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["kind"] == "visual")
+        .collect();
+    assert_eq!(visual.len(), 1, "{json}");
+    assert_eq!(visual[0]["width"], 375);
+    assert_eq!(json["visual"]["pairs"][0]["changed"], true);
+}
+
+#[test]
+fn two_pages_that_look_the_same_have_no_visual_difference() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = three_pages(dir.path(), "same-old", "#16a34a");
+    let new = three_pages(dir.path(), "same-new", "#dc2626");
+
+    // a.html is the same on both sites.
+    let Some(output) = page(
+        &old.url_for("/a.html"),
+        &new.url_for("/a.html"),
+        &["--format", "json"],
+    ) else {
+        return;
+    };
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["differences"], serde_json::json!([]));
+    assert_eq!(json["visual"]["pairs"][0]["changed"], false);
+    assert_eq!(json["visual"]["pairs"][0]["percent"], 0.0);
+}
+
+#[test]
+fn a_flag_of_the_page_screenshots_needs_screenshots() {
+    let output = webdiff(&[
+        "page",
+        "http://127.0.0.1:9/a",
+        "http://127.0.0.1:9/b",
+        "--widths",
+        "375",
+    ]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("--screenshots"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_missing_chrome_stops_the_page_command() {
+    let server = FixtureServer::start("site-a").unwrap();
+    let url = server.url_for("/about.html");
+
+    let output = webdiff(&[
+        "page",
+        &url,
+        &url,
+        "--screenshots",
+        "--chrome",
+        "/no/chrome",
+    ]);
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(
+        stderr(&output).contains("Chrome cannot start"),
+        "{}",
+        stderr(&output)
+    );
+}

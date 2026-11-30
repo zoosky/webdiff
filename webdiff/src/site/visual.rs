@@ -402,7 +402,7 @@ pub(crate) fn percent(share: f64, changed: bool, decimals: i32) -> f64 {
 
 /// Writes the changed pairs and the pairs with no comparison into the text
 /// report, each list with at most [`TEXT_LIST_LIMIT`] lines.
-pub(super) fn text(out: &mut String, results: &VisualResults) {
+pub(crate) fn text(out: &mut String, results: &VisualResults) {
     let changed: Vec<&VisualPair> = results.pairs.iter().filter(|pair| pair.changed).collect();
     for pair in changed.iter().take(TEXT_LIST_LIMIT) {
         let _ = writeln!(

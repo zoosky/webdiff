@@ -24,7 +24,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 #[cfg(feature = "content")]
 pub(crate) mod content;
 #[cfg(feature = "visual")]
-mod visual;
+pub(crate) mod visual;
 #[cfg(feature = "visual")]
 use visual::{Visual, visual_section};
 mod links;

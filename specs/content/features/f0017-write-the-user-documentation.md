@@ -17,7 +17,7 @@ uid: 01a21f0e-67c1-7776-a8de-50288e6e9197
 
 # F0017: Write the user documentation
 
-**Status:** Done
+**Status:** Done (PR #66)
 **Priority:** P3
 **Dependencies:** f0004, f0006
 

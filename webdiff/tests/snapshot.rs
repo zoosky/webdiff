@@ -160,3 +160,40 @@ fn a_directory_with_other_files_and_an_other_schema_are_errors() {
     let error = Snapshot::read(dir.path()).unwrap_err();
     assert!(error.to_string().contains("schema version 99"), "{error}");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_symbolic_link_in_a_snapshot_is_never_followed() {
+    use std::os::unix::fs::symlink;
+    let server = FixtureServer::start("site-b").expect("start site-b");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("snap");
+    let snapshot = Snapshot::take(site(&server)).run().await.unwrap();
+    snapshot.write(&path).unwrap();
+
+    // An old snapshot from an other person: robots.txt is a link to a file
+    // outside the snapshot, which does not exist yet.
+    let outside = dir.path().join("outside.txt");
+    std::fs::remove_file(path.join("robots.txt")).unwrap();
+    symlink(&outside, path.join("robots.txt")).unwrap();
+    let error = snapshot.write(&path).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("robots.txt is not a regular file"),
+        "{error}"
+    );
+    assert!(!outside.exists());
+
+    // A read does not follow a link either.
+    let other = dir.path().join("other");
+    snapshot.write(&other).unwrap();
+    let manifest = dir.path().join("manifest-copy.json");
+    std::fs::rename(other.join("manifest.json"), &manifest).unwrap();
+    symlink(&manifest, other.join("manifest.json")).unwrap();
+    let error = Snapshot::read(&other).unwrap_err();
+    assert!(
+        error.to_string().contains("is not a regular file"),
+        "{error}"
+    );
+}

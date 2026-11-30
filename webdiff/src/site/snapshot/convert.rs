@@ -87,7 +87,7 @@ pub(super) fn write(snapshot: &Snapshot, dir: &Path) -> Result<(), String> {
 
     let robots = match &snapshot.files.robots_file {
         Some(File::Text(text)) => {
-            fs::write(dir.join(ROBOTS), text).map_err(|error| error.to_string())?;
+            write_new(&dir.join(ROBOTS), text.as_bytes())?;
             RobotsRecord::Text {
                 file: ROBOTS.to_owned(),
             }
@@ -146,6 +146,10 @@ fn bare(url: &Url) -> String {
 
 /// Makes `dir` ready for a snapshot: a new directory, an empty one, or an
 /// old snapshot, whose files go away.
+///
+/// A snapshot can come from an other person, for example in a git
+/// repository. So a symbolic link in place of a file of the snapshot is an
+/// error: a write through it could change a file outside the snapshot.
 fn prepare(dir: &Path) -> Result<(), String> {
     if dir.exists() {
         if !dir.is_dir() {
@@ -156,7 +160,7 @@ fn prepare(dir: &Path) -> Result<(), String> {
             .next()
             .is_some();
         if has_files {
-            if !dir.join(MANIFEST).is_file() {
+            if entry(&dir.join(MANIFEST))? != Entry::File {
                 return Err(
                     "the directory has files, and it is not a snapshot. Give a new or an empty directory"
                         .to_owned(),
@@ -164,24 +168,65 @@ fn prepare(dir: &Path) -> Result<(), String> {
             }
             for file in [MANIFEST, ROBOTS, SITEMAP] {
                 let path = dir.join(file);
-                if path.is_file() {
-                    fs::remove_file(&path).map_err(|error| error.to_string())?;
+                match entry(&path)? {
+                    Entry::File => fs::remove_file(&path).map_err(|error| error.to_string())?,
+                    Entry::None => {}
+                    Entry::Other => return Err(format!("{file} is not a regular file")),
                 }
             }
             let pages = dir.join(PAGES);
-            if pages.is_dir() {
-                fs::remove_dir_all(&pages).map_err(|error| error.to_string())?;
+            match fs::symlink_metadata(&pages) {
+                Ok(meta) if meta.is_dir() => {
+                    fs::remove_dir_all(&pages).map_err(|error| error.to_string())?;
+                }
+                Ok(_) => return Err(format!("{PAGES} is not a directory")),
+                Err(_) => {}
             }
         }
     }
     fs::create_dir_all(dir).map_err(|error| error.to_string())
 }
 
-/// Writes `value` into `path` as pretty JSON, with a final newline.
+/// The kind of the entry at `path`, with no link followed.
+#[derive(Debug, PartialEq, Eq)]
+enum Entry {
+    /// No entry.
+    None,
+    /// A regular file.
+    File,
+    /// A directory, a symbolic link, or an other entry.
+    Other,
+}
+
+/// The kind of the entry at `path`, with no link followed.
+fn entry(path: &Path) -> Result<Entry, String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_file() => Ok(Entry::File),
+        Ok(_) => Ok(Entry::Other),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Entry::None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+/// Writes `bytes` into the new file `path`. The write fails when an entry
+/// is at `path`, also a symbolic link, so it never writes through a link.
+fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write as _;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    file.write_all(bytes)
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Writes `value` into the new file `path` as pretty JSON, with a final
+/// newline.
 fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let mut json = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
     json.push('\n');
-    fs::write(path, json).map_err(|error| format!("{}: {error}", path.display()))
+    write_new(path, json.as_bytes())
 }
 
 /// Reads the snapshot in `dir`, or gives the reason why it cannot.
@@ -229,10 +274,7 @@ pub(super) fn read(dir: &Path) -> Result<Snapshot, String> {
         .map(|url| parse_url(url))
         .collect::<Result<_, _>>()?;
     let robots = match manifest.robots {
-        RobotsRecord::Text { file } => Some(File::Text(
-            fs::read_to_string(dir.join(plain_name(&file)?))
-                .map_err(|error| format!("{file}: {error}"))?,
-        )),
+        RobotsRecord::Text { file } => Some(File::Text(read_text(&dir.join(plain_name(&file)?))?)),
         RobotsRecord::NotFound { status } => Some(File::NotFound(status)),
         RobotsRecord::Unavailable { status } => Some(File::Unavailable(status)),
         RobotsRecord::Unreadable => None,
@@ -263,8 +305,20 @@ pub(super) fn read(dir: &Path) -> Result<Snapshot, String> {
 
 /// The JSON value in `path`.
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
-    let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let text = read_text(path)?;
     serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// The text of the regular file `path`. A symbolic link is an error, so a
+/// snapshot from an other person cannot read a file outside it.
+fn read_text(path: &Path) -> Result<String, String> {
+    match entry(path)? {
+        Entry::File => {
+            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+        }
+        Entry::None => Err(format!("{}: no such file", path.display())),
+        Entry::Other => Err(format!("{} is not a regular file", path.display())),
+    }
 }
 
 /// `name` when it is a plain file name, so a manifest cannot name a file

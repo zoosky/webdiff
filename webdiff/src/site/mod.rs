@@ -192,10 +192,10 @@ impl Check {
     }
 
     /// With `external`, the link check also requests the URLs on other
-    /// hosts (f0011 step 2). These requests go to third parties, so they go
-    /// one at a time for each host, at least 1 s apart, with no header and
-    /// no credentials of the site. The default is no request to an other
-    /// host.
+    /// hosts (f0011 step 2). These requests go to third parties. So they go
+    /// one at a time for each host, at least 1 s apart. They have no header
+    /// and no credentials of the site. The default is no request to an
+    /// other host.
     pub fn with_external_check(mut self, external: bool) -> Self {
         self.external_check = external;
         self

@@ -9,7 +9,7 @@ use url::Url;
 
 use super::Status;
 use crate::crawl::credentials::{self, Access};
-use crate::crawl::guard::Guard;
+use crate::crawl::guard::{Guard, TOO_MANY_REDIRECTS};
 use crate::crawl::sitemap::{Fetch, client};
 use crate::site::{Notice, Notify, Site};
 use crate::utils::shown;
@@ -130,9 +130,17 @@ impl Request<'_> {
             };
             next.set_fragment(None);
             last = Some(status);
-            // The check stays on the origin of the site, and in the guard.
-            if next.origin() != url.origin() || self.guard.check_redirect(&next, chain).is_err() {
+            // The check stays on the origin of the site, and in the guard. A
+            // redirect loop is broken.
+            if next.origin() != url.origin() {
                 return Status::Known(status, Some(next));
+            }
+            match self.guard.check_redirect(&next, chain) {
+                Ok(()) => {}
+                Err(refusal) if refusal.reason() == TOO_MANY_REDIRECTS => {
+                    return Status::Failed(format!("more than {MAX_REDIRECTS} redirects"));
+                }
+                Err(_) => return Status::Known(status, Some(next)),
             }
             current = next;
         }

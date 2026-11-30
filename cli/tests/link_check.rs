@@ -419,7 +419,9 @@ fn the_external_check_sends_no_request_that_the_guard_refuses() {
         let report: Value = serde_json::from_slice(&output.stdout).unwrap();
         let links = &report["results"]["links"];
         // /private/ of the new site, and the three URLs on other hosts.
-        assert_eq!(links["unchecked"], 4, "{links}");
+        assert_eq!(links["unchecked"], 1, "{links}");
+        assert_eq!(links["external_unchecked"], 3, "{links}");
+        // The resolver refused each request, so none left the machine.
         assert_eq!(links["external"], 0, "{links}");
         assert!(
             !problems(&report)
@@ -430,5 +432,23 @@ fn the_external_check_sends_no_request_that_the_guard_refuses() {
     }
     // Without the external check, the URLs on other hosts are not counted.
     let report: Value = serde_json::from_slice(&run(&[], &[]).stdout).unwrap();
-    assert_eq!(report["results"]["links"]["unchecked"], 1);
+    assert_eq!(report["results"]["links"]["external_unchecked"], 0);
+
+    // The text report names the URLs on other hosts with no status.
+    let mut args: Vec<&str> = Vec::new();
+    for entry in &resolve {
+        args.extend(["--resolve", entry]);
+    }
+    args.extend([
+        "--accept-invalid-certs",
+        "site",
+        &old,
+        &new,
+        "--check-external",
+    ]);
+    let stdout = String::from_utf8_lossy(&webdiff(&args).stdout).into_owned();
+    assert!(
+        stdout.contains("It has no status for 3 URLs on other hosts."),
+        "{stdout}"
+    );
 }

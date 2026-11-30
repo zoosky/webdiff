@@ -21,28 +21,32 @@
 //! By default, the check sends no request to an other host. With
 //! [`Check::with_external_check`](super::Check::with_external_check), it
 //! also requests the URLs on other hosts, slowly, and with no credentials.
-//! Such a URL can only be `broken`. `redirected` is information only: it does not
+//! Such a URL can only be `broken`. The module `external` has the rules. `redirected` is information only: it does not
 //! count for [`FailClass::Links`](super::FailClass::Links).
 //!
 //! [`Report::links`]: super::Report::links
 
 mod external;
 mod fetch;
+mod hosts;
 pub mod parse;
+mod scope;
 mod text;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use regex::RegexSet;
 use url::Url;
 
+use hosts::Hosts;
+pub(crate) use hosts::staging_host;
 pub(crate) use parse::LinkParser;
 pub use parse::{Kind, Reference, References};
+use scope::{Crawl, Scope};
 pub(super) use text::text;
 
 use super::disallowed::Side;
 use super::{Crawled, Notify, Site};
-use crate::inventory::{CrawledPage, Normalizer};
+use crate::inventory::Normalizer;
 
 /// The result of a URL with a problem.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -113,13 +117,16 @@ pub struct Results {
     /// The number of requests of the check: the assets, and the links that
     /// the crawl did not request.
     pub requested: usize,
-    /// The number of URLs with no status. On the new site, `robots.txt`, the
-    /// scope of the crawl (`--exclude`, `--include`, and `--depth`), or its
-    /// page limit stopped each request. On an other host, with the external
-    /// check, the guard refused the URL.
+    /// The number of URLs on the new site with no status: `robots.txt`, the
+    /// scope of the crawl (`--exclude`, `--include`, and `--depth`), its page
+    /// limit, or a client that cannot be built stopped each request.
     pub unchecked: usize,
     /// The number of requests to other hosts: 0 without the external check.
     pub external: usize,
+    /// The number of URLs on other hosts with no status, with the external
+    /// check. The guard, the credentials of the site, or the host stopped
+    /// the check, for example with 403 or 429.
+    pub external_unchecked: usize,
 }
 
 impl Results {
@@ -317,243 +324,20 @@ pub(super) async fn check(input: &Input<'_>, notify: &Notify) -> Results {
             .iter()
             .filter(|(url, _)| url.origin() != origin.origin())
             .collect();
-        let mut found: HashMap<Url, Status> = HashMap::new();
-        let mut requests = Vec::new();
-        for (url, _) in &others {
-            // The crawl can have requested it, for example with `--tld`.
-            match crawled.status(url) {
-                Some(status) => {
-                    found.insert((*url).clone(), status);
-                }
-                None => requests.push((*url).clone()),
-            }
-        }
-        let fetched = external::statuses(requests, input.site, notify).await;
-        results.external = fetched.len();
-        found.extend(fetched);
-        for (url, target) in &others {
-            // A redirect on an other host is no result.
-            let (status, detail) = match found.get(*url) {
-                Some(Status::Known(status @ 400..=599, redirect)) => {
-                    (Some(*status), redirect.as_ref().map(ToString::to_string))
-                }
-                Some(Status::Failed(reason)) => (None, Some(reason.clone())),
-                Some(Status::Known(..)) => continue,
-                None => {
-                    results.unchecked += 1;
-                    continue;
-                }
-            };
-            problems.push(problem(
-                LinkResult::Broken,
-                url,
-                target,
-                status,
-                detail,
-                target.pages(),
-            ));
-        }
+        let found = external::check(&others, &crawled, input.site, &hosts.private(), notify).await;
+        problems.extend(found.problems);
+        results.external = found.requests;
+        results.external_unchecked = found.unchecked;
     }
     problems.sort_by(|a, b| (a.result, &a.url).cmp(&(b.result, &b.url)));
     results.problems = problems;
     results
 }
 
-/// The scope of the crawl of the new site: the patterns of `--exclude` and
-/// `--include`, and the depth.
-struct Scope {
-    /// The patterns of the URLs that the crawl does not request.
-    exclude: RegexSet,
-    /// The patterns of the links that the crawl follows, or `None` for each
-    /// link.
-    include: Option<RegexSet>,
-    /// The largest number of path segments, or `None` for no limit.
-    depth: Option<usize>,
-}
-
-impl Scope {
-    fn new(options: &crate::crawl::Options) -> Self {
-        let set =
-            |patterns: &[String]| RegexSet::new(patterns).unwrap_or_else(|_| RegexSet::empty());
-        Self {
-            exclude: set(&options.exclude),
-            include: (!options.include.is_empty()).then(|| set(&options.include)),
-            // The default of the crawler is 25, and 0 means no limit.
-            depth: Some(options.depth.unwrap_or(25)).filter(|depth| *depth > 0),
-        }
-    }
-
-    /// True when the crawl can follow a link to `url`: it matches
-    /// `--include`, and it is in the depth.
-    fn includes(&self, url: &Url) -> bool {
-        let segments = url.path_segments().map_or(0, |segments| {
-            segments.filter(|segment| !segment.is_empty()).count()
-        });
-        self.include
-            .as_ref()
-            .is_none_or(|include| include.is_match(url.as_str()))
-            && self.depth.is_none_or(|depth| segments <= depth)
-    }
-}
-
-/// The host and the port of the staging host `value`: a host, or a host and
-/// a port, for example `staging.new.example:8443` or `[::1]:8080`. The port
-/// comes from the text, so `:443` stays. With no port, each port matches.
-///
-/// # Errors
-///
-/// Returns the reason for a value with a scheme, a path, a query, a user,
-/// or no host, or with a port that is not a number up to 65535.
-pub(crate) fn staging_host(value: &str) -> Result<(String, Option<u16>), &'static str> {
-    let value = value.trim();
-    if value.contains("://") {
-        return Err("give the host with no scheme, for example `staging.new.example`");
-    }
-    if value.contains(['/', '?', '#', '@']) || value.is_empty() {
-        return Err("give only a host, or a host and a port");
-    }
-    let (host, port) = match value.rsplit_once(':') {
-        // A colon in an IPv6 address is not a port.
-        Some((host, port)) if !host.contains(':') || host.ends_with(']') => {
-            let port = port
-                .parse::<u16>()
-                .map_err(|_| "the port must be a number from 0 to 65535")?;
-            (host, Some(port))
-        }
-        _ => (value, None),
-    };
-    let url = Url::parse(&format!("http://{host}/"))
-        .map_err(|_| "it is not a host name or an IP address")?;
-    let host = url.host_str().ok_or("it has no host")?;
-    Ok((host.to_ascii_lowercase(), port))
-}
-
-/// The hosts of the old site, of the new site, and of staging.
-struct Hosts {
-    /// The hosts of the start URL and the origin of the old site, when the
-    /// new site has an other host.
-    old: HashSet<String>,
-    /// The staging hosts, with their port when the value has one, when the
-    /// new site has an other host.
-    staging: Vec<(String, Option<u16>)>,
-}
-
-impl Hosts {
-    fn new(input: &Input<'_>) -> Self {
-        let host = |url: &Url| url.host_str().map(str::to_ascii_lowercase);
-        let new: HashSet<String> = [
-            &input.new.crawled.start,
-            input.new.crawled.inventory.origin(),
-        ]
-        .into_iter()
-        .filter_map(host)
-        .collect();
-        let old = [&input.old.start, input.old.inventory.origin()]
-            .into_iter()
-            .filter_map(host)
-            .filter(|old| !new.contains(old))
-            .collect();
-        // `Check::run` refused a value that is not valid.
-        let staging = input
-            .staging_hosts
-            .iter()
-            .filter_map(|value| staging_host(value).ok())
-            .filter(|(host, _)| !new.contains(host))
-            .collect();
-        Self { old, staging }
-    }
-
-    /// True for a URL on the host of the old site.
-    fn is_old(&self, url: &Url) -> bool {
-        url.host_str()
-            .is_some_and(|host| self.old.contains(&host.to_ascii_lowercase()))
-    }
-
-    /// True for a URL on a staging host. A port compares with the port of
-    /// the URL, or with the default port of its scheme.
-    fn is_staging(&self, url: &Url) -> bool {
-        let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
-            return false;
-        };
-        self.staging.iter().any(|(staging, port)| {
-            *staging == host && port.is_none_or(|port| url.port_or_known_default() == Some(port))
-        })
-    }
-}
-
-/// The pages of the crawl of the new site, also those on other hosts, by
-/// the requested URL and by the location. Each map has the normal form of
-/// the URL, and the key of the normalizer, which can ignore a trailing
-/// slash.
-struct Crawl<'a> {
-    requested: HashMap<String, &'a CrawledPage>,
-    located: HashMap<String, &'a CrawledPage>,
-    requested_key: HashMap<String, &'a CrawledPage>,
-    located_key: HashMap<String, &'a CrawledPage>,
-    normalizer: &'a Normalizer,
-}
-
-impl<'a> Crawl<'a> {
-    fn new(new: &'a Crawled, normalizer: &'a Normalizer) -> Self {
-        let mut crawl = Self {
-            requested: HashMap::new(),
-            located: HashMap::new(),
-            requested_key: HashMap::new(),
-            located_key: HashMap::new(),
-            normalizer,
-        };
-        let pages = new
-            .inventory
-            .pages()
-            .iter()
-            .chain(new.inventory.other_hosts());
-        for page in pages {
-            let exact = |url: &Url| normalizer.normalize(url).to_string();
-            crawl.requested.entry(exact(&page.url)).or_insert(page);
-            crawl.located.entry(exact(page.location())).or_insert(page);
-            crawl
-                .requested_key
-                .entry(normalizer.key(&page.url))
-                .or_insert(page);
-            crawl
-                .located_key
-                .entry(normalizer.key(page.location()))
-                .or_insert(page);
-        }
-        crawl
-    }
-
-    /// The status of `url` in the crawl, or `None` when the crawl did not
-    /// request it. The exact URL comes first: `/blog` and `/blog/` can have
-    /// two statuses.
-    fn status(&self, url: &Url) -> Option<Status> {
-        let exact = self.normalizer.normalize(url).to_string();
-        let key = self.normalizer.key(url);
-        let requested = self
-            .requested
-            .get(&exact)
-            .or_else(|| self.requested_key.get(&key));
-        if let Some(page) = requested {
-            let redirect = page
-                .redirect
-                .as_ref()
-                .filter(|location| {
-                    self.normalizer.normalize(location) != self.normalizer.normalize(&page.url)
-                })
-                .cloned();
-            return Some(Status::Known(page.status, redirect));
-        }
-        self.located
-            .get(&exact)
-            .or_else(|| self.located_key.get(&key))
-            .map(|page| Status::Known(page.status, None))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::inventory::Inventory;
+    use crate::inventory::{CrawledPage, Inventory};
 
     fn url(text: &str) -> Url {
         Url::parse(text).unwrap()

@@ -71,6 +71,8 @@ use address::{host_ip, host_key, ip_forms};
 use resolver::GuardedResolver;
 // The link check of `webdiff::site` reads it (f0011).
 #[cfg(feature = "seo")]
+pub(crate) use policy::TOO_MANY_REDIRECTS;
+#[cfg(feature = "seo")]
 pub(crate) use resolver::INTERNAL_ADDRESS;
 
 use crate::crawl::Resolve as ResolveEntry;

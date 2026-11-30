@@ -108,16 +108,28 @@ The user decided on 2026-11-30:
   `Check::with_external_check` in the library, request the URLs on other
   hosts (`webdiff/src/site/links/external.rs`).
 - These requests go to third parties, so the check is polite:
-  - One request at a time for each host and port, and at least 1 s
+  - One request at a time for each host, and at least 1 s
     (`EXTERNAL_INTERVAL`, or a longer `--delay`) from the end of a request
-    to the start of the next one. The hosts take turns.
+    to the start of the next one. A `GET` after a refused `HEAD` waits for
+    its own turn. The hosts take turns. A host that answers 429 or 503
+    gets no more requests.
   - No header, no cookie, and no Basic Auth of the site go to an other
-    host.
+    host. When the site has credentials, a URL or a redirect on the host of
+    the new site (with an other scheme or port) or on a staging host gets
+    no request.
+  - The check of the certificates stays on, also with
+    `--accept-invalid-certs`.
   - The guard of the crawl decides about each URL and each redirect. A URL
     that it refuses, or a host that resolves to an internal address, gets
-    no request and counts as `unchecked`.
+    no request.
 - A URL on an other host can only be `broken`. A redirect there is no
-  result. The JSON report counts the requests in `results.links.external`.
+  result. A 401, 403, 429, or 503 status is no proof of a broken link. The
+  JSON report counts the requests in `results.links.external`, and the URLs
+  with no status in `results.links.external_unchecked`.
+- A redirect loop is `broken`, on the new site and on an other host. The
+  guard gives the reason `TOO_MANY_REDIRECTS`.
+- A status of the crawl counts for a URL on an other host only when the
+  crawl requested the URL itself, and the status is not 3xx.
 - A loopback fixture server is an internal service for the guard, so the
   CLI test checks the refusals (`the_external_check_sends_no_request_that_the_guard_refuses`).
   The unit test of `external.rs` runs the requests with a client with no

@@ -20,6 +20,21 @@ pub(crate) fn text(out: &mut String, results: &Results) {
             urls(results.unchecked)
         );
     }
+    if results.external > 0 || results.external_unchecked > 0 {
+        let requests = if results.external == 1 {
+            "1 request".to_owned()
+        } else {
+            format!("{} requests", results.external)
+        };
+        let _ = writeln!(out, "The link check sent {requests} to other hosts.");
+    }
+    if results.external_unchecked > 0 {
+        let _ = writeln!(
+            out,
+            "It has no status for {} on other hosts. The guard, the credentials of the site, or the host stopped each check.",
+            urls(results.external_unchecked)
+        );
+    }
 }
 
 /// The line of `problem`, for example `links    broken asset

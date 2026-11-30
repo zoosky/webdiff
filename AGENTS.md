@@ -210,12 +210,21 @@ accent new bug "Short title" --path specs/content/bugs --config specs/config.yam
 accent query list --model feature --config specs/config.yaml
 accent query computed /features/f0000-feature-status --config specs/config.yaml
 
-# List the specs that are not closed: the file, the state, the priority, and the group of a feature
-awk 'FNR == 1 { s = p = g = "" } /^state:/ { s = $2 } /^priority:/ { p = $2 } /^group:/ { g = $2 } FNR > 1 && /^---$/ { if (s) print FILENAME, s, p, g; nextfile }' specs/content/features/f*.md specs/content/bugs/b*.md | grep -v -w -e done -e resolved -e superseded -e historical
+# List the specs that are not closed: the URL, the state, the priority, and the group of a feature.
+# `query list` gives the specs of a model, and `query page` gives the frontmatter of each one (`custom`).
+for m in feature bug; do
+  accent query list --model "$m" --limit 500 --sort url --order asc --format json --config specs/config.yaml \
+    | jq -r '.pages[].url'
+done | while read -r u; do
+  accent query page "$u" --format json --config specs/config.yaml \
+    | jq -r --arg u "$u" 'select(.custom.state | IN("done", "resolved", "superseded", "historical") | not)
+        | [$u, .custom.state, .custom.priority, (.custom.group // "")] | @tsv'
+done
 ```
 
 The files `f0000-feature-status.md` and `b0000-bug-status.md` hold only `spec-table` tags. The tables show on
-the served site. In a terminal, use the `awk` command above.
+the served site. In a terminal, list the specs with the `accent query` commands above. `accent query list`
+alone does not show the frontmatter fields (Accent 0.29 and 0.30.0-rc.1).
 
 The section pages `features/README.md` and `bugs/README.md` describe the spec format.
 

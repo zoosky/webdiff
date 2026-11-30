@@ -23,6 +23,10 @@ pub const SCHEMA_VERSION: u32 = 1;
 
 #[cfg(feature = "content")]
 mod content;
+#[cfg(feature = "visual")]
+mod visual;
+#[cfg(feature = "visual")]
+use visual::{Visual, visual_section};
 mod links;
 
 /// The JSON report of one `site` comparison.
@@ -122,6 +126,11 @@ pub struct Summary {
     /// The link results that count for `fail_on`: each one but
     /// `redirected` (f0011).
     pub links: usize,
+    /// The changed page pairs of the visual check, or no field with no
+    /// check (f0012).
+    #[cfg(feature = "visual")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visual: Option<usize>,
 }
 
 /// The SEO results (f0009).
@@ -180,6 +189,10 @@ pub struct Results {
     pub content: Content,
     /// The results of the link check (f0011).
     pub links: Links,
+    /// The results of the visual check, or no field with no check (f0012).
+    #[cfg(feature = "visual")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visual: Option<Visual>,
 }
 
 /// A page of the old site that exists on the new site.
@@ -298,6 +311,11 @@ impl Report {
                 #[cfg(feature = "content")]
                 content: report.content.count(),
                 links: report.links.count(),
+                #[cfg(feature = "visual")]
+                visual: report
+                    .visual
+                    .as_ref()
+                    .map(super::visual::VisualResults::count),
             },
             fail_on: report.fail_on.iter().map(|class| class.name()).collect(),
             failed: report.failed(),
@@ -337,6 +355,8 @@ impl Report {
                 #[cfg(feature = "content")]
                 content: content_section(&report.content),
                 links: links_section(&report.links),
+                #[cfg(feature = "visual")]
+                visual: report.visual.as_ref().map(visual_section),
             },
         }
     }

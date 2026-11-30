@@ -694,3 +694,129 @@ async fn chrome_sends_the_user_agent_of_the_options() {
     let page = request(&server, "/");
     assert_eq!(header(&page, "user-agent").as_deref(), Some("review-bot/1"));
 }
+
+/// A site of three pages for the visual check: `/`, `/a.html`, and
+/// `/b.html`, with the box of `b.html` in `color`.
+#[cfg(all(feature = "crawl", feature = "seo"))]
+fn three_pages(dir: &Path, name: &str, color: &str) -> FixtureServer {
+    let index = "<!doctype html><html><body style=\"margin: 0\"><a href=\"/a.html\">a</a> \
+                 <a href=\"/b.html\">b</a></body></html>";
+    serve(
+        dir,
+        name,
+        &[
+            ("index.html", index),
+            ("a.html", &page("#2563eb")),
+            ("b.html", &page(color)),
+        ],
+        false,
+    )
+}
+
+#[cfg(all(feature = "crawl", feature = "seo"))]
+#[tokio::test]
+async fn the_visual_check_finds_the_changed_page_of_a_site() {
+    use webdiff::site::snapshot::Snapshot;
+    use webdiff::site::visual::VisualCheck;
+    use webdiff::site::{Check, FailClass, Site};
+
+    let dir = tempfile::tempdir().unwrap();
+    let before = three_pages(dir.path(), "before", "#16a34a");
+    let after = three_pages(dir.path(), "after", "#dc2626");
+    let snapshot = match Snapshot::take(Site::new(url(&before, "/")))
+        .with_screenshots(screenshots(&[375], 10))
+        .run()
+        .await
+    {
+        Ok(snapshot) => snapshot,
+        Err(error)
+            if std::env::var_os("CI").is_none()
+                && error.to_string().contains("Chrome cannot start") =>
+        {
+            eprintln!("no Chrome, so the test does not run: {error}");
+            return;
+        }
+        Err(error) => panic!("{error}"),
+    };
+    let options = webdiff::site::Options {
+        fail_on: vec![FailClass::Visual],
+        ..Default::default()
+    };
+    let check = VisualCheck {
+        options: Options {
+            sandbox: std::env::var_os("CI").is_none(),
+            ..Options::default()
+        },
+        ..VisualCheck::default()
+    };
+
+    let report = Check::new(snapshot.site(), Site::new(url(&after, "/")), options)
+        .with_old_snapshot(snapshot)
+        .with_screenshots(check)
+        .run()
+        .await
+        .unwrap();
+
+    let visual = report.visual().unwrap();
+    let pairs: Vec<(&str, bool, bool)> = visual
+        .pairs
+        .iter()
+        .map(|pair| (pair.new.path(), pair.changed, pair.images.is_some()))
+        .collect();
+    assert_eq!(
+        pairs,
+        [
+            ("/", false, false),
+            ("/a.html", false, false),
+            ("/b.html", true, true)
+        ]
+    );
+    assert_eq!(visual.pairs[0].share, Some(0.0));
+    assert!(
+        visual.pairs[2].name.starts_with("b-html_"),
+        "{}",
+        visual.pairs[2].name
+    );
+    assert_eq!(report.count(FailClass::Visual), 1);
+    assert!(report.failed());
+    assert!(report.text().contains(" Visual: 1."), "{}", report.text());
+    let json: serde_json::Value = serde_json::from_str(&report.to_json()).unwrap();
+    assert_eq!(json["summary"]["visual"], 1);
+    assert_eq!(json["results"]["visual"]["pairs"][2]["changed"], true);
+}
+
+#[cfg(all(feature = "crawl", feature = "seo"))]
+#[tokio::test]
+async fn the_visual_check_needs_a_snapshot_with_screenshots() {
+    use webdiff::site::snapshot::Snapshot;
+    use webdiff::site::visual::VisualCheck;
+    use webdiff::site::{Check, Site};
+
+    let dir = tempfile::tempdir().unwrap();
+    let server = three_pages(dir.path(), "plain", "#16a34a");
+    // Chrome does not start for these errors: they come first.
+    let check = || VisualCheck {
+        options: Options {
+            chrome: Some("/no/chrome".into()),
+            ..Options::default()
+        },
+        ..VisualCheck::default()
+    };
+    let site = || Site::new(url(&server, "/"));
+
+    let error = Check::new(site(), site(), Default::default())
+        .with_screenshots(check())
+        .run()
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("need a snapshot"), "{error}");
+
+    let snapshot = Snapshot::take(site()).run().await.unwrap();
+    let error = Check::new(snapshot.site(), site(), Default::default())
+        .with_old_snapshot(snapshot)
+        .with_screenshots(check())
+        .run()
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("has no screenshots"), "{error}");
+}

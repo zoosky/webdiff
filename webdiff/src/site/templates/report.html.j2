@@ -225,6 +225,40 @@ element matched the main selector on a site. Their text comes from the whole pag
 aside.</p>
 {%- endif %}
 {%- include "_content.html.j2" %}
+{%- if page.visual %}
+
+<section id="visual" class="class-visual" aria-labelledby="visual-title">
+<h2 id="visual-title">Visual changes</h2>
+<p class="legend">The visual check compared {{ results.visual.compared }}
+{% if results.visual.compared == 1 %}page pair{% else %}page pairs{% endif %} at their widths with the screenshots of the
+snapshot of the old site. A pair with more than {{ results.visual.threshold_percent }} % different pixels is changed.
+{%- if not page.visual.images %} Give <code>--visual-diff DIR</code> for the images of the changed pairs.{% endif %}</p>
+{%- if results.visual.pairs %}
+<table class="results">
+<thead><tr><th scope="col">Old page</th><th scope="col">New page</th><th scope="col">Width</th><th scope="col">Different pixels</th>
+{%- if page.visual.images %}<th scope="col">Images</th>{% endif %}</tr></thead>
+<tbody>
+{%- for pair in results.visual.pairs %}
+<tr><td><a href="{{ pair.old }}">{{ pair.old }}</a></td><td><a href="{{ pair.new }}">{{ pair.new }}</a></td>
+<td class="count">{{ pair.width }} px</td><td class="count">{{ pair.percent }} %</td>
+{%- if page.visual.images %}<td><a href="{{ page.visual.images }}{{ pair.name }}-old.png">old</a>
+<a href="{{ page.visual.images }}{{ pair.name }}-new.png">new</a>
+<a href="{{ page.visual.images }}{{ pair.name }}-diff.png">diff</a></td>{% endif %}</tr>
+{%- endfor %}
+</tbody>
+</table>
+{%- if page.visual.changed > page.max_rows %}
+<p class="note">The report shows the first {{ page.max_rows }} of {{ page.visual.changed }} changed pairs. The JSON report lists all of them.</p>
+{%- endif %}
+{%- else %}
+<p>No page pair changed.</p>
+{%- endif %}
+{%- if page.visual.unchecked %}
+<p class="note">{{ page.visual.unchecked }} {% if page.visual.unchecked == 1 %}page pair has{% else %}page pairs have{% endif %} no
+comparison, for example because a screenshot failed. The text and the JSON report give the reasons.</p>
+{%- endif %}
+</section>
+{%- endif %}
 
 <section id="matched" class="class-matched" aria-labelledby="matched-title">
 <h2 id="matched-title">Matched pages</h2>

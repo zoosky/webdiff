@@ -60,6 +60,10 @@ pub(super) fn text(report: &Report) -> String {
     super::links::text(&mut out, &report.links);
     #[cfg(feature = "content")]
     super::content::text(&mut out, &report.content);
+    #[cfg(feature = "visual")]
+    if let Some(visual) = &report.visual {
+        super::visual::text(&mut out, visual);
+    }
     let _ = write!(
         out,
         "Matched: {}. Missing: {}. New: {}. SEO: {}.",
@@ -71,6 +75,10 @@ pub(super) fn text(report: &Report) -> String {
     #[cfg(feature = "content")]
     let _ = write!(out, " Content: {}.", report.content.count());
     let _ = write!(out, " Links: {}.", report.links.count());
+    #[cfg(feature = "visual")]
+    if let Some(visual) = &report.visual {
+        let _ = write!(out, " Visual: {}.", visual.count());
+    }
     out.push('\n');
     out
 }

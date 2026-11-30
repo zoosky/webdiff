@@ -62,8 +62,9 @@ pub enum Commands {
         content_diff: Option<PathBuf>,
         /// The result classes that give exit status 1, separated by commas:
         /// `missing`, `new`, `seo` (the SEO metadata), `content` (the text
-        /// of the pages), and `links` (the links and the assets of the new
-        /// site). The default is `missing`. `none` gives exit status 0 for
+        /// of the pages), `links` (the links and the assets of the new
+        /// site), and `visual` (the screenshots, with --screenshots). The
+        /// default is `missing`. `none` gives exit status 0 for
         /// each complete comparison.
         #[clap(long, value_enum, value_delimiter = ',', value_name = "CLASSES")]
         fail_on: Option<Vec<FailClass>>,
@@ -78,6 +79,9 @@ pub enum Commands {
         /// host, at least 1 s apart, with no header and no credentials.
         #[clap(long)]
         check_external: bool,
+        /// The visual check (f0012).
+        #[clap(flatten)]
+        screenshots: super::screenshots::SiteScreenshotArgs,
     },
     /// Check that each old URL reaches its page with a permanent redirect.
     ///
@@ -252,6 +256,9 @@ pub enum FailClass {
     /// A link or an asset of the new site that is broken, on the old host,
     /// on a staging host, or mixed content (f0011).
     Links,
+    /// A page pair whose screenshot differs from the snapshot above the
+    /// threshold of `--visual-threshold` (f0012).
+    Visual,
     /// No class: a complete comparison always gives exit status 0.
     None,
 }
@@ -265,6 +272,7 @@ impl FailClass {
             Self::Seo => "seo",
             Self::Content => "content",
             Self::Links => "links",
+            Self::Visual => "visual",
             Self::None => "none",
         }
     }

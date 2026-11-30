@@ -47,20 +47,22 @@ mod html;
 mod json;
 pub mod links;
 mod notice;
+mod options;
 mod report;
 pub mod seo;
 pub mod snapshot;
 mod text;
+#[cfg(feature = "visual")]
+pub mod visual;
 
-use std::fmt;
 use std::sync::Arc;
-
-use url::Url;
 
 use crate::Error;
 use crate::crawl::{self, Crawler};
-use crate::inventory::{MapRule, Normalizer, TrailingSlash, compare};
-use crate::utils::{shown, shown_text};
+use crate::inventory::{Normalizer, compare};
+use crate::utils::shown_text;
+#[cfg(feature = "content")]
+use content::ContentSettings;
 pub use crawled::Crawled;
 use crawled::crawled;
 pub use disallowed::Disallowed;
@@ -69,53 +71,9 @@ pub use fail::FailClass;
 pub use html::{MAX_PAGE_PAIRS, MAX_TABLE_ROWS};
 pub use notice::Notice;
 use notice::Notify;
+pub use options::{Options, Site};
 pub use report::Report;
 pub use text::TEXT_LIST_LIMIT;
-
-/// A site of a comparison: its start URL, and the options of its crawl. Each
-/// site has its own options, for example the credentials of a staging site.
-/// Its `Debug` form hides the password and the secrets of the options.
-#[derive(Clone)]
-pub struct Site {
-    /// The start URL. A user name and a password in it go with each request
-    /// of the crawl, as Basic Auth.
-    pub start: Url,
-    /// The options of the crawl.
-    pub options: crawl::Options,
-}
-
-impl fmt::Debug for Site {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Site")
-            .field("start", &shown(&self.start))
-            .field("options", &self.options)
-            .finish()
-    }
-}
-
-impl Site {
-    /// The site at `start`, with the default crawl options.
-    pub fn new(start: Url) -> Self {
-        Self {
-            start,
-            options: crawl::Options::default(),
-        }
-    }
-}
-
-/// The options of a comparison.
-#[derive(Clone, Debug, Default)]
-pub struct Options {
-    /// The mapping rules of the old URLs to the new site, in order (see
-    /// [`MapRule`]).
-    pub rules: Vec<MapRule>,
-    /// The rule for a trailing slash: by default, `/blog/` and `/blog` are
-    /// the same page.
-    pub trailing_slash: TrailingSlash,
-    /// The result classes that make the comparison fail: a class with an
-    /// entry is in [`Report::failing`]. An empty list never fails.
-    pub fail_on: Vec<FailClass>,
-}
 
 /// A comparison of an old site and a new site that is ready to start.
 pub struct Check {
@@ -138,33 +96,9 @@ pub struct Check {
     /// The settings of the content check (f0010).
     #[cfg(feature = "content")]
     content: ContentSettings,
-}
-
-/// The settings of the content check of a comparison (f0010).
-#[cfg(feature = "content")]
-#[derive(Clone, Debug)]
-struct ContentSettings {
-    /// The selectors of the main text of the old site.
-    old: crate::content::Selectors,
-    /// The selectors of the main text of the new site.
-    new: crate::content::Selectors,
-    /// The threshold of a `changed` pair.
-    threshold: f64,
-    /// The number of threads of the comparison of the page pairs, or `None`
-    /// for the parallelism of the machine.
-    threads: Option<std::num::NonZeroUsize>,
-}
-
-#[cfg(feature = "content")]
-impl Default for ContentSettings {
-    fn default() -> Self {
-        Self {
-            old: crate::content::Selectors::default(),
-            new: crate::content::Selectors::default(),
-            threshold: content::DEFAULT_THRESHOLD,
-            threads: None,
-        }
-    }
+    /// The settings of the visual check (f0012), or `None`.
+    #[cfg(feature = "visual")]
+    visual: Option<visual::VisualCheck>,
 }
 
 impl Check {
@@ -184,6 +118,8 @@ impl Check {
             new_snapshot: None,
             #[cfg(feature = "content")]
             content: ContentSettings::default(),
+            #[cfg(feature = "visual")]
+            visual: None,
         }
     }
 
@@ -213,6 +149,17 @@ impl Check {
     pub fn with_old_snapshot(mut self, snapshot: snapshot::Snapshot) -> Self {
         self.old = snapshot.site();
         self.old_snapshot = Some(snapshot);
+        self
+    }
+
+    /// Compares the screenshots of the matched pages of the new site with the
+    /// screenshots of the snapshot of [`Check::with_old_snapshot`] (f0012).
+    /// The new screenshots use the widths and the hidden elements of the
+    /// snapshot, and the access of the new site. Chrome starts before the
+    /// crawl. [`Report::visual`] gives the results.
+    #[cfg(feature = "visual")]
+    pub fn with_screenshots(mut self, settings: visual::VisualCheck) -> Self {
+        self.visual = Some(settings);
         self
     }
 
@@ -294,7 +241,11 @@ impl Check {
             new_snapshot,
             #[cfg(feature = "content")]
                 content: settings,
+            #[cfg(feature = "visual")]
+            visual,
         } = self;
+        #[cfg_attr(not(feature = "visual"), allow(unused_mut))]
+        let mut old_snapshot = old_snapshot;
         for site in [&old, &new] {
             if !matches!(site.start.scheme(), "http" | "https") || !site.start.has_host() {
                 return Err(Error::NotHttp {
@@ -314,6 +265,13 @@ impl Check {
                 value: settings.threshold,
             });
         }
+        // The visual check takes the screenshots out of the snapshot, and
+        // starts Chrome before the crawl.
+        #[cfg(feature = "visual")]
+        let visual = match visual {
+            Some(settings) => Some(visual::prepare(settings, old_snapshot.as_mut(), &new).await?),
+            None => None,
+        };
         let prepare = |site: &Site| -> Result<Crawler, Error> {
             let notify = notify.clone();
             Ok(Crawler::new(site.start.as_str(), &site.options)?
@@ -452,6 +410,14 @@ impl Check {
             results
         };
 
+        #[cfg(feature = "visual")]
+        let visual = match visual {
+            Some(prepared) => {
+                Some(visual::run(prepared, &comparison, old_site.inventory.origin(), &notify).await)
+            }
+            None => None,
+        };
+
         let mut report = Report {
             old: old_site,
             new: new_site,
@@ -461,6 +427,10 @@ impl Check {
             links,
             #[cfg(feature = "content")]
             content,
+            #[cfg(feature = "visual")]
+            visual,
+            #[cfg(feature = "visual")]
+            visual_images: None,
             rules: options.rules,
             trailing_slash: options.trailing_slash,
             fail_on: Vec::new(),

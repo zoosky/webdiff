@@ -115,6 +115,22 @@ struct PageFacts {
     old_redirected: bool,
     /// True when the start URL of the new site redirects to an other origin.
     new_redirected: bool,
+    /// The facts of the visual check (f0012), or `None` with no check.
+    #[cfg(feature = "visual")]
+    visual: Option<VisualFacts>,
+}
+
+/// The facts of the visual check that the HTML report shows (f0012).
+#[cfg(feature = "visual")]
+#[derive(Serialize)]
+struct VisualFacts {
+    /// The number of changed pairs, also those over the limit.
+    changed: usize,
+    /// The number of pairs with no comparison.
+    unchecked: usize,
+    /// The start of the links to the images of a changed pair, for example
+    /// `visual/`, or `None` when the report has no images.
+    images: Option<String>,
 }
 
 /// The table of one field of the SEO metadata.
@@ -250,7 +266,8 @@ fn prepare(report: &Report) -> (json::Report, PageFacts) {
         MAX_PAGE_FINDINGS,
         |page| &mut page.findings,
     );
-    let page = PageFacts {
+    #[cfg_attr(not(feature = "visual"), allow(unused_mut))]
+    let mut page = PageFacts {
         changed: results.content.changed.len(),
         edited: results.content.edited.len(),
         max_pairs: MAX_PAGE_PAIRS,
@@ -325,7 +342,33 @@ fn prepare(report: &Report) -> (json::Report, PageFacts) {
         ],
         old_redirected: redirected(&report.old),
         new_redirected: redirected(&report.new),
+        #[cfg(feature = "visual")]
+        visual: report.visual.as_ref().map(|visual| VisualFacts {
+            changed: visual.count(),
+            unchecked: visual.unchecked(),
+            images: report.visual_images.clone(),
+        }),
     };
+    // The table of the visual check has the changed pairs only. The JSON
+    // report has each pair.
+    #[cfg(feature = "visual")]
+    if let Some(visual) = &report.visual {
+        let at = page.classes.len() - 1;
+        page.classes.insert(
+            at,
+            class(
+                Some(FailClass::Visual),
+                "visual",
+                "Visual changes",
+                "visual",
+                visual.count(),
+            ),
+        );
+        if let Some(section) = results.visual.as_mut() {
+            section.pairs.retain(|pair| pair.changed);
+            section.pairs.truncate(MAX_TABLE_ROWS);
+        }
+    }
     results.content.changed.truncate(MAX_PAGE_PAIRS);
     results.content.edited.truncate(MAX_PAGE_PAIRS);
     results.matched.truncate(MAX_TABLE_ROWS);

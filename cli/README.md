@@ -7,6 +7,7 @@ Use webdiff as command line program. To install it, see [Install](../README.md#i
 ```bash
 webdiff site [<OLD> <NEW>] [--map <RULE>]... [--strict-trailing-slash]
              [--format text|json|html] [--output <FILE>] [--content-diff <FILE>] [--fail-on <CLASSES>]
+             [--screenshots [--visual-threshold <PERCENT>] [--visual-diff <DIR>]]
 ```
 
 The command crawls the old site and the new site at the same time, with the same crawl settings. Then it
@@ -223,6 +224,38 @@ links    redirected link https://www.new.example/old-contact.html (redirects to 
 
 `links` is not in the default `--fail-on missing`. Add it with `--fail-on missing,links`.
 
+### Visual check
+
+`--screenshots` compares the screenshots of the matched pages of the new site with the screenshots of a snapshot
+of the old site (f0012). Take the snapshot with `webdiff snapshot --screenshots` (see [Screenshots](#screenshots)):
+
+```bash
+webdiff snapshot https://www.example.com/ --output before --screenshots --hide '#cookie-banner'
+# Later, for example after a release:
+webdiff site snapshot:before https://www.example.com/ --screenshots --visual-diff visual \
+  --format html --output report.html --fail-on missing,visual
+```
+
+The new screenshots use the widths and the hidden elements of the snapshot, and Chrome gets the access of the
+new site, as for `webdiff snapshot`. A pair counts as visually changed when more than `--visual-threshold`
+percent of its pixels differ, after a tolerance for anti-aliasing. The default is 0.1. A redesign changes each
+page, so the check is for a regression of a site against an earlier state of itself.
+
+| Option | Effect |
+|--------|--------|
+| `--visual-threshold <PERCENT>` | The share of different pixels above which a pair is changed, from 0 to 100. The default is 0.1 |
+| `--visual-diff <DIR>` | Write the images of each changed pair into this directory: `NAME-old.png`, `NAME-new.png`, and `NAME-diff.png`. The diff image is the new screenshot in light gray, with each different pixel in red. The HTML report links to them |
+| `--chrome <PATH>`, `--no-chrome-sandbox` | As for `webdiff snapshot` |
+
+- The old site must be `snapshot:DIR` with screenshots. Chrome starts before the crawl, so a missing Chrome or a
+  snapshot with no screenshots stops the command before a request.
+- `NAME` is the name of the screenshot in the snapshot, with the width, for example
+  `de-produkte_9e2b5f4a3c1d7e60_375`.
+- A pair with no comparison, for example because the new page does not load, gives a line on stderr, and the
+  report gives its reason. It does not count for `--fail-on visual`.
+- The text report lists the changed pairs, with the share of different pixels. The HTML report has a section
+  for them, and the JSON report has each pair.
+
 ### Mapping rules
 
 A rule has the form `FROM=TO`. The first `=` separates FROM and TO. Give `--map` one time for each rule:
@@ -260,7 +293,7 @@ Before the comparison, webdiff gives each URL a normal form:
 | 2 | The run failed: an invalid argument, or a site with no reachable page |
 
 `--fail-on` names the result classes that give exit status 1, separated by commas: `missing`, `new`,
-`seo`, `content`, and `links`. The default is `missing`. `--fail-on none` gives exit status 0 for each complete comparison. With exit
+`seo`, `content`, `links`, and `visual`. The default is `missing`. `--fail-on none` gives exit status 0 for each complete comparison. With exit
 status 1, a line on stderr names the classes and their counts:
 
 ```text
@@ -286,7 +319,7 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `command` | `site` |
 | `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, `other_hosts` (the crawled URLs on other hosts, which the comparison ignores), `limit` (the page limit of its crawl, or `null`), `limit_reached` (`true` when the crawl stopped at `--limit`), and `robots_disallowed` (the number of links that the crawl found and did not follow, because `robots.txt` of the site disallowed them) |
 | `options` | `rules` (the mapping rules in the form `FROM=TO`, in order), `trailing_slash` (`ignore` or `keep`), and `limit` (the page limit of both crawls, or `null` when there is none or when each site has its own limit) |
-| `summary` | The counts `matched`, `missing`, `new`, `seo`, `content` (the `changed` pairs, and the pages with mojibake that their old page does not have), and `links` (the link results that count for `--fail-on links`) |
+| `summary` | The counts `matched`, `missing`, `new`, `seo`, `content` (the `changed` pairs, and the pages with mojibake that their old page does not have), `links` (the link results that count for `--fail-on links`), and with `--screenshots` `visual` (the visually changed pairs) |
 | `fail_on` | The classes of `--fail-on`. `--fail-on none` gives `[]` |
 | `failed` | `true` when the exit status is 1 |
 | `results.matched` | `old`, `new` (the URL on the new site that matched the expected URL), and `redirect` (the final URL when `new` redirects, else `null`) |
@@ -299,6 +332,8 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `results.content.mojibake` | The pages of the new site with mojibake: `url`, `on_old_page` (`true` when each finding is also on an old page of the page), and `findings`. A finding has `kind` (`encoding` or `replacement`), `line`, `text` (the broken text), `repaired` (or `null`), and `before` and `after` (the context) |
 | `results.links` | `internal` (the distinct URLs on the new site that its pages refer to), `requested` (the requests to the new site), `external` (the requests to other hosts, 0 without `--check-external`), `unchecked` (the URLs on the new site with no status), `external_unchecked` (the URLs on other hosts with no status), and `problems` |
 | `results.links.problems` | The URLs with a problem, by result, then by URL: `result` (`broken`, `to_old_host`, `to_staging`, `mixed_content`, or `redirected`), `kind` (`link` or `asset`), `url`, `status` (the HTTP status of a `broken` URL, or `null`), `detail` (the URL after the redirects, for `redirected` and for a `broken` URL that redirects, or the reason of a request with no response, or `null`), and `pages` (the pages of the new site where the URL occurs) |
+| `results.visual` | With `--screenshots` only: `threshold_percent`, `compared` (the pairs with a comparison), and `pairs` |
+| `results.visual.pairs` | Each page pair at each width, sorted by the old URL: `old`, `new`, `width`, `name` (the name of its images), `percent` (the different pixels in percent, or `null` with no comparison), `changed` (`true` above the threshold), and `error` (the reason of a pair with no comparison) |
 | `results.seo.checks` | The problems of the new site: `check` (`canonical_other_host`, `noindex`, `duplicate_title`, `robots_disallow`, `sitemap_missing`, `sitemap_broken`, or `no_sitemap`), `pages` (URLs of the new site), and `detail` (the canonical link, the meta robots value, the title, the rule of `robots.txt`, the old URL of `sitemap_missing`, or the HTTP status) |
 
 The lists are sorted by URL. Each URL hides its password (`***`), as in the text output.

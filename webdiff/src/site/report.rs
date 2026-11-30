@@ -4,6 +4,8 @@ use std::fmt;
 
 #[cfg(feature = "content")]
 use super::content;
+#[cfg(feature = "visual")]
+use super::visual;
 use super::{Crawled, Disallowed, FailClass, json, links, seo, text};
 use crate::inventory::{Comparison, MapRule, TrailingSlash};
 
@@ -25,6 +27,13 @@ pub struct Report {
     /// The content results (f0010).
     #[cfg(feature = "content")]
     pub(super) content: content::Results,
+    /// The results of the visual check (f0012), or `None` with no check.
+    #[cfg(feature = "visual")]
+    pub(super) visual: Option<visual::VisualResults>,
+    /// The start of the links of the HTML report to the images of the
+    /// visual check ([`Report::set_visual_images`]).
+    #[cfg(feature = "visual")]
+    pub(super) visual_images: Option<String>,
     /// The mapping rules.
     pub(super) rules: Vec<MapRule>,
     /// The rule for a trailing slash.
@@ -91,6 +100,25 @@ impl Report {
         &self.content
     }
 
+    /// The results of the visual check (f0012): each page pair at each
+    /// width, with the share of different pixels. `None` with no
+    /// [`Check::with_screenshots`](super::Check::with_screenshots).
+    #[cfg(feature = "visual")]
+    pub fn visual(&self) -> Option<&visual::VisualResults> {
+        self.visual.as_ref()
+    }
+
+    /// Lets the HTML report link to the images of each changed pair of the
+    /// visual check. A link is `base`, then the
+    /// [`name`](super::visual::VisualPair::name) of the pair, then
+    /// `-old.png`, `-new.png`, or `-diff.png`. `base` is relative to the HTML
+    /// report and ends with `/`, for example `visual/`. The caller writes the
+    /// images ([`VisualPair::images`](super::visual::VisualPair::images)).
+    #[cfg(feature = "visual")]
+    pub fn set_visual_images(&mut self, base: impl Into<String>) {
+        self.visual_images = Some(base.into());
+    }
+
     /// The number of entries of `class`.
     pub fn count(&self, class: FailClass) -> usize {
         match class {
@@ -100,6 +128,8 @@ impl Report {
             FailClass::Links => self.links.count(),
             #[cfg(feature = "content")]
             FailClass::Content => self.content.count(),
+            #[cfg(feature = "visual")]
+            FailClass::Visual => self.visual.as_ref().map_or(0, visual::VisualResults::count),
         }
     }
 

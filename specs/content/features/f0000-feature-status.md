@@ -75,11 +75,12 @@ Screenshots, saved baselines, and a report for people.
 
 | Feature | Title | Status | Priority |
 |---------|-------|--------|----------|
-| [f0012](f0012-compare-screenshots-of-matched-pages.md) | Compare screenshots of matched pages | In Progress | P3 |
+| [f0012](f0012-compare-screenshots-of-matched-pages.md) | Compare screenshots of matched pages | Done | P3 |
 | [f0013](f0013-save-a-crawl-as-a-baseline.md) | Save a crawl as a baseline | Done | P3 |
 | [f0014](f0014-write-an-html-report.md) | Write an HTML report | Done | P3 |
+| [f0026](f0026-screenshots-in-the-project-file-and-of-a-live-old-site.md) | Screenshots in the project file and of a live old site | Proposed | P4 |
 
-**Progress: 2/3 done**
+**Progress: 3/4 done**
 
 ---
 
@@ -106,6 +107,6 @@ A public API, releases, user documentation, and the performance record across re
 | Foundation | 4 | 0 | 0 |
 | Migration check | 7 | 0 | 0 |
 | Page comparison | 5 | 0 | 1 |
-| Visual and regression | 2 | 1 | 0 |
+| Visual and regression | 3 | 0 | 1 |
 | Library and distribution | 2 | 1 | 2 |
-| **Total** | **20** | **2** | **3** |
+| **Total** | **21** | **1** | **4** |

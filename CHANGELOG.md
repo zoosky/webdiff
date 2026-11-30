@@ -4,6 +4,15 @@
 
 ### Added
 
+- `webdiff site snapshot:DIR NEW --screenshots` compares the screenshots of the matched pages of the new site
+  with the screenshots of the snapshot (f0012, step 1b-2).
+  - A pair counts as visually changed above `--visual-threshold` percent of different pixels (default 0.1).
+  - `--visual-diff DIR` writes the old, the new, and the diff image of each changed pair. The HTML report
+    links to them.
+  - `--fail-on visual` gives exit status 1 for a changed pair. The text, the JSON, and the HTML report give
+    the results.
+  - The library has `Check::with_screenshots`, `Report::visual`, `Report::set_visual_images`, the module
+    `site::visual`, and `FailClass::Visual`.
 - `webdiff snapshot --screenshots` saves a full-page screenshot of the HTML pages of the snapshot, in headless
   Chrome (f0012, step 1b).
   - `--widths` (default `375,768,1280`), `--hide`, `--screenshot-limit` (default 100 pages), `--chrome`, and

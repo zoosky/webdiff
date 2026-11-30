@@ -71,6 +71,8 @@ use crate::utils::shown;
 
 #[cfg(feature = "visual")]
 pub use shots::{DEFAULT_LIMIT, DEFAULT_PARALLEL, ScreenshotSettings, Screenshots, Shot};
+#[cfg(feature = "visual")]
+pub(crate) use shots::{Pace, Taken, browser_options, reason as reason_of};
 
 /// The schema version of a snapshot. Change it when a field changes its
 /// meaning, or when webdiff removes a field.
@@ -376,6 +378,23 @@ impl Snapshot {
                 ..crawl::Options::default()
             },
         }
+    }
+
+    /// The screenshots, out of the snapshot, for the visual check of a
+    /// comparison (f0012), or `None` for a snapshot with no screenshots.
+    #[cfg(feature = "visual")]
+    pub(crate) fn take_screenshots(&mut self) -> Option<Taken> {
+        self.screenshots.take()
+    }
+
+    /// The name of the screenshot files of the page at `url`, with no width
+    /// and no extension, as the snapshot writes them: the name of the page
+    /// file of `url` on `origin`.
+    #[cfg(feature = "visual")]
+    pub(crate) fn shot_name(url: &Url, origin: &Url) -> String {
+        names::page_file(url, origin)
+            .trim_end_matches(".json")
+            .to_owned()
     }
 
     /// The crawl and the files, for a comparison.

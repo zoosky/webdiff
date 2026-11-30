@@ -2,6 +2,8 @@
 //! ([`webdiff::site`]): the page inventories, the SEO metadata and the text
 //! of each page pair, and the `robots.txt` files and the sitemaps.
 
+mod visual;
+
 use std::path::PathBuf;
 
 use webdiff::content::Selectors;
@@ -10,6 +12,7 @@ use webdiff::site::{self, Check, Site};
 use webdiff::url::Url;
 
 use crate::crawl::{self, shown};
+use crate::options::screenshots::SiteScreenshotArgs;
 use crate::options::{Cli, FailClass, SiteFormat};
 use crate::output;
 
@@ -43,6 +46,8 @@ pub struct SiteArgs<'a> {
     pub staging_hosts: &'a [String],
     /// True to check also the links and the assets on other hosts.
     pub check_external: bool,
+    /// The flags of the visual check (f0012).
+    pub screenshots: &'a SiteScreenshotArgs,
     /// The options of the crawl of the old site (see `Project::cli_for`).
     pub old_options: &'a Cli,
     /// The options of the crawl of the new site.
@@ -66,6 +71,9 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     let fail_on = fail_classes(args.fail_on)?;
     if let Some(path) = &args.output {
         check_output_dir(path, "--output")?;
+    }
+    if let Some(dir) = &args.screenshots.visual_diff {
+        visual::prepare(dir)?;
     }
     if let Some(path) = &args.content_diff {
         check_output_dir(path, "--content-diff")?;
@@ -100,6 +108,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
                 FailClass::Seo => Some(site::FailClass::Seo),
                 FailClass::Content => Some(site::FailClass::Content),
                 FailClass::Links => Some(site::FailClass::Links),
+                FailClass::Visual => Some(site::FailClass::Visual),
                 FailClass::None => None,
             })
             .collect(),
@@ -115,6 +124,9 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     .on_notice(crawl::print_site_notice);
     if let Some(threshold) = args.content_threshold {
         check = check.with_content_threshold(threshold);
+    }
+    if let Some(settings) = args.screenshots.settings() {
+        check = check.with_screenshots(settings);
     }
     // A snapshot replaces the crawl of its site (f0013).
     let read = |dir: &std::path::Path| {
@@ -140,10 +152,23 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
         );
         check = check.with_new_snapshot(snapshot);
     }
-    let report = check
+    let mut report = check
         .run()
         .await
         .map_err(|error| crawl::error_message(&error))?;
+    if let Some(dir) = &args.screenshots.visual_diff {
+        let written = visual::write_images(dir, &report)?;
+        eprintln!(
+            "webdiff: {} has the images of {written} visually changed {}.",
+            dir.display(),
+            if written == 1 {
+                "page pair"
+            } else {
+                "page pairs"
+            }
+        );
+        report.set_visual_images(visual::link_base(dir, args.output.as_deref())?);
+    }
 
     let rendered = match args.format {
         SiteFormat::Text => report.text(),
@@ -181,6 +206,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
                     site::FailClass::Seo => "SEO result".to_owned(),
                     site::FailClass::Content => "content result".to_owned(),
                     site::FailClass::Links => "link result".to_owned(),
+                    site::FailClass::Visual => "visually changed page pair".to_owned(),
                     other => format!("{} result", other.name()),
                 };
                 entries(report.count(*class), &noun)

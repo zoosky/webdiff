@@ -68,9 +68,9 @@ The user decided on 2026-11-30:
   nothing.
 - **Targets.** macOS ARM and Intel, and Linux x86_64 and ARM with glibc. The
   Proposal also had Linux musl and Windows x86_64. They are not in step 1:
-  - On Linux, the build compiles openssl-sys (native-tls of spider, and
-    sqlx of its feature `disk`), so a static musl build needs a vendored
-    OpenSSL. The follow-up f0025 removes OpenSSL from the build.
+  - On Linux, the build compiled openssl-sys (sqlx of the feature `disk` of
+    spider), so a static musl build needed a vendored OpenSSL. f0025
+    removed OpenSSL from the build.
   - Homebrew has no Windows, and no user asked for it.
 
 ## Step 1: the release binaries and the Homebrew formula
@@ -81,9 +81,10 @@ The user decided on 2026-11-30:
     `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, and
     `x86_64-unknown-linux-gnu`, each as `webdiff_cli-<target>.tar.xz` with
     a `.sha256`, and a shell installer.
-  - The Linux targets are glibc builds on native runners. The runners get
+  - The Linux targets are glibc builds on native runners. The runners got
     `libssl-dev` and `pkg-config` (`[workspace.metadata.dist.dependencies.apt]`)
-    for the build of openssl-sys. The linker drops OpenSSL: the binaries of
+    for the build of openssl-sys, until f0025 removed OpenSSL and these
+    packages. The linker drops OpenSSL: the binaries of
     the dry run link only `libc`, `libm`, `libgcc_s`, and the loader, and
     need glibc 2.34 or newer.
   - The `publish-homebrew-formula` job pushes `Formula/webdiff.rb` to the

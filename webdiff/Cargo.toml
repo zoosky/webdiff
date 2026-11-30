@@ -63,7 +63,44 @@ minijinja = { version = "3", optional = true, default-features = false, features
 # links that the crawl must not follow (b0019).
 # 2.54.3 or later: an older spider loses pages with a concurrency of 1, and
 # crawl::MIN_CONCURRENCY is 1 (b0020, spider-rs/spider#461).
-spider = { version = "2.54.3", optional = true, features = ["headers", "dns_cache", "regex"] }
+# No default features (f0025): the default `disk_native_tls` builds the
+# sqlite store of spider with OpenSSL, and webdiff keeps the crawl in memory.
+# The other features are the default features of spider 2.54.3, so the crawl
+# stays as before. Spider's default `reqwest_native_tls_native_roots` maps to
+# `reqwest/rustls`, as `reqwest_rustls_tls` does, so this list names the
+# latter. The `clippy` job of ci.sh fails when OpenSSL comes back.
+# Without `disk` (or `bloom`, which can skip a URL), the set of visited URLs
+# of spider has no memory bound: a crawl of more than 15,000 URLs gives a
+# warning of spider with --verbose. webdiff accepts this, so that a crawl
+# loses no page.
+spider = { version = "2.54.3", optional = true, default-features = false, features = [
+    "headers",
+    "dns_cache",
+    "regex",
+    # The default features of spider (`basic`, `__basic`, `basic_tls`) with
+    # no `disk_native_tls`.
+    "sync",
+    "cookies",
+    "ua_generator",
+    "encoding",
+    "string_interner_buffer_backend",
+    "balance",
+    "real_browser",
+    "time",
+    "adaptive_concurrency",
+    "priority_frontier",
+    "rate_limit",
+    "request_coalesce",
+    "auto_throttle",
+    "etag_cache",
+    "warc",
+    "reqwest_rustls_tls",
+    "io_uring",
+    "tcp_fastopen",
+    "splice",
+    "numa",
+    "zero_copy",
+] }
 # The proxy matcher of reqwest, so the guard of the crawl knows the proxy
 # hosts (b0014), and its URI type.
 hyper-util = { version = "0.1", optional = true, features = ["client-proxy", "client-proxy-system"] }

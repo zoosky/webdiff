@@ -26,9 +26,8 @@ ci = "github"
 # A shell installer, and a formula for the tap.
 installers = ["shell", "homebrew"]
 # macOS on ARM and Intel, and Linux with glibc on Intel and ARM, each on a
-# native runner. The Linux binary needs glibc 2.34 or newer. The build
-# compiles openssl-sys (spider uses native-tls), but the linker drops it: the
-# binary of the dry run links no OpenSSL. A musl build needs more setup.
+# native runner. The Linux binary needs glibc 2.34 or newer. The build uses no
+# OpenSSL (f0025): rustls with aws-lc. A musl build needs more setup.
 targets = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
@@ -45,11 +44,8 @@ install-updater = false
 # checks it. A dry run of the build on a pull request: set "upload".
 pr-run-mode = "skip"
 
-# The headers of OpenSSL for the build of openssl-sys on Linux: spider uses
-# native-tls and sqlx (its feature disk). The ARM runner has fewer packages.
-[workspace.metadata.dist.dependencies.apt]
-libssl-dev = "*"
-pkg-config = "*"
+# The build needs no system package: no crate uses OpenSSL (f0025), and
+# aws-lc-sys, the crypto of rustls, needs only the C compiler of the runner.
 
 # The runners, as for yqr: GitHub retired the macos-14 image that dist uses
 # for ARM macOS, and `global` runs the jobs that build nothing.

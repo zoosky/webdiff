@@ -33,8 +33,9 @@ checksum. The Linux binaries need glibc 2.34 or newer. A shell installer selects
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/zoosky/webdiff/releases/latest/download/webdiff_cli-installer.sh | sh
 ```
 
-With Cargo, from crates.io, with Rust 1.100.1 or newer. On Linux, the build also needs the headers of OpenSSL
-and `pkg-config`, for example the packages `libssl-dev` and `pkg-config` of Debian and Ubuntu:
+With Cargo, from crates.io, with Rust 1.100.1 or newer. The build needs a C compiler, for example the package
+`build-essential` of Debian and Ubuntu. On Linux, version 0.2.0 also needs the headers of
+OpenSSL and `pkg-config` (the packages `libssl-dev` and `pkg-config`). Later versions need no OpenSSL:
 
 ```console
 cargo install --locked webdiff_cli

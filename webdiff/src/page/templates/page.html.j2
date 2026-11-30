@@ -36,6 +36,12 @@ webdiff {{ tool.version }}</p>
 {%- if page.note %}
 <p class="note">{{ page.note }}</p>
 {%- endif %}
+{#- `page.visual` is not defined in a build with no feature `visual`. #}
+{%- if page.visual is defined and page.visual and page.visual.unchecked %}
+<p class="note">{{ page.visual.unchecked }} {% if page.visual.unchecked == 1 %}width has{% else %}widths have{% endif %} no
+comparison of the screenshots, for example because a screenshot failed. The section <a href="#screenshots">Screenshots</a>
+gives the reasons.</p>
+{%- endif %}
 <table class="results">
 <thead><tr><th scope="col">Page</th><th scope="col">Requested URL</th><th scope="col">Final URL</th><th class="count" scope="col">Status</th><th scope="col">Content-Type</th></tr></thead>
 <tbody>

@@ -96,6 +96,16 @@ pub async fn dispatch(
         check = check.with_screenshots(settings);
     }
     let mut report = check.run().await.map_err(|error| message(&error))?;
+    // A failed screenshot is no difference, so the user must see it here,
+    // also with the result in a file. `webdiff site` says it too.
+    for pair in report.visual.iter().flat_map(|results| &results.pairs) {
+        if let Some(reason) = &pair.error {
+            eprintln!(
+                "webdiff: the screenshots at {} px have no comparison: {reason}.",
+                pair.width
+            );
+        }
+    }
     if let Some(dir) = visual_diff {
         let written = visual::write_images(dir, report.visual.as_ref())?;
         eprintln!(

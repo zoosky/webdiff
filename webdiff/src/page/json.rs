@@ -89,7 +89,7 @@ impl PageReport {
                 diff: crate::site::json::content::content_diff(&content.comparison.diff),
             }),
             #[cfg(feature = "visual")]
-            visual,
+            visual: self.screenshots.then_some(visual),
         }
     }
 }
@@ -113,10 +113,11 @@ pub(super) struct Json {
     content: Option<ContentJson>,
     /// The comparison of the screenshots, one pair for each width, in the
     /// form of the visual check of `webdiff site`. No field with no
-    /// screenshots, and `null` when webdiff did not take them.
+    /// screenshots. `null` when webdiff did not take them, because a page is
+    /// not a 2xx HTML page.
     #[cfg(feature = "visual")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) visual: Option<crate::site::json::visual::Visual>,
+    pub(super) visual: Option<Option<crate::site::json::visual::Visual>>,
 }
 
 /// The comparison of the texts: also a text that differs only a little, so

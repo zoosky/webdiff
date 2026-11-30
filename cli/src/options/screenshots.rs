@@ -158,8 +158,9 @@ pub struct PageScreenshotArgs {
     )]
     pub visual_threshold: f64,
     /// Write the images of each visually changed width into this directory:
-    /// page_WIDTH-old.png, page_WIDTH-new.png, and page_WIDTH-diff.png. The
-    /// HTML report links to them.
+    /// NAME_WIDTH-old.png, NAME_WIDTH-new.png, and NAME_WIDTH-diff.png. NAME
+    /// has the path of the old page and a hash of the two URLs. The HTML
+    /// report links to them.
     #[clap(long, value_name = "DIR", requires = "screenshots")]
     pub visual_diff: Option<PathBuf>,
     /// The Chrome executable. The default is a search in the usual places.

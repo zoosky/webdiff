@@ -356,20 +356,29 @@ fn the_page_command_reports_a_visual_change_and_writes_its_images() {
         html.contains("<h2 id=\"screenshots-title\">Screenshots</h2>"),
         "{html}"
     );
+    // The name has the path of the old page and a hash of both URLs.
+    let mut names: Vec<String> = std::fs::read_dir(&images)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 3, "{names:?}");
+    assert!(
+        names[0].starts_with("b-html_") && names[0].ends_with("_375-diff.png"),
+        "{names:?}"
+    );
     // The HTML escape gives `/` as `&#x2f;`, and a browser reads it as `/`.
     assert!(
-        html.contains("href=\"visual&#x2f;page_375-diff.png\""),
+        html.contains(&format!("href=\"visual&#x2f;{}\"", names[0])),
         "{html}"
     );
-    for suffix in ["old", "new", "diff"] {
-        assert!(images.join(format!("page_375-{suffix}.png")).is_file());
-    }
 
-    // The JSON report has a difference for the width.
+    // The JSON report has one difference for the width, also when it comes
+    // two times in --widths.
     let Some(output) = page(
         &old.url_for("/b.html"),
         &new.url_for("/b.html"),
-        &["--format", "json"],
+        &["--format", "json", "--widths", "375"],
     ) else {
         return;
     };
@@ -382,6 +391,7 @@ fn the_page_command_reports_a_visual_change_and_writes_its_images() {
         .collect();
     assert_eq!(visual.len(), 1, "{json}");
     assert_eq!(visual[0]["width"], 375);
+    assert_eq!(json["visual"]["pairs"].as_array().unwrap().len(), 1);
     assert_eq!(json["visual"]["pairs"][0]["changed"], true);
 }
 

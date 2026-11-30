@@ -146,14 +146,30 @@ impl PageCheck {
     /// its patterns of `exclude` are not valid, or the guard refuses its
     /// URL. Returns the errors of the fetch, for example [`Error::Request`]
     /// when a page does not answer. With the feature `content`, returns
-    /// `Error::Threshold` for a threshold that is not from 0 to 1. With the
-    /// screenshots, returns `Error::Visual` when Chrome cannot start. A
-    /// failed screenshot is no error: its width has no comparison.
+    /// `Error::Threshold` for a threshold that is not from 0 to 1.
+    ///
+    /// With the screenshots, returns `Error::Visual` before a request for a
+    /// visual threshold that is not from 0 to 1. After the fetch, it returns
+    /// `Error::Visual` for a width of 0 or above `visual::MAX_WIDTH`, for a
+    /// header or a user agent that is not valid, for a selector of
+    /// `Options::hide` that is not valid, and when Chrome is not found or
+    /// does not start. A failed screenshot is no error: its width has no
+    /// comparison.
     pub async fn run(self) -> Result<PageReport, Error> {
         #[cfg(feature = "content")]
         if !(0.0..=1.0).contains(&self.threshold) {
             return Err(Error::Threshold {
                 value: self.threshold,
+            });
+        }
+        // As the visual check of a site: a threshold above 1, for example a
+        // percent, would let no width count as changed.
+        #[cfg(feature = "visual")]
+        if let Some(check) = &self.visual
+            && !(0.0..=1.0).contains(&check.threshold)
+        {
+            return Err(Error::Visual {
+                reason: format!("the threshold must be from 0 to 1, not {}", check.threshold),
             });
         }
         let (old, new) = tokio::join!(fetch(&self.old), fetch(&self.new));
@@ -205,6 +221,8 @@ impl PageCheck {
             threshold: self.threshold,
             #[cfg(feature = "visual")]
             visual,
+            #[cfg(feature = "visual")]
+            screenshots: self.visual.is_some(),
             #[cfg(feature = "visual")]
             visual_images: None,
         })
@@ -329,6 +347,27 @@ mod tests {
 
         assert!(
             matches!(&error, Error::Page { reason, .. } if reason.contains("the patterns of `exclude` are not valid")),
+            "{error}"
+        );
+    }
+
+    #[cfg(feature = "visual")]
+    #[tokio::test]
+    async fn a_visual_threshold_above_1_is_an_error_before_a_request() {
+        let site = || Site::new(url("http://127.0.0.1:9/about.html"));
+        let settings = crate::site::visual::VisualCheck {
+            threshold: 5.0,
+            ..Default::default()
+        };
+
+        let error = PageCheck::new(site(), site())
+            .with_screenshots(settings)
+            .run()
+            .await
+            .unwrap_err();
+
+        assert!(
+            matches!(&error, Error::Visual { reason } if reason.contains("from 0 to 1, not 5")),
             "{error}"
         );
     }

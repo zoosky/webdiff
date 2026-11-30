@@ -82,6 +82,10 @@ pub struct PageReport {
     /// `None` with no screenshots (f0012).
     #[cfg(feature = "visual")]
     pub visual: Option<crate::site::visual::VisualResults>,
+    /// True when the check had screenshots, also when webdiff did not take
+    /// them because a page is not a 2xx HTML page.
+    #[cfg(feature = "visual")]
+    pub(super) screenshots: bool,
     /// The start of the links of the HTML report to the images of the
     /// changed widths ([`PageReport::set_visual_images`]).
     #[cfg(feature = "visual")]
@@ -230,7 +234,7 @@ impl PageReport {
             };
             let _ = writeln!(
                 out,
-                "type     the {html} page is HTML, and the {other} page is not ({}). So webdiff does not compare the metadata and the text",
+                "type     the {html} page is HTML, and the {other} page is not ({}). So webdiff compares only the status and the redirect",
                 kind(page)
             );
         }

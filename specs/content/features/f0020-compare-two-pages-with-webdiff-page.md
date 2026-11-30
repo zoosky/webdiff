@@ -141,9 +141,16 @@ PR #75.
   `page/visual.rs` (feature `visual`) launches one Chrome for each page,
   with the access of its site (`site::snapshot::browser_options`). The
   two browsers run at the same time.
-- The results are `VisualResults`, with one pair for each width, named
-  `page_WIDTH`. A changed width is a difference. A failed screenshot
-  gives a width with no comparison, and is no difference.
+- The results are `VisualResults`, with one pair for each width. A width
+  that comes again counts once. The images of a pair have a slug of the
+  old path, a hash of both URLs, and the width in their name
+  (`snapshot::pair_name`), so several comparisons can share a directory.
+- A changed width is a difference. A failed screenshot gives a width with
+  no comparison and a line on stderr, and is no difference.
+- A visual threshold that is not from 0 to 1 is an error before a
+  request, as for `webdiff site`.
+- The JSON report has `visual: null` when the screenshots were asked for,
+  but a page is not a 2xx HTML page.
 - The screenshots are taken only when both pages give a 2xx status and
   HTML.
 - The text summary, the JSON report (`visual`, and a `visual` entry for

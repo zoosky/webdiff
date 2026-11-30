@@ -49,8 +49,6 @@ struct Facts {
 #[cfg(feature = "visual")]
 #[derive(Serialize)]
 struct VisualFacts {
-    /// The number of changed widths.
-    changed: usize,
     /// The number of widths with no comparison.
     unchecked: usize,
     /// The start of the links to the images of a changed width, for example
@@ -98,7 +96,6 @@ impl PageReport {
                 max_text_kib: MAX_TEXT_BYTES / 1024,
                 #[cfg(feature = "visual")]
                 visual: self.visual.as_ref().map(|results| VisualFacts {
-                    changed: results.count(),
                     unchecked: results.unchecked(),
                     images: self.visual_images.clone(),
                 }),
@@ -157,6 +154,8 @@ mod tests {
             threshold: 0.95,
             #[cfg(feature = "visual")]
             visual: None,
+            #[cfg(feature = "visual")]
+            screenshots: false,
             #[cfg(feature = "visual")]
             visual_images: None,
         }

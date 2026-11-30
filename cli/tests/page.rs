@@ -191,6 +191,14 @@ fn a_page_that_is_not_html_is_not_parsed() {
     let (code, json) = report(&css, &css);
     assert_eq!(code, Some(0), "{json}");
     assert_eq!(json["differences"], serde_json::json!([]));
+    // With no --screenshots, the report has no field `visual`.
+    assert!(json.get("visual").is_none(), "{json}");
+    // With --screenshots, `visual` is null: webdiff takes no screenshot of
+    // a page that is not HTML, so it needs no Chrome.
+    let output = webdiff(&["page", &css, &css, "--format", "json", "--screenshots"]);
+    let with: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(with.get("visual").is_some_and(Value::is_null), "{with}");
     assert!(
         json["pages"]["new"]["content_type"]
             .as_str()

@@ -70,6 +70,8 @@ use crate::inventory::{CrawledPage, Inventory};
 use crate::utils::shown;
 
 #[cfg(feature = "visual")]
+pub(crate) use names::pair_name;
+#[cfg(feature = "visual")]
 pub use shots::{DEFAULT_LIMIT, DEFAULT_PARALLEL, ScreenshotSettings, Screenshots, Shot};
 #[cfg(feature = "visual")]
 pub(crate) use shots::{Pace, Taken, browser_options, reason as reason_of};

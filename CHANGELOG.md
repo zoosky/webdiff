@@ -61,6 +61,8 @@
 
 ### Fixed
 
+- Two notices of the crawl give the singular for one URL: "robots.txt ... disallows 1 URL that the crawl found,
+  so the crawl did not request it", and the notice of a sitemap with no URL on the origin (b0025).
 - A crawl accepts `--concurrency 1`, so it can send 1 request at a time to a small server (b0020). `spider`
   2.54.3 keeps the links that wait for a free request (spider-rs/spider#461). Before, a crawl refused a value
   below 2, because `spider` 2.54.2 lost pages with 1.

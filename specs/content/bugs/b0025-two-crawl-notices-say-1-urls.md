@@ -2,19 +2,20 @@
 title: 'B0025: Two crawl notices say 1 URLs'
 uid: 01a22df1-a1f4-707d-bd4d-e7385ef719fc
 alias: b0025
-state: open
+state: resolved
 priority: p4
 affects: two notices of the crawl, in the library and the CLI
 fixed_in: ""
 file_refs:
   - webdiff/src/crawl/outcome.rs
   - cli/tests/crawl_controls.rs
+  - webdiff/tests/site.rs
 related: [f0008, b0023]
 ---
 
 # B0025: Two crawl notices say 1 URLs
 
-**Status:** Open
+**Status:** Resolved (2026-11-30)
 **Priority:** P4. The text is wrong only for a count of 1, and the meaning
 stays clear.
 **Affects:** two variants of `crawl::Notice`, in the library and in each
@@ -61,3 +62,19 @@ webdiff site http://127.0.0.1:9121/ http://127.0.0.1:9122/
 - Change the expected text of `cli/tests/crawl_controls.rs:503` to
   "disallows 1 URL".
 - Add a unit test for each notice, with a count of 1 and of 2.
+
+## Resolution
+
+- `urls` gives `1 URL` or `N URLs`, and `them` gives `it` or `them`. The
+  `#[error]` texts of `RobotsBlocked` and `SitemapOffOrigin` call both, so
+  the pronoun agrees with the count too:
+  - "robots.txt of ORIGIN disallows 1 URL that the crawl found, so the
+    crawl did not request it".
+  - "the sitemap SITEMAP lists 1 URL, but no URL on ORIGIN, so the crawl
+    does not use it". The old text "uses none of its 1 URLs" also changed
+    for each count: "lists 3 URLs, but no URL on ORIGIN, so the crawl does
+    not use them".
+- Unit tests in `outcome.rs` check each notice with a count of 1 and of 2.
+- Two tests expected the wrong text: `cli/tests/crawl_controls.rs`, and
+  also `webdiff/tests/site.rs`, which the report did not name. Both expect
+  the singular now.

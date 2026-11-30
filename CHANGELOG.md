@@ -4,6 +4,23 @@
 
 ### Added
 
+- `webdiff snapshot --screenshots` saves a full-page screenshot of the HTML pages of the snapshot, in headless
+  Chrome (f0012, step 1b).
+  - `--widths` (default `375,768,1280`), `--hide`, `--screenshot-limit` (default 100 pages), `--chrome`, and
+    `--no-chrome-sandbox` set the screenshots.
+  - The files are `screenshots/<slug>_<hash>_<width>.png` of the snapshot. The manifest lists them, and the
+    reason of each failed screenshot. A snapshot with no screenshots stays as before.
+  - Chrome gets the headers, the cookies, the credentials of the URL, `--resolve`, and
+    `--accept-invalid-certs` of the site. A missing Chrome stops the command before the crawl.
+  - The guard of the crawl applies to Chrome: each connection of Chrome goes through a SOCKS5 proxy of
+    webdiff, and only the host of the page can be internal. A frame or an image of an other internal service
+    does not load. Each screenshot has its own listener of the proxy, and the host of a page keeps the internal
+    addresses of its first DNS answer.
+  - The screenshots respect `--concurrency`, `--delay`, and `--user-agent`. A URL that redirects gets no
+    screenshot of its own.
+  - The CLI turns on the feature `visual` of the library. Chrome is necessary only with `--screenshots`.
+  - The library has `Take::with_screenshots`, `Snapshot::screenshots`, `Snapshot::screenshot`, and
+    `Snapshot::screenshot_settings`, and the option `resolve` of `visual::Options`.
 - The library module `webdiff::visual`, with the new Cargo feature `visual`, off by default (f0012, step 1).
   - `Browser` drives headless Chrome through the Chrome DevTools Protocol (chromiumoxide). It takes a
     full-page screenshot at a viewport width, after the network is idle, with hidden elements.

@@ -282,9 +282,12 @@ async fn main() -> ExitCode {
             )
             .await
         }
-        Commands::Snapshot { url, output, site } => {
-            snapshot::dispatch(&project, &cli, url.as_ref(), output, *site).await
-        }
+        Commands::Snapshot {
+            url,
+            output,
+            site,
+            screenshots,
+        } => snapshot::dispatch(&project, &cli, url.as_ref(), output, *site, screenshots).await,
         Commands::Init { .. } => Ok(false),
     };
     match result {

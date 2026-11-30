@@ -28,6 +28,9 @@
 /// The fetch of one page ([`utils::fetch_page_html_raw`]).
 pub mod utils;
 
+#[cfg(any(feature = "crawl", feature = "visual"))]
+mod address;
+
 #[cfg(feature = "content")]
 pub mod content;
 #[cfg(feature = "crawl")]

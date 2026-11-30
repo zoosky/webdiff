@@ -15,6 +15,10 @@
 //!   status, its redirect, its SEO metadata, its main text, and its links
 //!   and assets.
 //! - `robots.txt` and `sitemap.json`, when the site has them.
+//! - `screenshots/<slug>_<hash>_<width>.png`: with the feature `visual` and
+//!   `Take::with_screenshots`, a full-page screenshot of each HTML page at
+//!   each width (f0012). The manifest lists them, and the reason of each
+//!   failed screenshot.
 //!
 //! The pages are sorted, so two snapshots of the same content are the same,
 //! byte for byte, except for the time in the manifest. git and a diff tool
@@ -47,8 +51,11 @@
 //! [`Check::with_new_snapshot`]: super::Check::with_new_snapshot
 
 mod convert;
+mod disk;
 mod names;
 mod record;
+#[cfg(feature = "visual")]
+mod shots;
 
 use std::fmt;
 use std::path::Path;
@@ -61,6 +68,9 @@ use crate::Error;
 use crate::crawl::{self, Crawl, Crawler};
 use crate::inventory::{CrawledPage, Inventory};
 use crate::utils::shown;
+
+#[cfg(feature = "visual")]
+pub use shots::{DEFAULT_LIMIT, DEFAULT_PARALLEL, ScreenshotSettings, Screenshots, Shot};
 
 /// The schema version of a snapshot. Change it when a field changes its
 /// meaning, or when webdiff removes a field.
@@ -83,6 +93,9 @@ pub struct Snapshot {
     crawl: Crawl,
     /// `robots.txt` and the sitemap.
     files: Files,
+    /// The screenshots, or `None` for a snapshot with no screenshots.
+    #[cfg(feature = "visual")]
+    screenshots: Option<shots::Taken>,
 }
 
 impl fmt::Debug for Snapshot {
@@ -113,6 +126,8 @@ pub struct Take {
     #[cfg(feature = "content")]
     selectors: crate::content::Selectors,
     notify: Notify,
+    #[cfg(feature = "visual")]
+    screenshots: Option<Screenshots>,
 }
 
 impl Take {
@@ -121,6 +136,18 @@ impl Take {
     #[cfg(feature = "content")]
     pub fn with_selectors(mut self, selectors: crate::content::Selectors) -> Self {
         self.selectors = selectors;
+        self
+    }
+
+    /// Takes a full-page screenshot of the HTML pages with a 2xx status, at
+    /// each width of `screenshots`, in headless Chrome (f0012). Chrome
+    /// starts before the crawl, so a missing Chrome stops the snapshot
+    /// before a long crawl. Chrome gets the access of the site: its headers,
+    /// its cookies, the credentials of its start URL, its mappings of hosts,
+    /// and the acceptance of an invalid certificate.
+    #[cfg(feature = "visual")]
+    pub fn with_screenshots(mut self, screenshots: Screenshots) -> Self {
+        self.screenshots = Some(screenshots);
         self
     }
 
@@ -139,19 +166,68 @@ impl Take {
     /// Returns [`Error::NotHttp`] for a start URL that is not an `http` or
     /// `https` URL with a host, [`Error::NotStarted`] when the crawl cannot
     /// start, and [`Error::NoPage`] when it finds no page with a 2xx status
-    /// on the origin of the site.
+    /// on the origin of the site. With screenshots, it returns
+    /// `Error::Visual` when Chrome does not start. A failed screenshot is
+    /// a notice, not an error.
     pub async fn run(self) -> Result<Snapshot, Error> {
         let Self {
             site,
             #[cfg(feature = "content")]
             selectors,
             notify,
+            #[cfg(feature = "visual")]
+            screenshots,
         } = self;
         if !matches!(site.start.scheme(), "http" | "https") || !site.start.has_host() {
             return Err(Error::NotHttp {
                 url: crate::utils::shown_text(site.start.as_str()),
             });
         }
+        // Chrome, its temporary directory, and the pace of the screenshots
+        // come before the crawl, so a missing Chrome or a full disk does not
+        // lose a crawl.
+        #[cfg(feature = "visual")]
+        let browser = match screenshots {
+            Some(settings) => {
+                let temp = shots::temp_dir()?;
+                let pace = shots::Pace::of(&settings, &site);
+                let options = shots::browser_options(&site, &settings.options);
+                let browser = crate::visual::Browser::launch(options).await?;
+                Some((browser, temp, pace, settings))
+            }
+            None => None,
+        };
+        #[cfg(feature = "content")]
+        let crawled = Self::crawl(site, selectors, &notify).await;
+        #[cfg(not(feature = "content"))]
+        let crawled = Self::crawl(site, &notify).await;
+        #[cfg(feature = "visual")]
+        let crawled = match browser {
+            Some((browser, temp, pace, settings)) => {
+                let crawled = match crawled {
+                    Ok(mut snapshot) => {
+                        let pages = snapshot.html_pages();
+                        let taken =
+                            shots::take(&browser, temp, pages, &settings, pace, &notify).await;
+                        snapshot.screenshots = Some(taken);
+                        Ok(snapshot)
+                    }
+                    Err(error) => Err(error),
+                };
+                browser.close().await;
+                crawled
+            }
+            None => crawled,
+        };
+        crawled
+    }
+
+    /// The crawl of the site, and its files, as [`Take::run`] says.
+    async fn crawl(
+        site: Site,
+        #[cfg(feature = "content")] selectors: crate::content::Selectors,
+        notify: &Notify,
+    ) -> Result<Snapshot, Error> {
         let crawl_notify = notify.clone();
         let crawler = Crawler::new(site.start.as_str(), &site.options)?
             .with_metadata()
@@ -171,7 +247,7 @@ impl Take {
                 }),
             };
         }
-        let files = files::read(&site.start, inventory.origin(), &site.options, &notify).await;
+        let files = files::read(&site.start, inventory.origin(), &site.options, notify).await;
         let mut start = site.start.clone();
         // These calls fail only for a URL that cannot have credentials.
         let _ = start.set_username("");
@@ -184,6 +260,8 @@ impl Take {
             limit: site.options.limit,
             crawl,
             files,
+            #[cfg(feature = "visual")]
+            screenshots: None,
         })
     }
 }
@@ -197,6 +275,8 @@ impl Snapshot {
             #[cfg(feature = "content")]
             selectors: crate::content::Selectors::default(),
             notify: Notify::default(),
+            #[cfg(feature = "visual")]
+            screenshots: None,
         }
     }
 
@@ -232,6 +312,55 @@ impl Snapshot {
             .into_iter()
             .map(|page| page.location().clone())
             .collect()
+    }
+
+    /// The HTML pages of the snapshot with a 2xx status on the origin where
+    /// its crawl landed, sorted by URL: the pages of the screenshots.
+    #[cfg(feature = "visual")]
+    fn html_pages(&self) -> Vec<Url> {
+        let inventory = Inventory::new(&self.start, self.crawl.pages.clone());
+        let mut pages: Vec<&CrawledPage> = inventory
+            .pages()
+            .iter()
+            // A URL that redirects shows the page of its target, which has
+            // its own entry, so it gets no screenshot of its own.
+            .filter(|page| {
+                page.is_success() && page.redirect.is_none() && crate::crawl::is_html(page)
+            })
+            .collect();
+        pages.sort_by(|a, b| a.url.as_str().cmp(b.url.as_str()));
+        pages.into_iter().map(|page| page.url.clone()).collect()
+    }
+
+    /// The screenshots of the snapshot (f0012), sorted by URL and width: an
+    /// empty list for a snapshot with no screenshots. A failed screenshot
+    /// has its reason.
+    #[cfg(feature = "visual")]
+    pub fn screenshots(&self) -> &[Shot] {
+        self.screenshots
+            .as_ref()
+            .map_or(&[], |taken| taken.shots.as_slice())
+    }
+
+    /// The widths and the hidden elements of the screenshots, or `None` for
+    /// a snapshot with no screenshots. A later check takes its screenshots
+    /// with the same settings.
+    #[cfg(feature = "visual")]
+    pub fn screenshot_settings(&self) -> Option<&ScreenshotSettings> {
+        self.screenshots.as_ref().map(|taken| &taken.settings)
+    }
+
+    /// The PNG of the screenshot of `url` at `width`, or `None` when the
+    /// snapshot has no such screenshot, also for a failed one. A read
+    /// snapshot reads the file only now.
+    ///
+    /// # Errors
+    ///
+    /// Gives [`Error::Snapshot`] when the file cannot be read, or is not a
+    /// regular file.
+    #[cfg(feature = "visual")]
+    pub fn screenshot(&self, url: &Url, width: u32) -> Option<Result<Vec<u8>, Error>> {
+        self.screenshots.as_ref()?.png(url, width)
     }
 
     /// The site of the snapshot for a [`Check`](super::Check): its start

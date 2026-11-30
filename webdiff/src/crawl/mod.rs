@@ -57,7 +57,7 @@ pub use options::{CONCURRENCY, Header, MIN_CONCURRENCY, Options, Resolve, USER_A
 use outcome::OFF_ORIGIN_HINT;
 pub use outcome::{Crawl, NotStarted, Notice};
 #[cfg(any(feature = "seo", feature = "content"))]
-use support::is_html;
+pub(crate) use support::is_html;
 use support::{crawled_page, refuse_links, with_scheme};
 
 /// A callback of the notices of a crawl (see [`Crawler::on_notice`]).

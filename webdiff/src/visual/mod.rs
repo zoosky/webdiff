@@ -14,9 +14,11 @@
 //! - [`compare`] compares two screenshots, with a tolerance for
 //!   anti-aliasing, and gives a [`Diff`] with a diff image.
 //!
-//! Chrome loads each resource of a page, also from an other host. The guard
-//! of the crawl does not apply to it, so take screenshots only of sites that
-//! you trust.
+//! Chrome loads each resource of a page, also from an other host. The rule
+//! of the guard of the crawl applies to it: each connection of Chrome goes
+//! through a proxy of webdiff, which refuses an internal address of an other
+//! host than the host of the page (`guard`). Chrome runs the scripts of the
+//! pages, so take screenshots of sites that you trust.
 //!
 //! # Example
 //!
@@ -37,9 +39,11 @@
 //! ```
 
 mod diff;
+mod guard;
 mod headers;
 mod page;
 
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -92,6 +96,14 @@ pub struct Options {
     /// cookies that the site sets. An other header goes with each request,
     /// also to an other host.
     pub headers: Vec<(String, String)>,
+    /// Host names that Chrome maps to an address, in place of a DNS answer,
+    /// as the option `resolve` of the crawl: for example a staging site
+    /// before its DNS change. A mapping applies to each port of the host.
+    /// As in the crawl, an internal address is allowed only for the host of
+    /// a page of a screenshot.
+    pub resolve: Vec<(String, IpAddr)>,
+    /// The `User-Agent` of Chrome, or `None` for its own.
+    pub user_agent: Option<String>,
     /// True to accept an invalid TLS certificate, for example the
     /// self-signed certificate of a staging site, as the option
     /// `accept_invalid_certs` of the crawl. The default is false.
@@ -113,6 +125,8 @@ impl Default for Options {
             widths: DEFAULT_WIDTHS.to_vec(),
             hide: Vec::new(),
             headers: Vec::new(),
+            resolve: Vec::new(),
+            user_agent: None,
             accept_invalid_certs: false,
             chrome: None,
             sandbox: true,
@@ -130,6 +144,8 @@ pub struct Browser {
     /// 0700. Two browsers on one profile fail, so each one has its own. A
     /// drop removes it.
     profile: tempfile::TempDir,
+    /// The proxy that each connection of Chrome goes through.
+    guard: guard::Guard,
     options: Options,
 }
 
@@ -139,20 +155,29 @@ impl Browser {
     /// # Errors
     ///
     /// Returns [`Error::Visual`] for a width of 0 or above [`MAX_WIDTH`], for
-    /// a header that is not valid, for a selector of [`Options::hide`] that
-    /// is not a valid CSS selector, and when Chrome is not found or does not
-    /// start.
+    /// a header or a user agent that is not valid, for a selector of
+    /// [`Options::hide`] that is not a valid CSS selector, and when Chrome is
+    /// not found or does not start. A width that comes again counts once.
     ///
     /// # Panics
     ///
     /// Panics outside a Tokio runtime, because the browser starts a task
     /// that reads the messages of Chrome.
-    pub async fn launch(options: Options) -> Result<Self, Error> {
+    pub async fn launch(mut options: Options) -> Result<Self, Error> {
         let fail = |reason: String| Error::Visual { reason };
         for width in &options.widths {
             check_width(*width).map_err(fail)?;
         }
+        let mut seen = std::collections::HashSet::new();
+        options.widths.retain(|width| seen.insert(*width));
         headers::check(&options.headers).map_err(fail)?;
+        if options
+            .user_agent
+            .as_deref()
+            .is_some_and(|agent| agent.is_empty() || agent.chars().any(char::is_control))
+        {
+            return Err(fail("the user agent is not valid".to_owned()));
+        }
         let profile = tempfile::Builder::new()
             .prefix("webdiff-chrome-")
             .tempdir()
@@ -165,6 +190,20 @@ impl Browser {
         // chromiumoxide accepts each certificate by default.
         if !options.accept_invalid_certs {
             config = config.respect_https_errors();
+        }
+        let guard = guard::Guard::start(&options.resolve)
+            .await
+            .map_err(|error| fail(format!("the guard of Chrome does not start: {error}")))?;
+        // chromiumoxide writes each argument as `--argument`. Chrome sends
+        // each TCP connection through the guard, also to loopback, and no
+        // QUIC and no UDP of WebRTC, which a SOCKS proxy does not carry.
+        config = config
+            .arg(format!("proxy-server={}", guard.proxy()))
+            .arg("proxy-bypass-list=<-loopback>")
+            .arg("disable-quic")
+            .arg("force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+        if let Some(agent) = &options.user_agent {
+            config = config.arg(format!("user-agent={agent}"));
         }
         if !options.sandbox {
             config = config.no_sandbox();
@@ -191,6 +230,7 @@ impl Browser {
             browser,
             handler,
             profile,
+            guard,
             options,
         };
         match browser.invalid_selectors().await {
@@ -261,16 +301,26 @@ impl Browser {
             reason: format!("the screenshot of {}: {reason}", shown(url)),
         };
         check_width(width).map_err(fail)?;
+        // The browser context has its own listener of the guard. Only the
+        // host of the page can be internal there, as the start host of a
+        // crawl. The listener ends with `session`, after the context.
+        let session = self
+            .guard
+            .session(url)
+            .await
+            .map_err(|error| fail(format!("the guard of Chrome does not start: {error}")))?;
         let timeout = self.options.timeout;
         let deadline = tokio::time::Instant::now() + timeout;
-        let context = tokio::time::timeout_at(
-            deadline,
-            self.browser
-                .create_browser_context(CreateBrowserContextParams::default()),
-        )
-        .await
-        .map_err(|_| fail(format!("it takes longer than {timeout:?}")))?
-        .map_err(|error| fail(format!("Chrome has no new browser context: {error}")))?;
+        let params = CreateBrowserContextParams {
+            proxy_server: Some(session.proxy()),
+            proxy_bypass_list: Some("<-loopback>".to_owned()),
+            ..CreateBrowserContextParams::default()
+        };
+        let context =
+            tokio::time::timeout_at(deadline, self.browser.create_browser_context(params))
+                .await
+                .map_err(|_| fail(format!("it takes longer than {timeout:?}")))?
+                .map_err(|error| fail(format!("Chrome has no new browser context: {error}")))?;
         let shot = tokio::time::timeout_at(deadline, async {
             let mut target = CreateTargetParams::new("about:blank");
             target.browser_context_id = Some(context.clone());

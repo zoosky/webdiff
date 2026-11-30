@@ -108,7 +108,10 @@ and it compares:
   `Check::with_external_check`, also the broken URLs on other hosts.
 
 `site::snapshot::Snapshot` saves the crawl of a site into a directory (`Snapshot::take`, `Snapshot::write`).
-`Check::with_old_snapshot` and `Check::with_new_snapshot` compare a snapshot in place of a live site.
+`Check::with_old_snapshot` and `Check::with_new_snapshot` compare a snapshot in place of a live site. With the
+feature `visual`, `Take::with_screenshots` also takes a full-page screenshot of the HTML pages in headless
+Chrome (f0012). `Snapshot::screenshots` lists them, `Snapshot::screenshot` gives the PNG of a page at a width,
+and `Snapshot::screenshot_settings` gives the widths and the hidden selectors.
 
 `Report::robots_disallowed` marks each missing page and each new page that a `robots.txt` explains: the crawl
 found its URL, and `robots.txt` of one site disallowed it. The report gives JSON or text, as `webdiff site` writes them. `Check::with_selectors` gives the selectors of
@@ -159,8 +162,9 @@ async fn redirect_check() -> webdiff::Result<bool> {
 ```
 
 The `visual` module (the Cargo feature `visual`, off by default) takes full-page screenshots in headless Chrome,
-and compares them pixel by pixel (f0012). It needs Chrome at run time. Chrome loads each resource of a page,
-also from an other host, with no guard, so take screenshots only of sites that you trust.
+and compares them pixel by pixel (f0012). It needs Chrome at run time. Each connection of Chrome goes through a
+proxy of webdiff with the rule of the guard of the crawl: only the host of the page can be internal. Chrome runs
+the scripts of the pages, so take screenshots of sites that you trust.
 
 ```rust,no_run
 use webdiff::url::Url;

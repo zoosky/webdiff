@@ -8,8 +8,8 @@ use crate::url::Url;
 use regex::RegexSet;
 use spider::reqwest::redirect::Policy;
 
-use super::address::{host_ip, host_key, ip_forms, is_internal};
 use super::{Learned, Record, lock};
+use crate::address::{host_ip, host_key, ip_forms, is_internal};
 
 /// The decision of the redirect policy for one redirect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

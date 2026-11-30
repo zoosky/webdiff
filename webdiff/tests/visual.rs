@@ -463,3 +463,234 @@ async fn a_cookie_header_joins_the_cookies_of_the_site() {
     let cookie = header(&request(&site, "/after.png"), "cookie");
     assert_eq!(cookie.as_deref(), Some("consent=0; session=secret"));
 }
+
+#[tokio::test]
+async fn a_mapped_host_reaches_the_server() {
+    // `staging.example` has no DNS entry: Chrome maps it to the fixture
+    // server, as `--resolve` of the crawl does.
+    let dir = tempfile::tempdir().unwrap();
+    let server = serve(
+        dir.path(),
+        "mapped",
+        &[("index.html", &box_page(None))],
+        false,
+    );
+    let port = Url::parse(&server.url()).unwrap().port().unwrap();
+    let options = Options {
+        resolve: vec![("staging.example".to_owned(), "127.0.0.1".parse().unwrap())],
+        ..Options::default()
+    };
+    let Some(browser) = launch(options).await else {
+        return;
+    };
+
+    let url = Url::parse(&format!("http://staging.example:{port}/")).unwrap();
+    let png = browser.screenshot(&url, 375).await;
+    browser.close().await;
+
+    png.unwrap();
+    let page = request(&server, "/");
+    assert_eq!(
+        header(&page, "host").as_deref(),
+        Some(format!("staging.example:{port}").as_str())
+    );
+}
+
+#[cfg(all(feature = "crawl", feature = "seo"))]
+/// The settings of the screenshots of a snapshot, with the sandbox of
+/// [`launch`].
+fn screenshots(widths: &[u32], limit: usize) -> webdiff::site::snapshot::Screenshots {
+    webdiff::site::snapshot::Screenshots {
+        options: Options {
+            widths: widths.to_vec(),
+            sandbox: std::env::var_os("CI").is_none(),
+            ..Options::default()
+        },
+        limit,
+        ..Default::default()
+    }
+}
+
+#[cfg(all(feature = "crawl", feature = "seo"))]
+#[tokio::test]
+async fn a_snapshot_keeps_the_screenshots_of_its_html_pages() {
+    use webdiff::site::Site;
+    use webdiff::site::snapshot::Snapshot;
+
+    let dir = tempfile::tempdir().unwrap();
+    // `/old.html` redirects to `/a.html`: it shows the page of `/a.html`, so
+    // it gets no screenshot of its own.
+    let index = "<!doctype html><html><body><a href=\"/a.html\">a</a> <a href=\"/b.html\">b</a> \
+                 <a href=\"/doc.pdf\">doc</a> <a href=\"/old.html\">old</a></body></html>";
+    let server = serve(
+        dir.path(),
+        "shots",
+        &[
+            ("index.html", index),
+            ("a.html", &page("#2563eb")),
+            ("b.html", &page("#16a34a")),
+            ("doc.pdf", "%PDF-1.4"),
+            (
+                "_routes.toml",
+                "[[redirect]]\nfrom = \"/old.html\"\nto = \"/a.html\"\nstatus = 301\n",
+            ),
+        ],
+        false,
+    );
+    let take = |widths: &[u32], limit| {
+        Snapshot::take(Site::new(url(&server, "/"))).with_screenshots(screenshots(widths, limit))
+    };
+    let snapshot = match take(&[375, 768], 10).run().await {
+        Ok(snapshot) => snapshot,
+        Err(error)
+            if std::env::var_os("CI").is_none()
+                && error.to_string().contains("Chrome cannot start") =>
+        {
+            eprintln!("no Chrome, so the test does not run: {error}");
+            return;
+        }
+        Err(error) => panic!("{error}"),
+    };
+
+    // The three HTML pages at two widths, sorted by URL. The PDF has none.
+    let shots: Vec<(String, u32)> = snapshot
+        .screenshots()
+        .iter()
+        .map(|shot| (shot.url.path().to_owned(), shot.width))
+        .collect();
+    assert_eq!(
+        shots,
+        [
+            ("/".to_owned(), 375),
+            ("/".to_owned(), 768),
+            ("/a.html".to_owned(), 375),
+            ("/a.html".to_owned(), 768),
+            ("/b.html".to_owned(), 375),
+            ("/b.html".to_owned(), 768),
+        ]
+    );
+    assert!(
+        snapshot
+            .screenshots()
+            .iter()
+            .all(|shot| shot.error.is_none())
+    );
+    let settings = snapshot.screenshot_settings().unwrap();
+    assert_eq!(settings.widths, [375, 768]);
+    let a = url(&server, "/a.html");
+    let png = snapshot.screenshot(&a, 375).unwrap().unwrap();
+
+    let out = dir.path().join("snapshot");
+    snapshot.write(&out).unwrap();
+    let mut files: Vec<String> = std::fs::read_dir(out.join("screenshots"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    files.sort();
+    assert_eq!(files.len(), 6, "{files:?}");
+    assert!(
+        files
+            .iter()
+            .any(|file| file.starts_with("a-html_") && file.ends_with("_375.png")),
+        "{files:?}"
+    );
+    let manifest = std::fs::read_to_string(out.join("manifest.json")).unwrap();
+    assert!(manifest.contains("\"screenshots\""), "{manifest}");
+
+    // A read gives the same screenshots, and a new write replaces them.
+    let read = Snapshot::read(&out).unwrap();
+    assert_eq!(read.screenshots(), snapshot.screenshots());
+    assert_eq!(read.screenshot(&a, 375).unwrap().unwrap(), png);
+    assert!(read.screenshot(&url(&server, "/doc.pdf"), 375).is_none());
+    snapshot.write(&out).unwrap();
+
+    // With no directory of the screenshots, for example in a clone of a
+    // repository that ignores the PNG files, the rest stays readable.
+    std::fs::remove_dir_all(out.join("screenshots")).unwrap();
+    let read = Snapshot::read(&out).unwrap();
+    assert_eq!(read.screenshots(), snapshot.screenshots());
+    assert!(read.screenshot(&a, 375).unwrap().is_err());
+
+    // The limit takes the first pages by URL, and a width that comes again
+    // counts once.
+    let limited = take(&[375, 375], 2).run().await.unwrap();
+    let pages: Vec<&str> = limited
+        .screenshots()
+        .iter()
+        .map(|shot| shot.url.path())
+        .collect();
+    assert_eq!(pages, ["/", "/a.html"]);
+}
+
+#[tokio::test]
+async fn a_page_cannot_load_an_other_internal_service() {
+    // The page is on `site.example`, which `resolve` maps to loopback. It
+    // embeds an image of 127.0.0.1 and a frame of `localhost`, both on an
+    // other server: an internal service that is not the host of the page.
+    let dir = tempfile::tempdir().unwrap();
+    let internal = serve(
+        dir.path(),
+        "internal",
+        &[("secret.png", "secret"), ("frame.html", "<p>secret</p>")],
+        false,
+    );
+    let port = |server: &FixtureServer| Url::parse(&server.url()).unwrap().port().unwrap();
+    let html = format!(
+        "<!doctype html><html><body><img src=\"http://127.0.0.1:{0}/secret.png\">\
+         <iframe src=\"http://localhost:{0}/frame.html\"></iframe></body></html>",
+        port(&internal)
+    );
+    let site = serve(dir.path(), "site", &[("index.html", &html)], false);
+    let options = Options {
+        resolve: vec![("site.example".to_owned(), "127.0.0.1".parse().unwrap())],
+        ..Options::default()
+    };
+    let Some(browser) = launch(options).await else {
+        return;
+    };
+
+    // A screenshot of the internal server itself: its host is the page
+    // host only in the browser context of that screenshot.
+    let own = Url::parse(&internal.url_for("/frame.html")).unwrap();
+    browser.screenshot(&own, 375).await.unwrap();
+    let page = Url::parse(&format!("http://site.example:{}/", port(&site))).unwrap();
+    let png = browser.screenshot(&page, 375).await;
+    browser.close().await;
+
+    png.unwrap();
+    assert!(site.requested_paths().contains(&"/".to_owned()));
+    let paths = internal.requested_paths();
+    assert!(!paths.contains(&"/secret.png".to_owned()), "{paths:?}");
+    assert_eq!(
+        paths.iter().filter(|path| *path == "/frame.html").count(),
+        1,
+        "{paths:?}"
+    );
+}
+
+#[tokio::test]
+async fn chrome_sends_the_user_agent_of_the_options() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = serve(
+        dir.path(),
+        "agent",
+        &[("index.html", &box_page(None))],
+        false,
+    );
+    let options = Options {
+        user_agent: Some("review-bot/1".to_owned()),
+        widths: vec![375, 375],
+        ..Options::default()
+    };
+    let Some(browser) = launch(options).await else {
+        return;
+    };
+    let widths = browser.options().widths.clone();
+
+    browser.screenshot(&url(&server, "/"), 375).await.unwrap();
+    browser.close().await;
+
+    assert_eq!(widths, [375]);
+    let page = request(&server, "/");
+    assert_eq!(header(&page, "user-agent").as_deref(), Some("review-bot/1"));
+}

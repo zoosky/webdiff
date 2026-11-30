@@ -8,6 +8,10 @@ dependencies: [f0004]
 acceptance: []
 file_refs:
   - cli/src/options/sub_command.rs
+  - cli/src/options/screenshots.rs
+  - cli/src/snapshot.rs
+  - cli/tests/screenshots.rs
+  - webdiff/src/site/snapshot/shots.rs
   - webdiff/src/visual/
   - webdiff/tests/visual.rs
 related: [f0013, f0014]
@@ -16,7 +20,9 @@ uid: 01a21f0e-67c0-72d2-9f51-79f74fbe1fe6
 
 # F0012: Compare screenshots of matched pages
 
-**Status:** In Progress. Step 1 (the library module `webdiff::visual`) is done (PR #61).
+**Status:** In Progress. Step 1 (the library module `webdiff::visual`) is done
+(PR #61). Step 1b-1 (`webdiff snapshot --screenshots`) is in review
+(PR #63).
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -60,6 +66,19 @@ The user decided on 2026-11-30:
 - **CI.** The tests with Chrome run in CI, with the Chrome of the GitHub
   runner. On a machine with no Chrome they skip; in CI they fail.
 
+For step 1b, the user decided on 2026-11-30:
+
+- **CLI build.** The CLI turns on the feature `visual`. So each binary of
+  the release can take screenshots when Chrome is installed. Chrome is
+  necessary only with `--screenshots`.
+- **Pages.** The HTML pages of the crawl with a 2xx status, sorted by URL,
+  at most `--screenshot-limit` pages (default 100), 4 pages at the same
+  time. `--widths` and `--hide` set the rest.
+- **Changed.** A page counts as visually changed above a share of
+  different pixels, 0.1 % by default, set with `--visual-threshold`. The
+  diff images of the changed pages go into a directory, and the HTML report
+  links to them.
+
 ## Step 1: the library module
 
 - `webdiff::visual` (`webdiff/src/visual/`), with the feature `visual`, off
@@ -101,16 +120,89 @@ The user decided on 2026-11-30:
   differs too. The `Diff` has the share of different pixels, and a diff
   image: the new screenshot in light gray, each different pixel in red.
 - Chrome loads each resource of a page with no guard of the crawl. The docs
-  say so.
+  say so. Step 1b-1 adds the guard.
 - The `test` job of the gate runs the visual tests with the feature, and
   the doc tests of the module. The feature loops of `clippy`, the check, and
   `doc` have `visual`.
 
+## Step 1b-1: the screenshots of a snapshot
+
+- `webdiff snapshot --screenshots` takes a full-page screenshot of each
+  HTML page with a 2xx status, sorted by URL, at most `--screenshot-limit`
+  pages (default 100), at each width of `--widths` (default 375, 768,
+  1280). `--hide`, `--chrome`, and `--no-chrome-sandbox` set the rest. Each
+  flag needs `--screenshots`.
+- Chrome starts before the crawl, so a missing Chrome stops the command
+  before it sends a request.
+- Chrome gets the access of the site from its crawl options: the headers,
+  the cookies, the credentials of the start URL as an `Authorization`
+  header, the mappings of `--resolve`, and `--accept-invalid-certs`. The
+  option `resolve` of `visual::Options` is new for this.
+- **The guard of Chrome.** A security review found that a page could
+  load an internal service, for example a frame of `http://192.168.1.1/`,
+  and the screenshot would show it. So each browser starts a SOCKS5 proxy
+  on loopback (`visual/guard.rs`), and Chrome sends each TCP connection
+  through it (`--proxy-server`, with `<-loopback>`, no QUIC, and no UDP of
+  WebRTC). The proxy applies the rule of the guard of the crawl: only the
+  host of a page of a screenshot can be internal. It resolves each name
+  itself, with the mappings of `resolve`, and connects to the checked
+  address, so DNS rebinding cannot pass. A proxy sees also the connections
+  of a frame in an other process, of a worker, and of a WebSocket, which
+  the `Fetch` domain of the page does not. The address checks moved from
+  `crawl/guard/address.rs` to `webdiff/src/address.rs`, so the two guards
+  share them. A Chrome test loads a page with an image and a frame of an
+  other internal server: the server gets no request. With no proxy, it
+  gets both.
+- A second security review found two gaps of the first guard, which the
+  guard now closes:
+  - Each screenshot has its own listener of the proxy, set as the
+    `proxyServer` of its browser context. Only the host of its page can be
+    internal there, so the internal host of one page is not open to an
+    other page, also not at the same time.
+  - As the start host of a crawl, the host of a page keeps the internal
+    addresses of its first DNS answer in the browser. A later answer with a
+    new internal address (DNS rebinding) does not pass.
+- The review of PR #63 found these problems, now fixed:
+  - A width that comes again (`--widths 375,375`) broke the write of the
+    snapshot. `Browser::launch` now drops a width that comes again, `take`
+    drops a page that comes again, and `write` skips a failed shot.
+  - A URL that redirects got a screenshot of the page of its target. It now
+    gets none.
+  - A snapshot with no `screenshots` directory could not be read. Now each
+    screenshot of it is an error, and the rest stays readable.
+  - The screenshots now respect `--concurrency` (at most) and `--delay`
+    (one page at a time, with the delay between pages), and Chrome gets a
+    `--user-agent` of the user (`visual::Options::user_agent`).
+  - A header value in UTF-8, for example `Zürich`, now goes to Chrome.
+  - The pages of the screenshots use the HTML rule of the crawl: a page
+    with no content type gets none.
+  - The temporary directory of the screenshots comes before the crawl, so
+    its failure does not lose a crawl.
+- Four pages get their screenshots at the same time, each in its own
+  browser context. A failed screenshot gives a notice, and the manifest
+  keeps its reason. A notice gives the progress after each 10 pages.
+- The snapshot keeps the files in `screenshots/`, named as the page file
+  with the width: `de-produkte_9e2b5f4a3c1d7e60_375.png`. The manifest has
+  the new optional field `screenshots`, with the widths, the hidden
+  selectors, and each screenshot. A snapshot with no screenshots has the
+  same manifest as before, so the schema version stays 1.
+- The library has `Take::with_screenshots`, `Snapshot::screenshots`,
+  `Snapshot::screenshot` (which reads the file of a read snapshot only
+  then), and `Snapshot::screenshot_settings`.
+- The file helpers of the snapshot moved into `snapshot/disk.rs`, so
+  `convert.rs` stays below 500 lines.
+- The CLI turns on the feature `visual`, so the workspace build of the
+  gate has it. The separate visual runs of the `test` job are gone.
+
 ## Next steps
 
-1. `webdiff snapshot --screenshots` saves the screenshots of each page in
-   the snapshot, and `webdiff site snapshot:DIR NEW --screenshots` compares
-   the new site with them, with the diff images in a directory.
+1. Step 1b-2: `webdiff site snapshot:DIR NEW --screenshots` takes the
+   screenshots of the new site with the widths and the selectors of the
+   snapshot, and compares them. A page counts as changed above
+   `--visual-threshold` (default 0.1 %). The report gives the changed
+   pages, the diff images go into a directory, and `--fail-on visual` can
+   give exit status 1. The `screenshots` section of the project file sets
+   the flags.
 2. Old against new live, for the matched pairs.
 
 ## Acceptance criteria

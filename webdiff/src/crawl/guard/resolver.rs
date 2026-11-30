@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use spider::reqwest::dns::{Addrs, Name, Resolve, Resolving};
 
-use super::address::{host_key, internal_ip, ip_forms};
 use super::{Learned, Record, lock};
+use crate::address::{host_key, internal_ip, ip_forms};
 
 /// The error type of a lookup, as `reqwest::dns::Resolving` gives it.
 type BoxError = Box<dyn std::error::Error + Send + Sync>;

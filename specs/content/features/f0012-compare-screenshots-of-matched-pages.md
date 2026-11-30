@@ -24,7 +24,7 @@ uid: 01a21f0e-67c0-72d2-9f51-79f74fbe1fe6
 
 **Status:** Done. Step 1, the library module `webdiff::visual` (PR #61).
 Step 1b-1, `webdiff snapshot --screenshots` (PR #63). Step 1b-2, `webdiff
-site snapshot:DIR NEW --screenshots`. f0026 has the follow-ups.
+site snapshot:DIR NEW --screenshots` (PR #65). f0026 has the follow-ups.
 **Priority:** P3
 **Dependencies:** f0004
 

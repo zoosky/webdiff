@@ -18,7 +18,7 @@ uid: 01a21f0e-67c1-7776-a8de-5027a09c8189
 
 # F0016: Release binaries and publish to crates.io
 
-**Status:** In Progress. Step 1 (the release binaries and the Homebrew formula) is done.
+**Status:** In Progress. Step 1 (the release binaries and the Homebrew formula) is done (PR #56).
 **Priority:** P3
 **Dependencies:** f0001, f0015
 

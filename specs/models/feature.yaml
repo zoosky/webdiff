@@ -46,22 +46,34 @@ fields:
       nice-to-have.
   # webdiff change: the group of the feature in f0000-feature-status.md.
   # The spec-table component of the devdocs theme lists the features of a
-  # group from this field, so the tables of f0000 need no hand edit. To add
-  # a group, add its value here and its section to f0000.
+  # group from this field, so the tables of f0000 need no hand edit.
+  #
+  # `accent new` writes the default, `unassigned`. f0000 lists those
+  # features in their own section, so a new spec does not go into a group
+  # by accident. Set the group when you write the spec.
+  #
+  # To add a group, add its value in four places:
+  #   1. `values` here.
+  #   2. The `group` param of themes/devdocs/shortcodes/spec-table.yaml.
+  #   3. The `key` field of themes/devdocs/shortcodes/spec-summary.yaml.
+  #   4. f0000: a section with a spec-table tag, and an entry in the
+  #      `groups` list of the spec-summary tag.
   group:
     type: enum
     values:
+      - unassigned
       - foundation
       - migration_check
       - page_comparison
       - visual_and_regression
       - library_and_distribution
     required: true
+    default: unassigned
     label: Group
     description: >-
       The group of the feature in f0000-feature-status.md: foundation,
       migration check, page comparison, visual and regression, or library
-      and distribution.
+      and distribution. A new spec is unassigned until its author sets it.
   complexity:
     type: enum
     values: [low, medium, high]

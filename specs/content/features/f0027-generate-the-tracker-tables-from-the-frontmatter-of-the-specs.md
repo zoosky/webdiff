@@ -23,7 +23,7 @@ related: []
 
 # F0027: Generate the tracker tables from the frontmatter of the specs
 
-**Status:** Done
+**Status:** Done (2026-11-30, PR #69)
 **Priority:** P3
 **Dependencies:** none
 
@@ -44,7 +44,8 @@ frontmatter.
 - Add a `group` field to the feature model, and to each feature spec. The
   values are the groups of f0000: `foundation`, `migration_check`,
   `page_comparison`, `visual_and_regression`, and
-  `library_and_distribution`.
+  `library_and_distribution`. The default is `unassigned`, which f0000
+  shows in its own section.
 - Add two components to the devdocs theme. They read `all_pages`, as the
   `recent-posts` component of Accent CMS does:
   - `spec-table` draws a table of the specs of one model, filtered by
@@ -64,6 +65,8 @@ frontmatter.
       b0000, and its `fixed_in` links to the PR.
 - [x] f0000 lists the features of each group, the progress line of each
       group, and the summary, from the frontmatter.
+- [x] `accent new feature` writes `group: unassigned`, and f0000 lists the
+      new spec under **Unassigned**, not in a group.
 - [x] The Input index lists the input files from their frontmatter.
 - [x] The Status cells and the progress lines keep the badges and the
       meters of `tracker-tables.js`.

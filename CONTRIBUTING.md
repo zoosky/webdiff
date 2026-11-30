@@ -50,7 +50,8 @@ The section pages `specs/content/features/README.md` and `specs/content/bugs/REA
 2. Make the change, with tests. The tests use the fixture server, never a public website.
 3. Update the documentation of a change that a user can see: the applicable README, and an entry under
    `## Unreleased` in `CHANGELOG.md`.
-4. Update the spec of the change: its state, its status line, and its row in the tracker.
+4. Update the spec of the change: its state and its status line. The trackers show the change from the
+   frontmatter, so do not edit their tables.
 5. Run the quality gate. It is the same as CI:
 
    ```console

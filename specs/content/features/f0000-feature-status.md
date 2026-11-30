@@ -59,6 +59,15 @@ A public API, releases, user documentation, and the performance record across re
 
 ---
 
+## Unassigned
+
+New features that have no group yet. `accent new` files a feature here. Set
+the `group` field of each one.
+
+{% spec-table model="feature" group="unassigned" empty="None. Each feature has a group." /%}
+
+---
+
 ## Summary
 
-{% spec-summary groups=[{key: "foundation", title: "Foundation"}, {key: "migration_check", title: "Migration check"}, {key: "page_comparison", title: "Page comparison"}, {key: "visual_and_regression", title: "Visual and regression"}, {key: "library_and_distribution", title: "Library and distribution"}] /%}
+{% spec-summary groups=[{key: "foundation", title: "Foundation"}, {key: "migration_check", title: "Migration check"}, {key: "page_comparison", title: "Page comparison"}, {key: "visual_and_regression", title: "Visual and regression"}, {key: "library_and_distribution", title: "Library and distribution"}, {key: "unassigned", title: "Unassigned"}] /%}

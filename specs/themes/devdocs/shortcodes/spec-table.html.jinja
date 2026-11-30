@@ -6,8 +6,12 @@
 
     - The identifier is the first part of the file name: `/bugs/b0025-...`
       gives `b0025`. The title of a feature or a bug starts with the
-      identifier (`B0025: ...`), and the table removes that part.
-    - A `fixed_in` value of the form `PR #N` links to the pull request.
+      identifier (`B0025: ...`), and the table removes that part. The
+      comparison ignores case, because a sub-letter ID can be `F0004a`.
+    - A `fixed_in` value `PR #N` links to the pull request, and a value
+      that starts with `https://` links to itself. Other text stays text.
+    - A text value can have code in backticks, as in the hand tables
+      before. The `inline` macro writes it as `<code>`.
     - The Status cell starts with the state word, and a `Progress:` line is
       a `<p>` that starts with `<strong>`. So tracker-tables.js gives them a
       badge and a meter, as it does for a table written by hand.
@@ -16,6 +20,11 @@
     pipeline leaves it alone, and the `<p>` lines stay direct children of
     the page content, where tracker-tables.js looks for them.
 -#}
+{%- macro inline(value) -%}
+{%- for part in (value or "") | string | split("`") -%}
+{%- if loop.index is even %}<code>{{ part }}</code>{% else %}{{ part }}{% endif -%}
+{%- endfor -%}
+{%- endmacro -%}
 {%- set labels = {"proposed": "Proposed", "open": "Open", "in_progress": "In Progress", "done": "Done", "resolved": "Resolved", "superseded": "Superseded", "historical": "Historical", "reference": "Reference"} -%}
 {%- set heads = {"id": "ID", "title": "Title", "status": "Status", "priority": "Priority", "affects": "Affects", "fixed_in": "Fixed In", "date": "Date", "source": "Source", "ingested": "Ingested"} -%}
 {%- set defaults = {"feature": ["id", "title", "status", "priority"], "bug": ["id", "title", "status", "priority", "affects", "fixed_in"], "input": ["date", "title", "source", "ingested"]} -%}
@@ -37,20 +46,23 @@
 <tr>
 {%- for col in columns -%}
 <td>
-{%- if col == "id" -%}<a href="{{ p.url }}">{{ id }}</a>
+{%- if col == "id" -%}<a href="{{ url(p.url) }}">{{ id }}</a>
 {%- elif col == "title" -%}
-{%- if attrs.model == "input" -%}<a href="{{ p.url }}">{{ p.title }}</a>
-{%- else -%}{{ p.title | replace((id | upper) ~ ": ", "") }}
+{%- if attrs.model == "input" -%}<a href="{{ url(p.url) }}">{{ inline(p.title) }}</a>
+{%- elif (p.title | lower) is startingwith (id ~ ": ") -%}{{ inline(p.title[(id | length) + 2:]) }}
+{%- else -%}{{ inline(p.title) }}
 {%- endif -%}
 {%- elif col == "status" -%}{{ labels[c.state] | default(c.state | default("")) }}
 {%- elif col == "priority" -%}{{ (c.priority or "") | upper }}
 {%- elif col == "fixed_in" -%}
-{%- set fixed = c.fixed_in or "" -%}
-{%- if fixed is startingwith "PR #" -%}<a href="https://github.com/zoosky/webdiff/pull/{{ fixed | replace('PR #', '') }}">{{ fixed }}</a>
-{%- else -%}{{ fixed }}
+{%- set fixed = (c.fixed_in or "") | string -%}
+{%- set pr = fixed[4:] if fixed is startingwith "PR #" else "" -%}
+{%- if pr and (pr | trim("0123456789")) == "" -%}<a href="https://github.com/zoosky/webdiff/pull/{{ pr }}">{{ fixed }}</a>
+{%- elif fixed is startingwith "https://" -%}<a href="{{ fixed }}">{{ fixed }}</a>
+{%- else -%}{{ inline(fixed) }}
 {%- endif -%}
 {%- elif col == "date" -%}{{ p.date or "" }}
-{%- else -%}{{ c[col] or "" }}
+{%- else -%}{{ inline(c[col]) }}
 {%- endif -%}
 </td>
 {%- endfor -%}
@@ -58,14 +70,16 @@
 {%- endfor -%}
 </tbody></table>
 {%- if attrs.progress -%}
-{%- set n = namespace(done=0, in_progress=0, open=0, proposed=0, superseded=0) -%}
+{%- set n = namespace(done=0, in_progress=0, open=0, proposed=0, superseded=0, historical=0, reference=0) -%}
 {%- for p in rows.items -%}
 {%- set state = (p.custom or {}).state -%}
 {%- if state in ["done", "resolved"] %}{% set n.done = n.done + 1 -%}
 {%- elif state == "in_progress" %}{% set n.in_progress = n.in_progress + 1 -%}
 {%- elif state == "open" %}{% set n.open = n.open + 1 -%}
 {%- elif state == "proposed" %}{% set n.proposed = n.proposed + 1 -%}
-{%- elif state in ["superseded", "historical"] %}{% set n.superseded = n.superseded + 1 -%}
+{%- elif state == "superseded" %}{% set n.superseded = n.superseded + 1 -%}
+{%- elif state == "historical" %}{% set n.historical = n.historical + 1 -%}
+{%- elif state == "reference" %}{% set n.reference = n.reference + 1 -%}
 {%- endif -%}
 {%- endfor -%}
 <p><strong>Progress: {{ n.done }}/{{ rows.items | length }} done</strong>
@@ -73,6 +87,8 @@
 {%- if n.open %}, {{ n.open }} open{% endif -%}
 {%- if n.proposed %}, {{ n.proposed }} proposed{% endif -%}
 {%- if n.superseded %}, {{ n.superseded }} superseded{% endif -%}
+{%- if n.historical %}, {{ n.historical }} historical{% endif -%}
+{%- if n.reference %}, {{ n.reference }} reference{% endif -%}
 </p>
 {%- endif -%}
 {%- else -%}

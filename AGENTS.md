@@ -209,7 +209,13 @@ accent new bug "Short title" --path specs/content/bugs --config specs/config.yam
 # List the specs of one model, or show the live counts of a tracker
 accent query list --model feature --config specs/config.yaml
 accent query computed /features/f0000-feature-status --config specs/config.yaml
+
+# List the specs that are not closed: the file, the state, the priority, and the group of a feature
+awk 'FNR == 1 { s = p = g = "" } /^state:/ { s = $2 } /^priority:/ { p = $2 } /^group:/ { g = $2 } FNR > 1 && /^---$/ { if (s) print FILENAME, s, p, g; nextfile }' specs/content/features/f*.md specs/content/bugs/b*.md | grep -v -w -e done -e resolved -e superseded -e historical
 ```
+
+The files `f0000-feature-status.md` and `b0000-bug-status.md` hold only `spec-table` tags. The tables show on
+the served site. In a terminal, use the `awk` command above.
 
 The section pages `features/README.md` and `bugs/README.md` describe the spec format.
 

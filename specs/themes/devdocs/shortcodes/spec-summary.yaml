@@ -23,6 +23,7 @@ params:
         - name: key
           type: enum
           values:
+            - unassigned
             - foundation
             - migration_check
             - page_comparison

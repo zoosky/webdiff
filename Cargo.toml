@@ -19,13 +19,15 @@ lto = "thin"
 # starts .github/workflows/release.yml, which `dist generate` writes from
 # this config. Do not edit the workflow by hand.
 [workspace.metadata.dist]
+allow-dirty = ["ci"]
 # The dist version of the workflow (Cargo.toml SemVer syntax).
 cargo-dist-version = "0.33.0"
 ci = "github"
 # A shell installer, and a formula for the tap.
 installers = ["shell", "homebrew"]
-# macOS on ARM and Intel, and Linux with glibc on Intel and ARM. The TLS of
-# the CLI (rustls with aws-lc-sys) builds natively on each runner.
+# macOS on ARM and Intel, and Linux with glibc on Intel and ARM, each on a
+# native runner. On Linux, the binary links OpenSSL 3 of the system: spider
+# uses native-tls. A static musl build needs a vendored OpenSSL.
 targets = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
@@ -38,6 +40,15 @@ tap = "zoosky/homebrew-tap"
 formula = "webdiff"
 publish-jobs = ["homebrew"]
 install-updater = false
+# A dry run before the first release: each pull request builds the archives
+# with no release.
+pr-run-mode = "upload"
+
+# The headers of OpenSSL: spider links OpenSSL 3 on Linux, through its
+# features native-tls and disk (sqlx). The ARM runner has fewer packages.
+[workspace.metadata.dist.dependencies.apt]
+libssl-dev = "*"
+pkg-config = "*"
 
 # The runners, as for yqr: GitHub retired the macos-14 image that dist uses
 # for ARM macOS, and `global` runs the jobs that build nothing.

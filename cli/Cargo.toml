@@ -33,6 +33,11 @@ percent-encoding = "2"
 # library only, with no CLI and no JSON Schema stack.
 yqr = { version = "0.15", default-features = false }
 
+# The name of the app in the release notes and the shell installer of dist
+# (f0016). The archives keep the name of the package.
+[package.metadata.dist]
+display-name = "webdiff"
+
 [[bin]]
 name = "webdiff"
 path = "src/main.rs"

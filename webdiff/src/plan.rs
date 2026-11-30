@@ -1,5 +1,6 @@
 //! A load test plan for [driller](https://github.com/zoosky/driller) from
-//! the pages of a crawl (f0021).
+//! the pages of a crawl (f0021). The feature `plan`, on by default, gives
+//! this module.
 //!
 //! A migration also needs a load test of the new site before the cutover. A
 //! crawl knows the pages of the site, so [`Plan::to_yaml`] writes them as a
@@ -63,6 +64,8 @@ impl Plan {
         base.set_query(None);
         base.set_fragment(None);
         let mut seen = HashSet::new();
+        // The `url` crate keeps a `{` and a `}` of a query, so they are
+        // encoded before the check of the duplicates.
         let paths = pages
             .into_iter()
             .filter(|page| page.origin() == origin.origin())
@@ -70,6 +73,7 @@ impl Plan {
                 Some(query) => format!("{}?{query}", page.path()),
                 None => page.path().to_owned(),
             })
+            .map(|path| path.replace('{', "%7B").replace('}', "%7D"))
             .filter(|path| seen.insert(path.clone()))
             .collect();
         Self {
@@ -88,7 +92,9 @@ impl Plan {
     }
 
     /// Sets the `concurrency` of the plan: how many iterations run at the
-    /// same time.
+    /// same time. driller refuses a concurrency higher than the number of
+    /// iterations. So the plan has at least `users` iterations: one for each
+    /// user, when no number of iterations is given.
     pub fn with_users(mut self, users: u32) -> Self {
         self.users = Some(users);
         self
@@ -118,7 +124,8 @@ impl Plan {
 
     /// The plan as the YAML of driller. Each value is a single-quoted YAML
     /// string. A `{` or a `}` of a path is percent-encoded, so driller does
-    /// not read it as the start of a `{{ }}` template.
+    /// not read it as the start of a `{{ }}` template. A plan with no
+    /// request has the empty list `plan: []`.
     pub fn to_yaml(&self) -> String {
         // A write to a String does not fail.
         let mut out = String::from("---\n");
@@ -126,12 +133,12 @@ impl Plan {
             out,
             "# A load test plan for driller (https://github.com/zoosky/driller), from a"
         );
-        let _ = writeln!(
-            out,
-            "# crawl of {} with webdiff: {} requests.",
-            self.base(),
-            self.len()
-        );
+        let requests = if self.len() == 1 {
+            "1 request".to_owned()
+        } else {
+            format!("{} requests", self.len())
+        };
+        let _ = writeln!(out, "# crawl of {} with webdiff: {requests}.", self.base());
         if self.basic_auth {
             let _ = writeln!(
                 out,
@@ -139,15 +146,23 @@ impl Plan {
             );
         }
         let _ = writeln!(out, "base: {}", quoted(self.base()));
-        if let Some(iterations) = self.iterations {
+        let iterations = match (self.iterations, self.users) {
+            (iterations, Some(users)) => Some(iterations.unwrap_or(users).max(users)),
+            (iterations, None) => iterations,
+        };
+        if let Some(iterations) = iterations {
             let _ = writeln!(out, "iterations: {iterations}");
         }
         if let Some(users) = self.users {
             let _ = writeln!(out, "concurrency: {users}");
         }
+        if self.paths.is_empty() {
+            out.push_str("plan: []\n");
+            return out;
+        }
         out.push_str("plan:\n");
         for path in &self.paths {
-            let path = quoted(&path.replace('{', "%7B").replace('}', "%7D"));
+            let path = quoted(path);
             let _ = writeln!(out, "  - name: {path}");
             out.push_str("    request:\n");
             let _ = writeln!(out, "      url: {path}");
@@ -189,8 +204,8 @@ mod tests {
         ];
 
         let yaml = Plan::new(&origin, pages.iter())
-            .with_iterations(2)
-            .with_users(4)
+            .with_iterations(4)
+            .with_users(2)
             .to_yaml();
 
         assert_eq!(
@@ -199,8 +214,8 @@ mod tests {
 # A load test plan for driller (https://github.com/zoosky/driller), from a
 # crawl of https://staging.example with webdiff: 3 requests.
 base: 'https://staging.example'
-iterations: 2
-concurrency: 4
+iterations: 4
+concurrency: 2
 plan:
   - name: '/'
     request:
@@ -254,5 +269,42 @@ plan:
         let plan = Plan::new(&origin, std::iter::empty());
         assert!(plan.is_empty());
         assert_eq!(plan.len(), 0);
+        // A list, not null: driller can read it.
+        assert!(plan.to_yaml().ends_with("\nplan: []\n"));
+    }
+
+    #[test]
+    fn the_plan_has_at_least_one_iteration_for_each_user() {
+        let origin = url("https://www.example.com/");
+        let pages = [url("https://www.example.com/")];
+        let plan = |iterations: Option<u32>| {
+            let plan = Plan::new(&origin, pages.iter()).with_users(4);
+            match iterations {
+                Some(iterations) => plan.with_iterations(iterations),
+                None => plan,
+            }
+            .to_yaml()
+        };
+
+        assert!(plan(None).contains("\niterations: 4\nconcurrency: 4\n"));
+        assert!(plan(Some(2)).contains("\niterations: 4\nconcurrency: 4\n"));
+        assert!(plan(Some(10)).contains("\niterations: 10\nconcurrency: 4\n"));
+    }
+
+    #[test]
+    fn two_forms_of_a_brace_in_a_query_are_one_request() {
+        let origin = url("https://www.example.com/");
+        let pages = [
+            url("https://www.example.com/s?q={x}"),
+            url("https://www.example.com/s?q=%7Bx%7D"),
+        ];
+
+        let plan = Plan::new(&origin, pages.iter());
+
+        assert_eq!(plan.len(), 1);
+        assert!(
+            plan.to_yaml()
+                .contains("# crawl of https://www.example.com with webdiff: 1 request.\n")
+        );
     }
 }

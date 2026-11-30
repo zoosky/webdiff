@@ -161,15 +161,15 @@ job_clippy() {
     cargo clippy --workspace --all-targets -- -D warnings || return 1
     # The workspace build unifies the features of the library. So the
     # library alone shows that it builds with its default features (`crawl`,
-    # `seo`, `content`, and `html`), and with none: `default-features = false`
-    # keeps only the inventory comparison.
+    # `seo`, `content`, `html`, and `plan`), and with none:
+    # `default-features = false` keeps only the inventory comparison.
     cargo clippy -p webdiff --all-targets -- -D warnings || return 1
     cargo clippy -p webdiff --all-targets --no-default-features -- -D warnings || return 1
     # Each feature alone: `webdiff::site` needs `crawl` and `seo`, the crawl
     # reads the SEO metadata only with `seo`, `seo` and `content` share the
     # text helpers of the HTML parser, and `html` turns on the other three.
     local feature
-    for feature in crawl seo content html; do
+    for feature in crawl seo content html plan; do
         cargo clippy -p webdiff --all-targets --no-default-features --features "$feature" \
             -- -D warnings || return 1
     done
@@ -177,7 +177,7 @@ job_clippy() {
     # not with `--all-targets`. The library denies it (b0022), so this check
     # fails when a feature turns on an optional dependency that its code does
     # not use.
-    for feature in "" crawl seo content html; do
+    for feature in "" crawl seo content html plan; do
         cargo check -p webdiff --no-default-features ${feature:+--features "$feature"} || return 1
     done
 }
@@ -216,7 +216,7 @@ job_doc() {
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps || return 1
     # A doc link to an item of a feature breaks the docs with no features.
     local features
-    for features in "" crawl seo content html; do
+    for features in "" crawl seo content html plan; do
         RUSTDOCFLAGS="-D warnings" cargo doc -p webdiff --no-deps --no-default-features \
             --features "$features" --target-dir target-doc-no-default || return 1
     done

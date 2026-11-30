@@ -6,7 +6,8 @@
 
 - `webdiff plan` writes a load test plan for driller (`benchmark.yml`) from a crawl of the new site (f0021).
   The plan has one request for each page with a 2xx status, in the order of the crawl. `--iterations` and
-  `--users` set the `iterations` and the `concurrency` of the plan. For a site behind Basic Auth, each request
+  `--users` set the `iterations` and the `concurrency` of the plan. driller refuses more users than
+  iterations, so `--users` alone gives one iteration for each user. For a site behind Basic Auth, each request
   gets the header `Authorization: 'Basic {{ WEBDIFF_BASIC_AUTH }}'`, so the plan has no secret. The library
   has the plan as `webdiff::plan::Plan`.
 - `webdiff site --format html` writes the HTML report (f0014): one self-contained page for a person who does

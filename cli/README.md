@@ -462,19 +462,27 @@ driller run --benchmark benchmark.yml --stats
 | Option | Effect |
 |--------|--------|
 | `--output <FILE>` | Write the plan into this file, not to stdout |
-| `--iterations <N>` | How many times driller runs the plan. The default is that of driller, 1 |
-| `--users <N>` | How many iterations run at the same time: the `concurrency` of driller. The default is that of driller |
+| `--iterations <N>` | How many times driller runs the plan. The default is 1, or the value of `--users` |
+| `--users <N>` | How many iterations run at the same time: the `concurrency` of driller. It must not be more than `--iterations`. Without it, driller runs each iteration at the same time |
 
 The plan has no secret. For a site behind Basic Auth, each request gets the header
 `Authorization: 'Basic {{ WEBDIFF_BASIC_AUTH }}'`, and driller takes the value from the environment:
 
 ```bash
-export WEBDIFF_BASIC_AUTH="$(printf 'review:secret' | base64)"
+export WEBDIFF_BASIC_AUTH="$(printf 'review:secret' | base64 | tr -d '\n')"
 driller run --benchmark benchmark.yml
 ```
 
-The plan has no header of `--header` and no cookie of `--cookie`. A message on stderr says so. Add them to the
-plan when the load test needs them.
+Some settings of the crawl cannot go into the plan. A message on stderr names each one that the crawl used:
+
+- The headers and the cookies (`--header`, `--cookie`, or the crawl section of the project file). Add them to
+  the plan when the load test needs them.
+- The addresses of `--resolve`. driller sends its requests to the address that DNS gives for the host, so
+  before a cutover the load test can reach the old site.
+- `--accept-invalid-certs`: run driller with `--no-check-certificate`.
+- `--user-agent`: driller sends its own user agent.
+
+When the crawl stops at `--limit`, a message says that the plan is partial.
 
 ## Project file
 

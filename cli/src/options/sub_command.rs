@@ -128,12 +128,13 @@ pub enum Commands {
         /// Write the plan into this file, not to stdout.
         #[clap(long, value_name = "FILE")]
         output: Option<PathBuf>,
-        /// How many times driller runs the plan. The default is that of
-        /// driller (1).
+        /// How many times driller runs the plan. The default is 1, or the
+        /// value of --users.
         #[clap(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
         iterations: Option<u32>,
         /// How many iterations of the plan run at the same time (the
-        /// `concurrency` of driller). The default is that of driller.
+        /// `concurrency` of driller), at most --iterations. Without it,
+        /// driller runs each iteration at the same time.
         #[clap(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
         users: Option<u32>,
     },

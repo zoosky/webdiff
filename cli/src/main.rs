@@ -245,6 +245,20 @@ async fn main() -> ExitCode {
             iterations,
             users,
         } => {
+            if !cli.old_headers.is_empty() || !cli.old_cookies.is_empty() {
+                eprintln!(
+                    "--old-header and --old-cookie are for the old site of `webdiff site` and `webdiff redirects`. `webdiff plan` crawls the new site: use --header and --cookie."
+                );
+                return ExitCode::from(2);
+            }
+            if let (Some(iterations), Some(users)) = (iterations, users)
+                && users > iterations
+            {
+                eprintln!(
+                    "--users must not be more than --iterations: driller runs at most one iteration for each user."
+                );
+                return ExitCode::from(2);
+            }
             let Some(url) = url.clone().or_else(|| project.new.clone()) else {
                 eprintln!(
                     "webdiff plan needs the URL of the new site: give it, or give sites.new in the project file."

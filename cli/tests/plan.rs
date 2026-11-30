@@ -32,9 +32,9 @@ fn the_plan_has_one_request_for_each_page_of_the_crawl() {
         "--output",
         file.to_str().unwrap(),
         "--iterations",
-        "2",
-        "--users",
         "4",
+        "--users",
+        "2",
     ]);
 
     assert_eq!(output.status.code(), Some(0), "{output:?}");
@@ -45,7 +45,7 @@ fn the_plan_has_one_request_for_each_page_of_the_crawl() {
         "{plan}"
     );
     assert!(
-        plan.contains("\niterations: 2\nconcurrency: 4\nplan:\n"),
+        plan.contains("\niterations: 4\nconcurrency: 2\nplan:\n"),
         "{plan}"
     );
     let paths = paths(&plan);
@@ -94,6 +94,38 @@ fn a_plan_for_basic_auth_has_the_variable_and_no_secret() {
 }
 
 #[test]
+fn a_plan_with_users_alone_has_one_iteration_for_each_user() {
+    let site = FixtureServer::start("site-a").unwrap();
+
+    let output = webdiff(&["--limit", "2", "plan", &site.url(), "--users", "3"]);
+
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let plan = String::from_utf8_lossy(&output.stdout);
+    assert!(plan.contains("\niterations: 3\nconcurrency: 3\n"), "{plan}");
+    // The crawl stopped at --limit, so a note says that the plan is partial.
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("The plan is partial."), "{stderr}");
+}
+
+#[test]
+fn more_users_than_iterations_and_the_old_site_options_are_errors() {
+    for args in [
+        vec![
+            "plan",
+            "http://127.0.0.1:9/",
+            "--iterations",
+            "2",
+            "--users",
+            "3",
+        ],
+        vec!["--old-cookie", "a=1", "plan", "http://127.0.0.1:9/"],
+    ] {
+        let output = webdiff(&args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+    }
+}
+
+#[test]
 fn a_plan_with_no_url_is_an_error() {
     let output = webdiff(&["plan"]);
 
@@ -122,7 +154,7 @@ fn driller_runs_the_plan_against_the_fixture_site() {
         "--output",
         file.to_str().unwrap(),
         "--users",
-        "1",
+        "2",
     ]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
 
@@ -144,6 +176,7 @@ fn driller_runs_the_plan_against_the_fixture_site() {
 
     let stdout = String::from_utf8_lossy(&run.stdout);
     assert!(run.status.success(), "{run:?}");
-    assert_eq!(stdout.matches(" 200 OK ").count(), 3, "{stdout}");
+    // Two iterations, one for each user, with 3 requests each.
+    assert_eq!(stdout.matches(" 200 OK ").count(), 6, "{stdout}");
     assert!(!stdout.contains(" 401 "), "{stdout}");
 }

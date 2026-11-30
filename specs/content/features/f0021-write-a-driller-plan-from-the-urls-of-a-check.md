@@ -67,8 +67,17 @@ The user decided on 2026-11-30:
   `}` of a path is percent-encoded, so driller does not read a template.
 - `webdiff plan` (`cli/src/plan.rs`) crawls the new site with the crawl
   options of the site. The `base` is the origin where the crawl landed.
-- A header of `--header` or a cookie of `--cookie` does not go into the
-  plan. A message on stderr says so.
+- driller refuses a `concurrency` higher than its `iterations`. So
+  `--users` alone gives one iteration for each user, and `--users` higher
+  than `--iterations` is an error with exit status 2.
+- Some settings of the crawl cannot go into the plan, and a message on
+  stderr names each one that the crawl used: the headers and the cookies,
+  the addresses of `--resolve` (driller asks DNS), `--accept-invalid-certs`
+  (run driller with `--no-check-certificate`), and `--user-agent`.
+- A crawl that stopped at `--limit` gives a message that the plan is
+  partial. `--old-header` and `--old-cookie` are errors, as for `page`.
+- The module has the Cargo feature `plan`, on by default. It has no
+  dependency.
 
 ## Acceptance criteria
 

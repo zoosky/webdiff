@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-01
+
 ### Added
 
 - `webdiff page <OLD> <NEW>` compares two single pages, with no crawl (f0020, step 1). It reports a different
@@ -17,7 +19,12 @@
     page (f0020, step 2). The JSON report has the object `content` with the score and the diff of the texts.
   - `--screenshots` compares screenshots of the two pages in headless Chrome (f0020, step 3). A width with more
     than `--visual-threshold` percent different pixels is a difference. `--visual-diff DIR` writes the images.
-- `webdiff crawl <URL>` lists the pages of a site, one URL on each line, as `webdiff page` did before.
+- `webdiff crawl <URL>` lists the pages of a site, one URL on each line, sorted (b0024, f0020).
+  - It lists only the pages as `webdiff site` counts them. A URL that redirects, that gives an error status, or
+    that is on an other origin is not in the list. So `--tld` adds no URL of an other host.
+  - A crawl with no page on the origin where it landed gives exit status 2, and a stop at `--limit` gives a
+    note.
+  - In 0.2.0, `webdiff page --url1 <URL>` gave this list, as one line with a list in brackets.
 - Each release has static Linux binaries (musl) for x86_64 and ARM, which need no glibc (f0025).
 - `webdiff site snapshot:DIR NEW --screenshots` compares the screenshots of the matched pages of the new site
   with the screenshots of the snapshot (f0012, step 1b-2).
@@ -54,8 +61,8 @@
     is an error, and Chrome refuses an invalid TLS certificate unless `accept_invalid_certs` is set.
   - `compare` compares two screenshots pixel by pixel, with a tolerance for anti-aliasing. It gives the share
     of different pixels and a diff image, with each different pixel in red.
-  - The default build needs no Chrome. The commands follow in a later step.
-
+  - The default build needs no Chrome. The commands are `webdiff snapshot --screenshots`, `webdiff site
+    --screenshots`, and `webdiff page --screenshots`.
 - `webdiff snapshot` saves the crawl of a site into a directory, and `webdiff site` reads it in place of a
   live site: `webdiff site snapshot:DIR NEW` (f0013, step 1).
   - The snapshot has the status and the redirect of each URL, the SEO metadata, the main text, the links and
@@ -104,12 +111,6 @@
     3 URLs".
   - The note of the content pairs with no main element, in the text, the HTML report, and the content diff
     page, and the progress notice of the screenshots.
-- `webdiff page` needs no `--url2`, which it does not use yet (b0024).
-  - It prints one URL on each line, sorted. Before, it printed one line with a list in brackets.
-  - It prints only the pages as `webdiff site` counts them. A URL that redirects, that gives an error status, or
-    that is on an other origin is not in the list. So `--tld` adds no URL of an other host.
-  - A crawl with no page on the origin where it landed gives exit status 2, and a stop at `--limit` gives a
-    note.
 - A crawl accepts `--concurrency 1`, so it can send 1 request at a time to a small server (b0020). `spider`
   2.54.3 keeps the links that wait for a free request (spider-rs/spider#461). Before, a crawl refused a value
   below 2, because `spider` 2.54.2 lost pages with 1.

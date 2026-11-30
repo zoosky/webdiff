@@ -14,7 +14,7 @@ new site, and finds what the change broke:
 - the differences of the SEO metadata and of the text of each page,
 - the broken links and assets of the new site,
 - the old URLs that do not redirect to their new page,
-- the pages that look different from an earlier screenshot (after version 0.2.0).
+- the pages that look different from an earlier screenshot, or from an other page (since version 0.3.0).
 
 The command line program is `webdiff`. The library is the crate [`webdiff`](https://docs.rs/webdiff).
 
@@ -27,7 +27,7 @@ brew install zoosky/tap/webdiff
 ```
 
 Each GitHub release has the binaries for macOS (ARM and Intel) and Linux (x86_64 and ARM). Each binary has a
-checksum. The Linux binaries for glibc need glibc 2.34 or newer. The releases after 0.2.0 also have static Linux
+checksum. The Linux binaries for glibc need glibc 2.34 or newer. Since 0.3.0, the releases also have static Linux
 binaries (musl) for x86_64 and ARM, which need no glibc. Homebrew on Linux installs the glibc binary.
 
 A shell installer selects the binary. It takes the glibc binary on glibc 2.35 or newer, else the static binary:
@@ -38,7 +38,7 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/zoosky/webdiff/releases
 
 With Cargo, from crates.io, with Rust 1.100.1 or newer. The build needs a C compiler, for example the package
 `build-essential` of Debian and Ubuntu. On Linux, version 0.2.0 also needs the headers of
-OpenSSL and `pkg-config` (the packages `libssl-dev` and `pkg-config`). Later versions need no OpenSSL:
+OpenSSL and `pkg-config` (the packages `libssl-dev` and `pkg-config`). Version 0.3.0 and later need no OpenSSL:
 
 ```console
 cargo install --locked webdiff_cli
@@ -108,7 +108,7 @@ then compares the new site with it, for example after the cutover, when the old 
 
 ## Check the look of the pages
 
-The visual check comes with the release after 0.2.0. Version 0.2.0 does not have it.
+The visual check comes with version 0.3.0. Version 0.2.0 does not have it.
 
 `webdiff snapshot --screenshots` also saves a full-page screenshot of each HTML page, in headless Chrome, at the
 widths of a phone, a tablet, and a desktop. It takes at most 100 pages by default (`--screenshot-limit`).

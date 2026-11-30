@@ -128,4 +128,4 @@ rustls, despite its name. So only `disk_native_tls` still used OpenSSL:
       same pages as before.
 - [x] The release has a static Linux binary (musl), which needs no glibc:
       the dry run of PR #71 built it for x86_64 and ARM, and the binaries
-      ran on Linux and in Alpine. The next release has them.
+      ran on Linux and in Alpine. Release 0.3.0 has them.

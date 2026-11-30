@@ -16,7 +16,7 @@ related: [f0004, f0005]
 
 # F0021: Write a driller plan from the URLs of a check
 
-**Status:** Done
+**Status:** Done (PR #52)
 **Priority:** P3
 **Dependencies:** f0007 (the project file)
 

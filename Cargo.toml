@@ -45,11 +45,8 @@ install-updater = false
 # checks it. A dry run of the build on a pull request: set "upload".
 pr-run-mode = "skip"
 
-# The headers of OpenSSL for the build of openssl-sys on Linux: spider uses
-# native-tls and sqlx (its feature disk). The ARM runner has fewer packages.
-[workspace.metadata.dist.dependencies.apt]
-libssl-dev = "*"
-pkg-config = "*"
+# The build needs no system package: no crate uses OpenSSL (f0025), and
+# aws-lc-sys, the crypto of rustls, needs only the C compiler of the runner.
 
 # The runners, as for yqr: GitHub retired the macos-14 image that dist uses
 # for ARM macOS, and `global` runs the jobs that build nothing.

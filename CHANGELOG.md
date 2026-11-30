@@ -61,6 +61,11 @@
 
 ### Changed
 
+- The build needs no OpenSSL, also on Linux (f0025). The library turns off the default features of `spider`, and
+  turns on each of them but `disk_native_tls`. That feature built the sqlite store of `spider` with OpenSSL.
+  - A crawl gives the same pages as before, and keeps its visited URLs in memory, with no sqlite file.
+  - A build needs only a C compiler for the TLS library. The release config installs no `libssl-dev` and no
+    `pkg-config`.
 - `README.md` says what webdiff checks, and has a quick start and a section on the visual check (f0017).
   `CONTRIBUTING.md` replaces its template text with the work flow of the repository, and `cli/README.md` has a
   section on `webdiff page`.

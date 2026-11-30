@@ -35,19 +35,21 @@ pub enum Source {
     /// The directory of a snapshot of `webdiff snapshot` (f0013): `from` is
     /// `snapshot:DIR`. After the cutover, the old site is gone, so the check
     /// uses the pages of the snapshot on its origin with a 2xx status, as
-    /// for [`Source::Crawl`], with no request to the old site.
-    #[cfg(feature = "seo")]
+    /// for [`Source::Crawl`], with no request to the old site. The patterns
+    /// `exclude` and `include` of the options of the old site apply to them.
+    /// The read needs the feature `seo`.
     Snapshot(PathBuf),
 }
 
 impl Source {
     /// The source that `from` names, by its form. `snapshot:DIR` is a
-    /// snapshot, with the path as it is written. An other text that is not
-    /// an `http` or `https` URL is a path, also a Windows path such as
-    /// `C:\urls.txt`, which parses as a URL with the scheme `c`.
+    /// snapshot, with the path as it is written, in each build. So a text
+    /// file with a name that starts with `snapshot:` needs a path such as
+    /// `./snapshot:urls.txt`. An other text that is not an `http` or `https`
+    /// URL is a path, also a Windows path such as `C:\urls.txt`, which
+    /// parses as a URL with the scheme `c`.
     pub fn of(from: &str) -> Self {
-        #[cfg(feature = "seo")]
-        if let Some(dir) = from.strip_prefix("snapshot:").filter(|dir| !dir.is_empty()) {
+        if let Some(dir) = from.strip_prefix("snapshot:") {
             return Self::Snapshot(PathBuf::from(dir));
         }
         match Url::parse(from) {
@@ -68,7 +70,6 @@ impl Source {
             Self::File(path) => path.display().to_string(),
             Self::Sitemap(url) | Self::Crawl(url) => shown(url),
             Self::Urls(_) => "the list".to_owned(),
-            #[cfg(feature = "seo")]
             Self::Snapshot(dir) => format!("snapshot:{}", dir.display()),
         }
     }
@@ -138,8 +139,7 @@ pub(super) async fn old_urls(
             sitemap::urls(url, url, &fetch, &exclude).await?
         }
         Source::Crawl(url) => from_crawl(url, options(url), notify).await?,
-        #[cfg(feature = "seo")]
-        Source::Snapshot(dir) => crate::site::snapshot::Snapshot::read(dir)?.found_pages(),
+        Source::Snapshot(dir) => from_snapshot(dir, old).await?,
     };
     let mut seen = HashSet::new();
     let unique: Vec<Url> = urls
@@ -182,6 +182,54 @@ async fn from_file(path: &PathBuf) -> Result<Vec<Url>, Error> {
         urls.push(url);
     }
     Ok(urls)
+}
+
+/// The old URLs of the snapshot in `dir`: its pages on its origin with a
+/// 2xx status, with the patterns `exclude` and `include` of `options`, as a
+/// crawl has them. The read runs on a thread for blocking work, because a
+/// large snapshot has many files.
+///
+/// # Errors
+///
+/// Returns [`Error::Snapshot`] for an empty directory name, when the
+/// snapshot cannot be read, and with no feature `seo`.
+#[cfg_attr(not(feature = "seo"), allow(clippy::unused_async, unused_variables))]
+async fn from_snapshot(dir: &std::path::Path, options: &crawl::Options) -> Result<Vec<Url>, Error> {
+    let fail = |reason: String| Error::Snapshot {
+        path: dir.display().to_string(),
+        reason,
+    };
+    if dir.as_os_str().is_empty() {
+        return Err(fail(
+            "`snapshot:` needs the directory of the snapshot, for example snapshot:./old"
+                .to_owned(),
+        ));
+    }
+    #[cfg(feature = "seo")]
+    {
+        let owned = dir.to_path_buf();
+        let snapshot =
+            tokio::task::spawn_blocking(move || crate::site::snapshot::Snapshot::read(&owned))
+                .await
+                .map_err(|error| fail(error.to_string()))??;
+        let start = snapshot.start().clone();
+        let exclude = RegexSet::new(&options.exclude)
+            .map_err(|error| super::not_started(NotStarted::Exclude(error)))?;
+        let include = RegexSet::new(&options.include)
+            .map_err(|error| super::not_started(NotStarted::Include(error)))?;
+        Ok(snapshot
+            .found_pages()
+            .into_iter()
+            .filter(|url| !exclude.is_match(url.as_str()))
+            .filter(|url| {
+                options.include.is_empty() || include.is_match(url.as_str()) || *url == start
+            })
+            .collect())
+    }
+    #[cfg(not(feature = "seo"))]
+    Err(fail(
+        "this build of webdiff has no feature seo, which reads a snapshot".to_owned(),
+    ))
 }
 
 /// The pages of a crawl of `start`: the pages on its origin with a success
@@ -242,7 +290,6 @@ mod tests {
         );
         assert_eq!(Source::of("urls.txt"), Source::File("urls.txt".into()));
         // The path of a snapshot stays as it is written (f0013).
-        #[cfg(feature = "seo")]
         assert_eq!(
             Source::of("snapshot:./old #1"),
             Source::Snapshot("./old #1".into())

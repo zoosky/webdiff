@@ -136,7 +136,8 @@ async fn migration_check() -> webdiff::Result<bool> {
 ```
 
 The `redirects` module checks that each old URL reaches its new page with a permanent redirect. With the
-feature `crawl`, `redirects::Check` checks a list of old URLs: from a sitemap, a crawl, a text file, or a list.
+feature `crawl`, `redirects::Check` checks a list of old URLs: from a sitemap, a crawl, a snapshot (with the
+feature `seo`), a text file, or a list.
 Its report gives JSON or text, as `webdiff redirects` writes them.
 
 ```rust

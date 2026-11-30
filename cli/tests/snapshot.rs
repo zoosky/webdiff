@@ -303,8 +303,111 @@ fn the_project_file_names_a_snapshot_as_the_source() {
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert!(report["summary"]["urls"].as_u64().unwrap() > 5, "{report}");
 
-    // A path out of the directory of the project file is an error.
-    std::fs::write(&file, "redirects:\n  from: snapshot:../old\n").unwrap();
+    // A path out of the directory of the project file is an error. The file
+    // has a host, so only the path can give the error.
+    std::fs::write(
+        &file,
+        format!(
+            "redirects:\n  from: snapshot:../old\n  host: {}\n",
+            new.url()
+        ),
+    )
+    .unwrap();
     let output = webdiff(&["--config", file.to_str().unwrap(), "redirects"]);
     assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("must be snapshot: with a relative path"),
+        "{output:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_file_cannot_reach_a_snapshot_through_a_link() {
+    let old = FixtureServer::start("site-a").unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let output = webdiff(&[
+        "snapshot",
+        &old.url_for("/"),
+        "--output",
+        outside.path().join("private").to_str().unwrap(),
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let dir = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path().join("private"), dir.path().join("old")).unwrap();
+    let file = dir.path().join("webdiff.yml");
+
+    // A trailing slash or `/.` makes lstat follow the link, so the check
+    // must use the real path.
+    for from in ["snapshot:old", "snapshot:old/", "snapshot:old/."] {
+        std::fs::write(
+            &file,
+            format!("redirects:\n  from: '{from}'\n  host: {}\n", new.url()),
+        )
+        .unwrap();
+        let output = webdiff(&["--config", file.to_str().unwrap(), "redirects"]);
+        assert_eq!(output.status.code(), Some(2), "{from}: {output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("leaves the directory"),
+            "{from}: {output:?}"
+        );
+    }
+}
+
+#[test]
+fn the_source_options_and_a_line_on_stderr_apply_to_a_snapshot() {
+    let old = FixtureServer::start("site-a").unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old");
+    let output = webdiff(&[
+        "snapshot",
+        &old.url_for("/"),
+        "--output",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let from = format!("snapshot:{}", path.display());
+
+    let output = webdiff(&[
+        "--exclude",
+        "about",
+        "redirects",
+        "--from",
+        &from,
+        "--host",
+        &new.url(),
+        "--format",
+        "json",
+        "--fail-on",
+        "none",
+    ]);
+
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let olds: Vec<&str> = report["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|result| result["old"].as_str().unwrap())
+        .collect();
+    assert!(!olds.iter().any(|old| old.contains("about")), "{olds:?}");
+    assert!(!olds.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(&format!(
+            "the old URLs come from the snapshot {}",
+            path.display()
+        )),
+        "{stderr}"
+    );
+
+    // An empty `snapshot:` names the problem.
+    let output = webdiff(&["redirects", "--from", "snapshot:", "--host", &new.url()]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("needs the directory of the snapshot"),
+        "{output:?}"
+    );
 }

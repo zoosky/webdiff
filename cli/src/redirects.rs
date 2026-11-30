@@ -73,6 +73,19 @@ pub async fn run(cli: &Cli, args: &RedirectArgs<'_>) -> Result<bool, String> {
         host_options: crawl::options(cli),
         source_options: crawl::options(args.source_options),
     };
+    // The old URLs of a snapshot (f0013): a line names it and its time, as
+    // `webdiff site` does.
+    if let Some(dir) = args.from.strip_prefix("snapshot:")
+        && !dir.is_empty()
+    {
+        let info = webdiff::site::snapshot::Snapshot::info(std::path::Path::new(dir))
+            .map_err(|error| crawl::error_message(&error))?;
+        eprintln!(
+            "webdiff: the old URLs come from the snapshot {dir} of {}, from {}.",
+            crawl::shown(&info.start),
+            info.created
+        );
+    }
     let report = Check::new(Source::of(args.from), args.host.clone(), options)
         .on_notice(crawl::print_notice)
         .run()

@@ -23,6 +23,7 @@
 
 mod apply;
 mod content;
+mod paths;
 mod reader;
 mod sections;
 
@@ -222,9 +223,10 @@ pub fn load(path: &Path) -> Result<Project, String> {
     }
     // A source path of the file is relative to the directory of the file
     // too, and it must stay in it, as an output must.
+    // The test of `paths::read_from`: a URL with the scheme in capitals
+    // is a URL too.
     if let Some(from) = &project.redirects.from
-        && !from.starts_with("http://")
-        && !from.starts_with("https://")
+        && !webdiff::url::Url::parse(from).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
     {
         // A snapshot keeps its prefix (f0013).
         let (prefix, relative) = match from.strip_prefix("snapshot:") {
@@ -233,6 +235,9 @@ pub fn load(path: &Path) -> Result<Project, String> {
         };
         let path = dir.join(relative);
         project.check_output(&path)?;
+        if !prefix.is_empty() {
+            project.check_inside(&path)?;
+        }
         project.redirects.from = Some(format!("{prefix}{}", path.display()));
     }
     Ok(project)
@@ -325,6 +330,40 @@ impl Project {
             return Err(leaves());
         }
         Ok(())
+    }
+
+    /// Checks that the real path of `path` stays in the directory of the
+    /// project file: each symbolic link of it counts, also one that a
+    /// trailing `/` or `/.` hides from [`Project::check_output`]. A path that
+    /// does not exist passes: its read gives the error.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message for the user when the real path leaves the
+    /// directory, or when a part of it inside starts with `.`.
+    pub fn check_inside(&self, path: &Path) -> Result<(), String> {
+        let base_dir = if self.dir.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            &self.dir
+        };
+        let Ok(real) = std::fs::canonicalize(path) else {
+            return Ok(());
+        };
+        let base = std::fs::canonicalize(base_dir).map_err(|error| error.to_string())?;
+        let hidden = real.strip_prefix(&base).map(|inside| {
+            inside
+                .components()
+                .any(|part| part.as_os_str().to_string_lossy().starts_with('.'))
+        });
+        if matches!(hidden, Ok(false)) {
+            Ok(())
+        } else {
+            Err(format!(
+                "The path {} of the project file leaves the directory of the file, for example through a symbolic link.",
+                path.display()
+            ))
+        }
     }
 }
 

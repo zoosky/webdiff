@@ -168,8 +168,8 @@ impl Check {
     ///   `exclude` are not valid. The check finds this before it reads the
     ///   source.
     /// - The error of the source when it cannot be read or has no URL, for
-    ///   example [`Error::Sitemap`], [`Error::UrlLine`], or
-    ///   [`Error::NoOldUrl`].
+    ///   example [`Error::Sitemap`], [`Error::UrlLine`],
+    ///   [`Error::Snapshot`], or [`Error::NoOldUrl`].
     pub async fn run(self) -> Result<Report, Error> {
         let Self {
             from,

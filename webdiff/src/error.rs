@@ -89,8 +89,9 @@ pub enum Error {
     },
     /// A snapshot cannot be written or read (f0013), for example a
     /// directory that is not a snapshot, a file that is not valid, or an
-    /// other schema version.
-    #[cfg(all(feature = "crawl", feature = "seo"))]
+    /// other schema version. A build with no feature `seo` cannot read a
+    /// snapshot either.
+    #[cfg(feature = "crawl")]
     #[error("the snapshot {path}: {reason}")]
     Snapshot {
         /// The directory of the snapshot.

@@ -109,6 +109,17 @@ The user decided on 2026-11-30:
 - The results equal those of the live old site, in an other order: the
   report keeps the order of its source, the crawl order of a live site, and
   the URL order of a snapshot.
+- `--exclude` and `--include` of the old site apply to the URLs of a
+  snapshot, as to a crawl. The read runs in `spawn_blocking`. A source that
+  starts with `snapshot:` is a snapshot in each build; with no feature
+  `seo`, its read is an error.
+- A project file cannot reach a snapshot outside its directory: the real
+  path of the directory (`Project::check_inside`) must stay in it, also with
+  a trailing `/`, which makes `lstat` follow a link. A link in place of
+  `pages` is an error of the read.
+- The CLI prints a line with the snapshot and its time
+  (`Snapshot::info`), and gives a snapshot source no settings and no
+  notices of `sites.old`.
 - The proposal also asks for the read of an older `schema_version`, or a
   message that names the two versions. Only the version 1 exists, and
   `Snapshot::read` refuses an other version with such a message (step 1).

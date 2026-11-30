@@ -460,7 +460,7 @@ chain must end at the old URL with the `--map` rules, on the origin of `--target
 |----------|--------|
 | An `http` or `https` URL that ends with `.xml` | A sitemap. A sitemap index gives the URLs of up to 50 sitemaps |
 | An other `http` or `https` URL | A crawl of that site, with the global crawl options. The source is its pages with a 2xx status |
-| `snapshot:DIR` | A snapshot of `webdiff snapshot` (see [Save a snapshot](#save-a-snapshot)): each page of it with a 2xx status, in the order of its URLs. After the cutover, the old site is gone, and the check sends it no request |
+| `snapshot:DIR` | A snapshot of `webdiff snapshot` (see [Save a snapshot](#save-a-snapshot)): each page of it with a 2xx status, in the order of its URLs. `--exclude` and `--include` apply to them, as to a crawl. After the cutover, the old site is gone, and the check sends it no request. A line on stderr names the snapshot and its time |
 | A path | A text file with one URL on each line. An empty line and a line that starts with `#` do not count |
 
 Each URL gets one result, the worst that applies:

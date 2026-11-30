@@ -6,7 +6,8 @@
 //! time, and gives the chain one [`Outcome`].
 //!
 //! With the feature `crawl`, `Check` checks a list of old URLs: from a
-//! sitemap, a crawl, a text file, or a list (`Source`). Its client has the
+//! sitemap, a crawl, a snapshot (with the feature `seo`), a text file, or a
+//! list (`Source`). Its client has the
 //! guard of the crawl, and its `Report` gives JSON or text, as
 //! `webdiff redirects` writes them.
 //!

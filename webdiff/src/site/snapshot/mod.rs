@@ -95,6 +95,18 @@ impl fmt::Debug for Snapshot {
     }
 }
 
+/// The facts of a snapshot from its manifest ([`Snapshot::info`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Info {
+    /// The start URL of the crawl, with no credentials.
+    pub start: Url,
+    /// The time of the snapshot, RFC 3339 in UTC.
+    pub created: String,
+    /// The number of requested URLs.
+    pub pages: usize,
+}
+
 /// A snapshot that is ready to start ([`Snapshot::take`]).
 pub struct Take {
     site: Site,
@@ -270,6 +282,26 @@ impl Snapshot {
         convert::write(self, dir).map_err(|reason| Error::Snapshot {
             path: dir.display().to_string(),
             reason,
+        })
+    }
+
+    /// The start URL, the time, and the number of requested URLs of the
+    /// snapshot in `dir`, from its manifest only, for a message. A read of
+    /// the manifest is fast, also for a large snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Snapshot`] when the manifest cannot be read or is not
+    /// valid, and for an other schema version than [`SCHEMA_VERSION`].
+    pub fn info(dir: &Path) -> Result<Info, Error> {
+        let (start, created, pages) = convert::info(dir).map_err(|reason| Error::Snapshot {
+            path: dir.display().to_string(),
+            reason,
+        })?;
+        Ok(Info {
+            start,
+            created,
+            pages,
         })
     }
 

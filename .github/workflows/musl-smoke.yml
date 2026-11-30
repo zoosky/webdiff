@@ -1,0 +1,81 @@
+# TEMPORARY (f0025): runs the static musl binaries of the dry run of PR #71,
+# the Release run 46515025066, on Linux. A later commit of the pull request
+# removes this file.
+name: musl smoke test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  smoke:
+    name: musl ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-22.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-22.04-arm
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download and check the musl archive of the dry run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eux
+          gh run download 46515025066 --repo "$GITHUB_REPOSITORY" --name "artifacts-build-local-$TARGET" --dir artifact
+          cd artifact
+          sha256sum -c "webdiff_cli-$TARGET.tar.xz.sha256"
+          tar -xJf "webdiff_cli-$TARGET.tar.xz"
+          cp "webdiff_cli-$TARGET/webdiff" ../webdiff
+          file ../webdiff
+
+      - name: Install the development toolchain (rust-toolchain.toml)
+        run: |
+          command -v rustup || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup toolchain install "$(.github/scripts/ci.sh --toolchain)" --profile minimal
+
+      - name: Build the fixture server
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo build -p webdiff-fixture-server
+
+      - name: Run the static binary on the fixture sites
+        run: |
+          set -eux
+          ./webdiff --version
+          fs=target/debug/webdiff-fixture-server
+          "$fs" --site site-a --port 9101 &
+          "$fs" --site site-b --port 9102 &
+          "$fs" --site site-a --port 9103 --tls &
+          sleep 3
+          # A crawl over HTTP, and through the resolver of musl.
+          ./webdiff page -u http://127.0.0.1:9101/ | tee page.txt
+          test "$(wc -l < page.txt)" -eq 8
+          ./webdiff page -u http://localhost:9101/ | tee localhost.txt
+          test "$(wc -l < localhost.txt)" -eq 8
+          # A crawl over HTTPS, with rustls and aws-lc.
+          ./webdiff --accept-invalid-certs page -u https://127.0.0.1:9103/ | tee tls.txt
+          test "$(wc -l < tls.txt)" -eq 8
+          # A certificate that is not valid stops the crawl.
+          if ./webdiff page -u https://127.0.0.1:9103/; then exit 1; fi
+          # A comparison of two sites.
+          ./webdiff site http://127.0.0.1:9101/ http://127.0.0.1:9102/ --map /de/produkte/=/de/products/ --fail-on none | tee site.txt
+          grep -q "Matched: 7. Missing: 1. New: 1." site.txt
+          # Alpine has no glibc.
+          docker run --rm --network host -v "$PWD:/w" alpine:3 /w/webdiff --version
+          docker run --rm --network host -v "$PWD:/w" alpine:3 /w/webdiff page -u http://127.0.0.1:9101/ | tee alpine.txt
+          test "$(wc -l < alpine.txt)" -eq 8

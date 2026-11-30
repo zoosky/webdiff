@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-01
+
 ### Added
 
 - `webdiff page <OLD> <NEW>` compares two single pages, with no crawl (f0020, step 1). It reports a different

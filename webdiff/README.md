@@ -159,8 +159,9 @@ async fn redirect_check() -> webdiff::Result<bool> {
 ```
 
 The `visual` module (the Cargo feature `visual`, off by default) takes full-page screenshots in headless Chrome,
-and compares them pixel by pixel (f0012). It needs Chrome at run time. Chrome loads each resource of a page,
-also from an other host, with no guard, so take screenshots only of sites that you trust.
+and compares them pixel by pixel (f0012). It needs Chrome at run time. Each connection of Chrome goes through a
+proxy of webdiff with the rule of the guard of the crawl: only the host of the page can be internal. Chrome runs
+the scripts of the pages, so take screenshots of sites that you trust.
 
 ```rust,no_run
 use webdiff::url::Url;

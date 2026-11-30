@@ -12,6 +12,9 @@
     reason of each failed screenshot. A snapshot with no screenshots stays as before.
   - Chrome gets the headers, the cookies, the credentials of the URL, `--resolve`, and
     `--accept-invalid-certs` of the site. A missing Chrome stops the command before the crawl.
+  - The guard of the crawl applies to Chrome: each connection of Chrome goes through a SOCKS5 proxy of
+    webdiff, and only the host of the page can be internal. A frame or an image of an other internal service
+    does not load.
   - The CLI turns on the feature `visual` of the library. Chrome is necessary only with `--screenshots`.
   - The library has `Take::with_screenshots`, `Snapshot::screenshots`, `Snapshot::screenshot`, and
     `Snapshot::screenshot_settings`, and the option `resolve` of `visual::Options`.

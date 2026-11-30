@@ -14,9 +14,11 @@
 //! - [`compare`] compares two screenshots, with a tolerance for
 //!   anti-aliasing, and gives a [`Diff`] with a diff image.
 //!
-//! Chrome loads each resource of a page, also from an other host. The guard
-//! of the crawl does not apply to it, so take screenshots only of sites that
-//! you trust.
+//! Chrome loads each resource of a page, also from an other host. The rule
+//! of the guard of the crawl applies to it: each connection of Chrome goes
+//! through a proxy of webdiff, which refuses an internal address of an other
+//! host than the host of the page (`guard`). Chrome runs the scripts of the
+//! pages, so take screenshots of sites that you trust.
 //!
 //! # Example
 //!
@@ -37,6 +39,7 @@
 //! ```
 
 mod diff;
+mod guard;
 mod headers;
 mod page;
 
@@ -96,6 +99,8 @@ pub struct Options {
     /// Host names that Chrome maps to an address, in place of a DNS answer,
     /// as the option `resolve` of the crawl: for example a staging site
     /// before its DNS change. A mapping applies to each port of the host.
+    /// As in the crawl, an internal address is allowed only for the host of
+    /// a page of a screenshot.
     pub resolve: Vec<(String, IpAddr)>,
     /// True to accept an invalid TLS certificate, for example the
     /// self-signed certificate of a staging site, as the option
@@ -136,6 +141,8 @@ pub struct Browser {
     /// 0700. Two browsers on one profile fail, so each one has its own. A
     /// drop removes it.
     profile: tempfile::TempDir,
+    /// The proxy that each connection of Chrome goes through.
+    guard: guard::Guard,
     options: Options,
 }
 
@@ -145,9 +152,9 @@ impl Browser {
     /// # Errors
     ///
     /// Returns [`Error::Visual`] for a width of 0 or above [`MAX_WIDTH`], for
-    /// a header that is not valid, for a host name of [`Options::resolve`]
-    /// that is not valid, for a selector of [`Options::hide`] that is not a
-    /// valid CSS selector, and when Chrome is not found or does not start.
+    /// a header that is not valid, for a selector of [`Options::hide`] that
+    /// is not a valid CSS selector, and when Chrome is not found or does not
+    /// start.
     ///
     /// # Panics
     ///
@@ -159,7 +166,6 @@ impl Browser {
             check_width(*width).map_err(fail)?;
         }
         headers::check(&options.headers).map_err(fail)?;
-        let rules = resolver_rules(&options.resolve).map_err(fail)?;
         let profile = tempfile::Builder::new()
             .prefix("webdiff-chrome-")
             .tempdir()
@@ -173,10 +179,17 @@ impl Browser {
         if !options.accept_invalid_certs {
             config = config.respect_https_errors();
         }
-        if !rules.is_empty() {
-            // chromiumoxide writes the argument as `--host-resolver-rules=...`.
-            config = config.arg(format!("host-resolver-rules={}", rules.join(",")));
-        }
+        let guard = guard::Guard::start(&options.resolve)
+            .await
+            .map_err(|error| fail(format!("the guard of Chrome does not start: {error}")))?;
+        // chromiumoxide writes each argument as `--argument`. Chrome sends
+        // each TCP connection through the guard, also to loopback, and no
+        // QUIC and no UDP of WebRTC, which a SOCKS proxy does not carry.
+        config = config
+            .arg(format!("proxy-server={}", guard.proxy()))
+            .arg("proxy-bypass-list=<-loopback>")
+            .arg("disable-quic")
+            .arg("force-webrtc-ip-handling-policy=disable_non_proxied_udp");
         if !options.sandbox {
             config = config.no_sandbox();
         }
@@ -202,6 +215,7 @@ impl Browser {
             browser,
             handler,
             profile,
+            guard,
             options,
         };
         match browser.invalid_selectors().await {
@@ -272,6 +286,8 @@ impl Browser {
             reason: format!("the screenshot of {}: {reason}", shown(url)),
         };
         check_width(width).map_err(fail)?;
+        // As the start host of a crawl, the host of the page can be internal.
+        self.guard.allow(url);
         let timeout = self.options.timeout;
         let deadline = tokio::time::Instant::now() + timeout;
         let context = tokio::time::timeout_at(
@@ -327,32 +343,6 @@ impl Browser {
     }
 }
 
-/// The rules of the Chrome option `--host-resolver-rules` for `resolve`,
-/// for example `MAP staging.example 192.0.2.10`.
-///
-/// # Errors
-///
-/// Returns the reason for a host name with an other character than an
-/// ASCII letter, a digit, `-`, or `.`, so that it cannot add a rule.
-fn resolver_rules(resolve: &[(String, IpAddr)]) -> Result<Vec<String>, String> {
-    resolve
-        .iter()
-        .map(|(host, address)| {
-            if host.is_empty()
-                || !host
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
-            {
-                return Err(format!("the host name {host:?} to resolve is not valid"));
-            }
-            Ok(match address {
-                IpAddr::V4(address) => format!("MAP {host} {address}"),
-                IpAddr::V6(address) => format!("MAP {host} [{address}]"),
-            })
-        })
-        .collect()
-}
-
 /// Checks a viewport width: from 1 to [`MAX_WIDTH`]. Chrome takes a width of
 /// 0 as no width, and uses its own.
 fn check_width(width: u32) -> Result<(), String> {
@@ -385,23 +375,6 @@ mod tests {
         assert!(check_width(MAX_WIDTH).is_ok());
         assert!(check_width(0).unwrap_err().contains("width 0"));
         assert!(check_width(MAX_WIDTH + 1).is_err());
-    }
-
-    #[test]
-    fn a_mapping_of_a_host_is_a_resolver_rule() {
-        let resolve = vec![
-            ("staging.example".to_owned(), IpAddr::from([192, 0, 2, 10])),
-            ("v6.example".to_owned(), "2001:db8::1".parse().unwrap()),
-        ];
-        assert_eq!(
-            resolver_rules(&resolve).unwrap(),
-            [
-                "MAP staging.example 192.0.2.10",
-                "MAP v6.example [2001:db8::1]"
-            ]
-        );
-        let bad = vec![("a.example,MAP b".to_owned(), IpAddr::from([127, 0, 0, 1]))];
-        assert!(resolver_rules(&bad).unwrap_err().contains("not valid"));
     }
 
     #[tokio::test]

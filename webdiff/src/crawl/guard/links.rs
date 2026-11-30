@@ -23,8 +23,8 @@ use std::net::IpAddr;
 
 use crate::url::Url;
 
-use super::address::host_ip;
 use super::policy::StartClass;
+use crate::address::host_ip;
 
 /// The user name and the password before the host, as in
 /// `http://user:secret@staging.corp/`. The `url` crate encodes `/`, `?`, `#`,

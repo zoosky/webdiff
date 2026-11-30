@@ -607,3 +607,43 @@ async fn a_snapshot_keeps_the_screenshots_of_its_html_pages() {
         .collect();
     assert_eq!(pages, ["/", "/a.html"]);
 }
+
+#[tokio::test]
+async fn a_page_cannot_load_an_other_internal_service() {
+    // The page is on `site.example`, which `resolve` maps to loopback. It
+    // embeds an image of 127.0.0.1 and a frame of `localhost`, both on an
+    // other server: an internal service that is not the host of the page.
+    let dir = tempfile::tempdir().unwrap();
+    let internal = serve(
+        dir.path(),
+        "internal",
+        &[("secret.png", "secret"), ("frame.html", "<p>secret</p>")],
+        false,
+    );
+    let port = |server: &FixtureServer| Url::parse(&server.url()).unwrap().port().unwrap();
+    let html = format!(
+        "<!doctype html><html><body><img src=\"http://127.0.0.1:{0}/secret.png\">\
+         <iframe src=\"http://localhost:{0}/frame.html\"></iframe></body></html>",
+        port(&internal)
+    );
+    let site = serve(dir.path(), "site", &[("index.html", &html)], false);
+    let options = Options {
+        resolve: vec![("site.example".to_owned(), "127.0.0.1".parse().unwrap())],
+        ..Options::default()
+    };
+    let Some(browser) = launch(options).await else {
+        return;
+    };
+
+    let page = Url::parse(&format!("http://site.example:{}/", port(&site))).unwrap();
+    let png = browser.screenshot(&page, 375).await;
+    browser.close().await;
+
+    png.unwrap();
+    assert!(site.requested_paths().contains(&"/".to_owned()));
+    assert!(
+        internal.requested_paths().is_empty(),
+        "{:?}",
+        internal.requested_paths()
+    );
+}

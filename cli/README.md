@@ -636,9 +636,21 @@ does not load in 30 s, gives a line on stderr, and the manifest keeps its reason
 
 Chrome gets the access of the site: `--header`, `--cookie`, the credentials of the URL, `--resolve`, and
 `--accept-invalid-certs`. As in the crawl, a credential header goes only to the origin of the page. A page
-that redirects to an other origin while a credential header is set has no screenshot. Chrome loads each
-resource of a page with no guard of the crawl, also from an other host, so take screenshots only of sites
-that you trust.
+that redirects to an other origin while a credential header is set has no screenshot.
+
+Chrome loads each resource of a page, also from an other host. So the guard of the crawl applies to Chrome too:
+
+- Each TCP connection of Chrome goes through a SOCKS5 proxy of webdiff on loopback, also of a frame, a worker,
+  or a WebSocket. Chrome uses no QUIC, and no UDP for WebRTC.
+- The host of a page can be internal, for example a staging site on `10.0.0.5`. A connection to an other host
+  fails when the host has an internal address or is a name of a local network. For example, an image or a
+  frame of `http://192.168.1.1/` or of a cloud metadata service does not load.
+- The proxy resolves each name, with `--resolve`, and connects to the address that it checked. So a second
+  DNS answer cannot pass.
+- An asset of a staging site on an other internal host does not load, as in the crawl. Its place stays empty
+  in the screenshot.
+
+Chrome runs the scripts of the pages, so take screenshots of sites that you trust.
 
 ## Project file
 

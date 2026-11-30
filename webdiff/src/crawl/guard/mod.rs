@@ -53,7 +53,6 @@
 //! # }
 //! ```
 
-mod address;
 mod links;
 mod policy;
 mod resolver;
@@ -67,7 +66,7 @@ use regex::RegexSet;
 use spider::reqwest::ClientBuilder;
 use spider::reqwest::dns::{Name, Resolve};
 
-use address::{host_ip, host_key, ip_forms};
+use crate::address::{host_ip, host_key, ip_forms};
 use resolver::GuardedResolver;
 // The link check of `webdiff::site` reads it (f0011).
 #[cfg(feature = "seo")]

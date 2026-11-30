@@ -120,7 +120,7 @@ For step 1b, the user decided on 2026-11-30:
   differs too. The `Diff` has the share of different pixels, and a diff
   image: the new screenshot in light gray, each different pixel in red.
 - Chrome loads each resource of a page with no guard of the crawl. The docs
-  say so.
+  say so. Step 1b-1 adds the guard.
 - The `test` job of the gate runs the visual tests with the feature, and
   the doc tests of the module. The feature loops of `clippy`, the check, and
   `doc` have `visual`.
@@ -136,9 +136,23 @@ For step 1b, the user decided on 2026-11-30:
   before it sends a request.
 - Chrome gets the access of the site from its crawl options: the headers,
   the cookies, the credentials of the start URL as an `Authorization`
-  header, the mappings of `--resolve` as `--host-resolver-rules`, and
-  `--accept-invalid-certs`. The option `resolve` of `visual::Options` is
-  new for this.
+  header, the mappings of `--resolve`, and `--accept-invalid-certs`. The
+  option `resolve` of `visual::Options` is new for this.
+- **The guard of Chrome.** A security review found that a page could
+  load an internal service, for example a frame of `http://192.168.1.1/`,
+  and the screenshot would show it. So each browser starts a SOCKS5 proxy
+  on loopback (`visual/guard.rs`), and Chrome sends each TCP connection
+  through it (`--proxy-server`, with `<-loopback>`, no QUIC, and no UDP of
+  WebRTC). The proxy applies the rule of the guard of the crawl: only the
+  host of a page of a screenshot can be internal. It resolves each name
+  itself, with the mappings of `resolve`, and connects to the checked
+  address, so DNS rebinding cannot pass. A proxy sees also the connections
+  of a frame in an other process, of a worker, and of a WebSocket, which
+  the `Fetch` domain of the page does not. The address checks moved from
+  `crawl/guard/address.rs` to `webdiff/src/address.rs`, so the two guards
+  share them. A Chrome test loads a page with an image and a frame of an
+  other internal server: the server gets no request. With no proxy, it
+  gets both.
 - Four pages get their screenshots at the same time, each in its own
   browser context. A failed screenshot gives a notice, and the manifest
   keeps its reason. A notice gives the progress after each 10 pages.

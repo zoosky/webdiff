@@ -13,8 +13,9 @@ use webdiff::visual::{MAX_WIDTH, Options};
 pub struct ScreenshotArgs {
     /// Take a full-page screenshot of each HTML page with a 2xx status in
     /// headless Chrome, at each width of --widths. Chrome or Chromium must be
-    /// installed. Chrome loads each resource of a page, also from an other
-    /// host, so take screenshots only of sites that you trust.
+    /// installed. As in the crawl, only the host of the page can be internal.
+    /// Chrome runs the scripts of the pages, so take screenshots of sites
+    /// that you trust.
     #[clap(long)]
     pub screenshots: bool,
     /// The viewport widths of the screenshots, in CSS pixels, from 1 to

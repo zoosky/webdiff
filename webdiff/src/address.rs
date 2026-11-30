@@ -1,8 +1,12 @@
-//! The address checks of the guard: which hosts and IP addresses are
-//! internal, and the normal form of a host for a comparison.
+//! The address checks of the guards against requests to internal services:
+//! which hosts and IP addresses are internal, and the normal form of a host
+//! for a comparison. The guard of the crawl (`crawl::guard`) and the guard
+//! of Chrome for the screenshots (`visual`) share them, so the two apply one
+//! rule.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+#[cfg(feature = "crawl")]
 use crate::url::{Host, Url};
 
 /// The form of a host for a comparison: lower case, with no brackets around
@@ -11,7 +15,7 @@ use crate::url::{Host, Url};
 ///
 /// The resolver and the redirect policy compare each host in this form, so
 /// the two checks agree on which host is the start host or a proxy host.
-pub(super) fn host_key(host: &str) -> String {
+pub(crate) fn host_key(host: &str) -> String {
     let host = host
         .strip_prefix('[')
         .and_then(|inner| inner.strip_suffix(']'))
@@ -20,7 +24,8 @@ pub(super) fn host_key(host: &str) -> String {
 }
 
 /// The IP address in the host of `url`, or `None` when the host is a name.
-pub(super) fn host_ip(url: &Url) -> Option<IpAddr> {
+#[cfg(feature = "crawl")]
+pub(crate) fn host_ip(url: &Url) -> Option<IpAddr> {
     match url.host() {
         Some(Host::Ipv4(ip)) => Some(IpAddr::V4(ip)),
         Some(Host::Ipv6(ip)) => Some(IpAddr::V6(ip)),
@@ -36,29 +41,33 @@ pub(super) fn host_ip(url: &Url) -> Option<IpAddr> {
 /// addresses inside IPv6 (IPv4-mapped, IPv4-compatible, NAT64, and 6to4).
 /// It looks only at the host of the URL. The resolver of the guard checks
 /// the addresses that a host name resolves to (b0014).
-pub(super) fn is_internal(url: &Url) -> bool {
+#[cfg(feature = "crawl")]
+pub(crate) fn is_internal(url: &Url) -> bool {
     match url.host() {
         None => true,
         Some(Host::Ipv4(ip)) => internal_v4(ip),
         Some(Host::Ipv6(ip)) => internal_v6(ip),
-        Some(Host::Domain(name)) => {
-            let name = name.trim_end_matches('.').to_ascii_lowercase();
-            // A single label (`metadata`, `intranet`) is a name of the local
-            // network. `.internal` and `.local` are names of private networks,
-            // for example `metadata.google.internal` and
-            // `instance-data.ec2.internal`.
-            !name.contains('.')
-                || name.ends_with(".localhost")
-                || name.ends_with(".internal")
-                || name.ends_with(".local")
-                || name == "metadata.goog"
-        }
+        Some(Host::Domain(name)) => internal_name(name),
     }
+}
+
+/// True when the host name `name` is a name of a local or private network,
+/// whatever its addresses are.
+pub(crate) fn internal_name(name: &str) -> bool {
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    // A single label (`metadata`, `intranet`) is a name of the local
+    // network. `.internal` and `.local` are names of private networks, for
+    // example `metadata.google.internal` and `instance-data.ec2.internal`.
+    !name.contains('.')
+        || name.ends_with(".localhost")
+        || name.ends_with(".internal")
+        || name.ends_with(".local")
+        || name == "metadata.goog"
 }
 
 /// True when `ip` is not a public unicast address (see [`internal_v4`] and
 /// [`internal_v6`]).
-pub(super) fn internal_ip(ip: IpAddr) -> bool {
+pub(crate) fn internal_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => internal_v4(ip),
         IpAddr::V6(ip) => internal_v6(ip),
@@ -133,7 +142,8 @@ fn embedded_v4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
 /// `ip` and the IPv4 address inside it, when it has one (see
 /// [`embedded_v4`]). The proxy addresses compare in these forms, so
 /// `::ffff:203.0.113.5` is the proxy address `203.0.113.5`.
-pub(super) fn ip_forms(ip: IpAddr) -> Vec<IpAddr> {
+#[cfg(feature = "crawl")]
+pub(crate) fn ip_forms(ip: IpAddr) -> Vec<IpAddr> {
     match ip {
         IpAddr::V4(_) => vec![ip],
         IpAddr::V6(v6) => std::iter::once(ip)
@@ -142,7 +152,7 @@ pub(super) fn ip_forms(ip: IpAddr) -> Vec<IpAddr> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "crawl"))]
 mod tests {
     use super::*;
 

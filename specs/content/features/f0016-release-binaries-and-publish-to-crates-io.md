@@ -109,7 +109,7 @@ The user decided on 2026-11-30:
 
 ## Step 2: the release of 0.2.0, and crates.io
 
-- The release PR bumps `webdiff`, `webdiff_cli`, and `webdiff_examples` to
+- The release PR (PR #57) bumps `webdiff`, `webdiff_cli`, and `webdiff_examples` to
   0.2.0, and moves the changelog to a section `0.2.0`. `cargo publish
   --dry-run -p webdiff -p webdiff_cli` packages and builds both crates.
 - After the merge: the tag `v0.2.0` starts the Release workflow. Then

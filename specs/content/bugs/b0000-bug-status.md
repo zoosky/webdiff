@@ -35,7 +35,7 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0008](b0008-a-failed-request-in-fetch-page-html-raw-looks-like-200-ok.md) | A failed request in fetch_page_html_raw looks like 200 OK | [PR #24](https://github.com/zoosky/webdiff/pull/24) |
 | [b0009](b0009-fetch-page-html-raw-reports-a-redirect-that-did-not-happen.md) | fetch_page_html_raw reports a redirect that did not happen | [PR #24](https://github.com/zoosky/webdiff/pull/24) |
 | [b0010](b0010-fetch-page-html-raw-loses-the-final-url-of-an-error-status.md) | fetch_page_html_raw loses the final URL of an error status | [PR #24](https://github.com/zoosky/webdiff/pull/24) |
-| [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | A crawl with a concurrency limit below 4 loses pages | PR_PENDING |
+| [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | A crawl with a concurrency limit below 4 loses pages | [PR #62](https://github.com/zoosky/webdiff/pull/62) |
 | [b0021](b0021-a-crawl-sends-no-basic-auth-after-the-start-url.md) | A crawl sends no Basic Auth after the start URL | [PR #28](https://github.com/zoosky/webdiff/pull/28) |
 | [b0016](b0016-the-examples-do-not-do-what-examples-readme-md-describes.md) | The examples do not do what examples/README.md describes | [PR #39](https://github.com/zoosky/webdiff/pull/39) |
 | [b0017](b0017-typos-in-the-help-texts-and-dead-metadata-in-the-manifests.md) | Typos in the help texts and dead metadata in the manifests | [PR #41](https://github.com/zoosky/webdiff/pull/41) |

@@ -291,7 +291,8 @@ here. Then the next change does not see it as a new failure.
     default. A test of `--accept-invalid-certs` uses it.
   - Each server records its requests (`requests()`, `requested_paths()`). Each request has the time of
     arrival (`received`) and the TCP connection (`connection`). So a test can check what a crawl sent, and
-    when. `connections()` counts the TCP connections that the server accepted.
+    when. `connections()` counts the TCP connections that the server accepted. `most_in_flight()` gives
+    the most requests that the server handled at the same time.
   - For a large crawl, `webdiff_fixture_server::generated::generate(dir, articles)` writes an old site and a
     new site of any size, with known differences. `cli/tests/large_site.rs` uses sites of 1,000 articles.
   - A CLI test runs the binary with `Command::new(env!("CARGO_BIN_EXE_webdiff"))`.

@@ -169,17 +169,40 @@ impl RecordedRequest {
     }
 }
 
-/// The request log that a server and its handle share.
+/// The request log that a server and its handle share, with the count of
+/// the requests that the server handles at the same time.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct RequestLog(Arc<Mutex<Vec<RecordedRequest>>>);
+pub(crate) struct RequestLog {
+    requests: Arc<Mutex<Vec<RecordedRequest>>>,
+    /// The requests that the server handles now.
+    open: Arc<AtomicUsize>,
+    /// The most requests that the server handled at the same time.
+    peak: Arc<AtomicUsize>,
+}
 
 impl RequestLog {
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<RecordedRequest>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.requests.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn push(&self, request: RecordedRequest) {
         self.lock().push(request);
+    }
+
+    /// Counts a request from its arrival until the drop of the guard.
+    pub(crate) fn open(&self) -> OpenRequest {
+        let open = self.open.fetch_add(1, Ordering::AcqRel) + 1;
+        self.peak.fetch_max(open, Ordering::AcqRel);
+        OpenRequest(Arc::clone(&self.open))
+    }
+}
+
+/// A request that the server handles now ([`RequestLog::open`]).
+pub(crate) struct OpenRequest(Arc<AtomicUsize>);
+
+impl Drop for OpenRequest {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -302,11 +325,23 @@ impl FixtureServer {
         self.accepted.load(Ordering::Acquire)
     }
 
-    /// Removes all requests from the log, and sets the count of
-    /// [`connections`](Self::connections) to 0.
+    /// The most requests that the server handled at the same time, since it
+    /// started, or since the last [`clear_requests`](Self::clear_requests).
+    /// A request counts from its arrival until its response starts, so a
+    /// test can check a limit of the client, for example a crawl with a
+    /// concurrency of 1. Give the server a [`Options::delay`], so that the
+    /// requests of a client with no limit overlap.
+    pub fn most_in_flight(&self) -> usize {
+        self.log.peak.load(Ordering::Acquire)
+    }
+
+    /// Removes all requests from the log, and sets the counts of
+    /// [`connections`](Self::connections) and
+    /// [`most_in_flight`](Self::most_in_flight) to 0.
     pub fn clear_requests(&self) {
         self.log.lock().clear();
         self.accepted.store(0, Ordering::Release);
+        self.log.peak.store(0, Ordering::Release);
     }
 }
 

@@ -18,9 +18,9 @@ related: [b0013, f0008]
 
 **Status:** Resolved (2026-11-30, PR #62). `spider` 2.54.3 has spider-rs/spider#461,
 and a crawl accepts a concurrency of 1.
-**Priority:** P3. `--concurrency` refuses the values that lose pages, so no
-result is wrong. But a small server cannot get a crawl of 1 request at a
-time.
+**Priority:** P3. Until the fix, `--concurrency` refused the values that
+lose pages, so no result was wrong. But a small server could not get a
+crawl of 1 request at a time.
 **Affects:** the crawl of `webdiff site`, `webdiff page`, and the crawl
 source of `webdiff redirects`
 **Date:** 2026-11-29
@@ -100,12 +100,25 @@ f0015, and they did not come back.
   next link of `stream` before the last task ends. The probes agree. A
   limit of 1 stays refused, and the message names spider-rs/spider#460.
 - **Resolution.** `spider` 2.54.3 (2026-11-30) has spider-rs/spider#461,
-  and spider-rs/spider#462 keeps the waiting links in each crawl loop.
-  webdiff updates `spider` to 2.54.3 and sets `MIN_CONCURRENCY` to 1.
-  `--concurrency 1` and `crawl.concurrency: 1` of the project file now
-  crawl, and 0 stays an error. The test of the 10 leaf pages runs three
-  times with a limit of 1, and once with 2, and finds each page each time.
-  The CLI test compares the fixture sites with `--concurrency 1`.
+  and spider-rs/spider#462 keeps the links that wait for a permit in each
+  crawl loop.
+  webdiff makes 2.54.3 the minimum version of `spider` in
+  `webdiff/Cargo.toml`, and sets `MIN_CONCURRENCY` to 1:
+  - `--concurrency 1` and `crawl.concurrency: 1` of the project file now
+    crawl, and 0 stays an error.
+  - With 1, `webdiff site` also reads `robots.txt` and the sitemap of a
+    site one after the other, so each site gets 1 request at a time.
+  - The fixture server counts the most requests that it handled at the
+    same time (`most_in_flight`).
+- **Tests.**
+  - The 10 leaf pages: three crawls with a limit of 1 find each page, with
+    1 request at a time. A crawl with 4 has more, so the count works. With
+    `spider` 2.54.2, the first crawl finds 2 of 11 pages.
+  - The generated site of 1,000 articles: a crawl with 1 finds the same
+    pages as with 16, with 1 request at a time. So does `webdiff site
+    --concurrency 1` on both generated sites.
+  - The project file with `concurrency: 1` crawls the fixture sites with 1
+    request at a time to each site.
 
 ## A resume in webdiff (not used)
 

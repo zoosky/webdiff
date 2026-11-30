@@ -382,14 +382,29 @@ fn the_project_file_checks_the_concurrency() {
         stderr(&output)
     );
 
-    // A crawl accepts 1 (b0020). The site of the test does not answer, so
-    // the error is about the site, not the concurrency.
-    let output = run("crawl:\n  concurrency: 1\n");
-    assert!(
-        !stderr(&output).contains("concurrency"),
-        "{}",
-        stderr(&output)
-    );
+    // A crawl accepts 1 (b0020), and the value of the file reaches it: each
+    // site gets 1 request at a time. Each response waits 30 ms, so a crawl
+    // with the default of 16 would send more.
+    std::fs::write(&file, "crawl:\n  concurrency: 1\n").unwrap();
+    let options = Options {
+        delay: std::time::Duration::from_millis(30),
+        ..Options::default()
+    };
+    let old = FixtureServer::start_with("site-a", options.clone()).unwrap();
+    let new = FixtureServer::start_with("site-b", options).unwrap();
+    let output = webdiff(&[
+        "site",
+        &old.url(),
+        &new.url(),
+        "--config",
+        file.to_str().unwrap(),
+        "--fail-on",
+        "none",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    for server in [&old, &new] {
+        assert_eq!(server.most_in_flight(), 1, "{}", server.url());
+    }
 }
 
 #[test]

@@ -242,6 +242,7 @@ async fn record(State(state): State<AppState>, request: Request, next: Next) -> 
             .get::<ConnectInfo<Connection>>()
             .map(|info| info.0),
     });
+    let _open = state.log.open();
     next.run(request).await
 }
 

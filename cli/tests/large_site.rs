@@ -167,6 +167,19 @@ fn concurrency_4_uses_at_most_8_connections_for_each_site() {
 }
 
 #[test]
+fn concurrency_1_sends_1_request_at_a_time_to_each_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let (expected, old, new) = servers(dir.path());
+
+    let output = site_with_global(&old, &new, &["--concurrency", "1"]);
+
+    assert_complete(&output, expected, &old, &new);
+    for server in [&old, &new] {
+        assert_eq!(server.most_in_flight(), 1, "{}", server.url());
+    }
+}
+
+#[test]
 fn concurrency_256_loses_no_page() {
     let dir = tempfile::tempdir().unwrap();
     let (expected, old, new) = servers(dir.path());

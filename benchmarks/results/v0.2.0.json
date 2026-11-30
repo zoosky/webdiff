@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "version": "v0.2.0",
+  "commit": "050c2bc2482fc99177e1dab4386517a2aa322fc2",
+  "date": "2026-11-30",
+  "environment": {
+    "os": "linux",
+    "arch": "x86_64",
+    "cpus": 4,
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "runner": "GitHub Actions ubuntu24"
+  },
+  "cli": [
+    {
+      "name": "site/100",
+      "articles": 100,
+      "runs": 10,
+      "wall_s": {
+        "mean": 0.061438932999999994,
+        "stddev": 0.0006844441240341598,
+        "median": 0.061309242,
+        "min": 0.060365016,
+        "max": 0.062580628
+      },
+      "memory_peak_bytes": 22971187.2,
+      "instructions": null
+    },
+    {
+      "name": "site/1000",
+      "articles": 1000,
+      "runs": 10,
+      "wall_s": {
+        "mean": 0.34392077680000005,
+        "stddev": 0.0029414572192495857,
+        "median": 0.3433833985,
+        "min": 0.33990842400000004,
+        "max": 0.349532758
+      },
+      "memory_peak_bytes": 37932646.4,
+      "instructions": null
+    }
+  ],
+  "library": [
+    {
+      "name": "inventory/compare/1000",
+      "mean_ns": 2289684.4271190576,
+      "stddev_ns": 22425.803305394125
+    },
+    {
+      "name": "inventory/compare/10000",
+      "mean_ns": 24188167.3025,
+      "stddev_ns": 163063.93780693098
+    },
+    {
+      "name": "inventory/key/1000",
+      "mean_ns": 66297.71736693614,
+      "stddev_ns": 288.17072365863265
+    },
+    {
+      "name": "inventory/map/1000",
+      "mean_ns": 320268.05983326345,
+      "stddev_ns": 4312.388401640288
+    }
+  ]
+}

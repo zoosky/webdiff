@@ -116,7 +116,8 @@ and `Snapshot::screenshot_settings` gives the widths and the hidden selectors.
 `page::PageCheck` compares two single pages, with no crawl (f0020): their HTTP status, their redirect, their SEO
 metadata, and their main text. `PageReport` gives the differences as text (`PageReport::text`), as JSON
 (`PageReport::to_json`), or with the feature `html` as an HTML report (`PageReport::to_html`) and a content diff
-page (`PageReport::content_html`). `PageReport::failed` is true for a difference.
+page (`PageReport::content_html`). `PageReport::failed` is true for a difference. With the feature `visual`,
+`PageCheck::with_screenshots` also compares screenshots of the two pages in headless Chrome.
 
 `Report::robots_disallowed` marks each missing page and each new page that a `robots.txt` explains: the crawl
 found its URL, and `robots.txt` of one site disallowed it. The report gives JSON or text, as `webdiff site` writes them. `Check::with_selectors` gives the selectors of

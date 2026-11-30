@@ -2,7 +2,7 @@
 title: 'F0020: Compare two pages with webdiff page'
 uid: 01a221ce-0edf-7042-b9ae-36e6ec9fdb05
 alias: f0020
-state: in_progress
+state: done
 priority: p4
 group: page_comparison
 complexity: medium
@@ -19,7 +19,7 @@ related: [f0009, f0010, b0003, b0007]
 
 # F0020: Compare two pages with webdiff page
 
-**Status:** In Progress. Step 1 is done (PR #73). Step 2 is in review (PR #74).
+**Status:** Done. Step 1 is PR #73, step 2 is PR #74, and step 3 is PR #75.
 **Priority:** P4
 **Dependencies:** f0006 (the report and the exit status)
 
@@ -133,6 +133,33 @@ PR #74.
 - The CLI: `--format html` and `--content-diff FILE`. `--output` and
   `--content-diff` must name two files.
 
+## Step 3: the screenshots
+
+PR #75.
+
+- `PageCheck::with_screenshots` takes the `VisualCheck` of `webdiff site`.
+  `page/visual.rs` (feature `visual`) launches one Chrome for each page,
+  with the access of its site (`site::snapshot::browser_options`). The
+  two browsers run at the same time.
+- The results are `VisualResults`, with one pair for each width. A width
+  that comes again counts once. The images of a pair have a slug of the
+  old path, a hash of both URLs, and the width in their name
+  (`snapshot::pair_name`), so several comparisons can share a directory.
+- A changed width is a difference. A failed screenshot gives a width with
+  no comparison and a line on stderr, and is no difference.
+- A visual threshold that is not from 0 to 1 is an error before a
+  request, as for `webdiff site`.
+- The JSON report has `visual: null` when the screenshots were asked for,
+  but a page is not a 2xx HTML page.
+- The screenshots are taken only when both pages give a 2xx status and
+  HTML.
+- The text summary, the JSON report (`visual`, and a `visual` entry for
+  each changed width), and the HTML report (the section "Screenshots")
+  show the results. They use the text and the JSON form of the site check.
+- The CLI: `--screenshots`, `--widths`, `--hide`, `--visual-threshold`,
+  `--visual-diff DIR`, `--chrome`, and `--no-chrome-sandbox`. The image
+  writer of `webdiff site` takes the results, not the site report.
+
 ## Acceptance criteria
 
 The fixture sites have more differences on these pages than when the spec
@@ -149,4 +176,5 @@ was written (see `fixture-server/sites/README.md`):
       did after b0024 (`cli/tests/listing.rs`).
 - [x] The HTML report and `--content-diff` show the differences (step 2,
       `cli/tests/page.rs`).
-- [ ] `--screenshots` reports a changed look of the page (step 3).
+- [x] `--screenshots` reports a changed look of the page (step 3,
+      `cli/tests/screenshots.rs`).

@@ -26,19 +26,24 @@ use crate::visual::{self, Browser, DEFAULT_TOLERANCE};
 /// The default threshold of a changed page pair: 0.1 % different pixels.
 pub const DEFAULT_VISUAL_THRESHOLD: f64 = 0.001;
 
-/// The settings of the visual check of a comparison
-/// ([`Check::with_screenshots`](super::Check::with_screenshots)).
+/// The settings of the visual check of a comparison of two sites
+/// ([`Check::with_screenshots`](super::Check::with_screenshots)) or of two
+/// pages (`PageCheck::with_screenshots`, f0020).
 #[derive(Clone, Debug)]
 pub struct VisualCheck {
     /// The settings of Chrome: the executable, the sandbox, and the timeout.
-    /// The widths and the hidden elements come from the snapshot, and the
-    /// access of the new site from its crawl options.
+    /// The access of each site comes from its crawl options.
+    ///
+    /// - The check of two sites reads the widths and the hidden elements
+    ///   from the snapshot of the old site, not from these options.
+    /// - The check of two pages reads them from these options.
     pub options: visual::Options,
     /// The share of different pixels, from 0 to 1, above which a page pair
     /// counts as changed. The default is [`DEFAULT_VISUAL_THRESHOLD`].
     pub threshold: f64,
     /// The pages that get their screenshots at the same time, as
-    /// [`Screenshots::parallel`].
+    /// [`Screenshots::parallel`]. The check of two pages does not read it:
+    /// each page gets its own browser.
     pub parallel: usize,
     /// True to keep the images of each changed pair in the report
     /// ([`VisualPair::images`]), for example to write them. A site-wide
@@ -402,7 +407,7 @@ pub(crate) fn percent(share: f64, changed: bool, decimals: i32) -> f64 {
 
 /// Writes the changed pairs and the pairs with no comparison into the text
 /// report, each list with at most [`TEXT_LIST_LIMIT`] lines.
-pub(super) fn text(out: &mut String, results: &VisualResults) {
+pub(crate) fn text(out: &mut String, results: &VisualResults) {
     let changed: Vec<&VisualPair> = results.pairs.iter().filter(|pair| pair.changed).collect();
     for pair in changed.iter().take(TEXT_LIST_LIMIT) {
         let _ = writeln!(

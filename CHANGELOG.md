@@ -15,6 +15,8 @@
     `webdiff site`.
   - `--format html` writes the HTML report, and `--content-diff FILE` writes the diff of the texts as an HTML
     page (f0020, step 2). The JSON report has the object `content` with the score and the diff of the texts.
+  - `--screenshots` compares screenshots of the two pages in headless Chrome (f0020, step 3). A width with more
+    than `--visual-threshold` percent different pixels is a difference. `--visual-diff DIR` writes the images.
 - `webdiff crawl <URL>` lists the pages of a site, one URL on each line, as `webdiff page` did before.
 - Each release has static Linux binaries (musl) for x86_64 and ARM, which need no glibc (f0025).
 - `webdiff site snapshot:DIR NEW --screenshots` compares the screenshots of the matched pages of the new site

@@ -2,7 +2,7 @@
 //! ([`webdiff::site`]): the page inventories, the SEO metadata and the text
 //! of each page pair, and the `robots.txt` files and the sitemaps.
 
-mod visual;
+pub(crate) mod visual;
 
 use std::path::PathBuf;
 
@@ -156,7 +156,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
         .await
         .map_err(|error| crawl::error_message(&error))?;
     if let Some(dir) = &args.screenshots.visual_diff {
-        let written = visual::write_images(dir, &report)?;
+        let written = visual::write_images(dir, report.visual())?;
         eprintln!(
             "webdiff: {} has the images of {written} visually changed {}.",
             dir.display(),

@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use webdiff::site::Report;
+use webdiff::site::visual::VisualResults;
 
 /// The characters of a path segment that a link keeps as they are: the
 /// unreserved characters of RFC 3986. Each other character is
@@ -34,18 +34,19 @@ pub fn check(dir: &Path) -> Result<(), String> {
     }
 }
 
-/// Writes the images of each changed page pair of `report` into `dir`, which
-/// it makes: `NAME-old.png`, `NAME-new.png`, and `NAME-diff.png`. An image
-/// replaces a file with its name, but not a symbolic link. It gives the
-/// number of written pairs.
+/// Writes the images of each changed page pair of `results` into `dir`,
+/// which it makes: `NAME-old.png`, `NAME-new.png`, and `NAME-diff.png`. An
+/// image replaces a file with its name, but not a symbolic link. It gives
+/// the number of written pairs. `webdiff site` and `webdiff page` (f0020)
+/// use it.
 ///
 /// # Errors
 ///
 /// Returns a message for the user when `dir` or an image cannot be written.
-pub fn write_images(dir: &Path, report: &Report) -> Result<usize, String> {
+pub fn write_images(dir: &Path, results: Option<&VisualResults>) -> Result<usize, String> {
     check(dir)?;
     fs::create_dir_all(dir).map_err(|error| format!("--visual-diff {}: {error}", dir.display()))?;
-    let Some(visual) = report.visual() else {
+    let Some(visual) = results else {
         return Ok(0);
     };
     let mut written = 0;

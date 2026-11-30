@@ -26,6 +26,27 @@ pub(super) fn page_file(url: &Url, origin: &Url) -> String {
         text.push('-');
     }
     text.push_str(url.path());
+    format!(
+        "{}_{:016x}.json",
+        slug(&text),
+        fnv1a(url.as_str().as_bytes())
+    )
+}
+
+/// The name of the images of a comparison of the pages `old` and `new`
+/// (f0020): a slug of the path of `old`, and a hash of both URLs, for
+/// example `about-html_9e2b5f4a3c1d7e60`. Two comparisons that share a
+/// directory of images then keep their images apart.
+#[cfg(feature = "visual")]
+pub(crate) fn pair_name(old: &Url, new: &Url) -> String {
+    let both = format!("{}\n{}", old.as_str(), new.as_str());
+    format!("{}_{:016x}", slug(old.path()), fnv1a(both.as_bytes()))
+}
+
+/// The slug of `text` for a file name: each character that is not an ASCII
+/// letter or digit becomes `-`, with no `-` two times in a row, and at most
+/// [`SLUG_LIMIT`] characters. An empty slug gives `index`.
+fn slug(text: &str) -> String {
     let mut slug = String::new();
     for c in text.chars() {
         let c = if c.is_ascii_alphanumeric() { c } else { '-' };
@@ -39,8 +60,11 @@ pub(super) fn page_file(url: &Url, origin: &Url) -> String {
         .take(SLUG_LIMIT)
         .collect();
     let slug = slug.trim_end_matches('-');
-    let slug = if slug.is_empty() { "index" } else { slug };
-    format!("{slug}_{:016x}.json", fnv1a(url.as_str().as_bytes()))
+    if slug.is_empty() {
+        "index".to_owned()
+    } else {
+        slug.to_owned()
+    }
 }
 
 /// The 64-bit FNV-1a hash of `bytes`. The hasher of the standard library can

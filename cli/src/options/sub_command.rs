@@ -8,8 +8,9 @@ use webdiff::url::Url;
 #[derive(Subcommand, Clone)]
 pub enum Commands {
     /// Compare two single pages, with no crawl: the HTTP status, the final
-    /// URL after the redirects, the SEO metadata, and the main text (f0020).
-    /// A difference gives exit status 1.
+    /// URL after the redirects, the SEO metadata, the main text, and with
+    /// --screenshots their look in headless Chrome (f0020). A difference
+    /// gives exit status 1.
     Page {
         /// The URL of the old page, with http or https.
         #[clap(value_parser = parse_site_url)]
@@ -33,6 +34,8 @@ pub enum Commands {
         /// for a text that differs only a little.
         #[clap(long, value_name = "FILE")]
         content_diff: Option<PathBuf>,
+        #[clap(flatten)]
+        screenshots: super::screenshots::PageScreenshotArgs,
     },
     /// Crawl a site and print the URLs of its pages, one on each line, for a
     /// script (f0020).

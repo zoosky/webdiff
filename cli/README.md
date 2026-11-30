@@ -706,6 +706,8 @@ Chrome runs the scripts of the pages, so take screenshots of sites that you trus
 
 ```bash
 webdiff page <OLD> <NEW> [--map <RULE>]... [--format text|json|html] [--output <FILE>] [--content-diff <FILE>]
+             [--screenshots [--widths <PX,...>] [--hide <SELECTOR>]... [--visual-threshold <PERCENT>]
+             [--visual-diff <DIR>] [--chrome <PATH>] [--no-chrome-sandbox]]
 ```
 
 `webdiff page` fetches two single pages, with no crawl of their sites, and compares them (f0020):
@@ -717,6 +719,7 @@ webdiff page <OLD> <NEW> [--map <RULE>]... [--format text|json|html] [--output <
 | `content_type` | Both pages give a 2xx status, and only one of them is HTML, for example a page that became a PDF |
 | `seo` | A field of the SEO metadata differs, as in `webdiff site` (see [SEO metadata](#seo-metadata)). The canonical link of a page to itself is no difference. The other URLs of the old site go through the `--map` rules and the `map` of the project file |
 | `content` | The main text changed below the threshold of the project file (default 0.95), as in `webdiff site` (see [Page content](#page-content)) |
+| `visual` | With `--screenshots`: the screenshots at a width differ by more than the threshold (default 0.1 % of the pixels) |
 
 The metadata and the text are compared only when both pages give a 2xx status and HTML (a `Content-Type` with
 `html`). Two pages that are not HTML, for example two PDF files, are compared only by their status and their
@@ -726,7 +729,8 @@ redirect.
 |-------------|------|
 | 0 | The pages have no difference |
 | 1 | The pages have a difference |
-| 2 | A page cannot be fetched, or neither page gives a 2xx status. Then webdiff has no page to compare. The result is written first |
+| 2 | A page cannot be fetched, or Chrome cannot start for `--screenshots`. No result is written |
+| 2 | Neither page gives a 2xx status. Then webdiff has no page to compare. The result is written first |
 
 ```console
 $ webdiff page https://www.old.example/about.html https://www.new.example/about.html
@@ -741,8 +745,10 @@ Differences: 3.
 
 - `pages` has the URL, the final URL (`location`), the status, and the `content_type` of each page.
 - `differences` has one entry for each difference, with its `kind` (`status`, `redirect`, `content_type`, `seo`,
-  or `content`). An `seo` entry has `field`, `change`, `old_value`, and `new_value`. A `content` entry has
-  `score` and `threshold`. Two equal pages give an empty list.
+  `content`, or `visual`). Two equal pages give an empty list. The fields of some kinds:
+  - `seo`: `field`, `change`, `old_value`, and `new_value`.
+  - `content`: `score` and `threshold`.
+  - `visual`: `width`, `percent`, and `threshold_percent`.
 - `content` has the comparison of the texts. It is `null` when webdiff did not compare the texts. It also has a
   text that differs only a little. Its fields:
   - `score` and `threshold`.
@@ -754,6 +760,21 @@ Differences: 3.
 diff of the texts. `--content-diff FILE` writes only the diff of the texts as an HTML page. It also shows a text
 that differs only a little, as `webdiff site --content-diff` does for a site. `--output` and `--content-diff`
 must name two files.
+
+`--screenshots` compares full-page screenshots of the two pages in headless Chrome, at each width of `--widths`
+(default 375, 768, and 1280). Chrome or Chromium must be installed. Each page gets its own Chrome, with the
+access of its site, also its headers and its `basic_auth`.
+
+- A width with more than `--visual-threshold` percent different pixels is a `visual` difference.
+- `--hide` hides the elements of a CSS selector, for example a cookie banner. They keep their place.
+- `--visual-diff DIR` writes the images of each changed width: `NAME_WIDTH-old.png`, `NAME_WIDTH-new.png`, and
+  `NAME_WIDTH-diff.png`. NAME has the path of the old page and a hash of the two URLs, so several comparisons
+  can share a directory. The HTML report links to the images.
+- The JSON report has the object `visual`, in the form of the visual check of `webdiff site`.
+- webdiff takes the screenshots only when both pages give a 2xx status and HTML. Else `visual` is `null`.
+- A failed screenshot gives a width with no comparison, and a line on stderr. It is no difference.
+
+Chrome runs the scripts of the pages, so take screenshots of sites that you trust.
 
 The old page gets the settings of `sites.old` of the project file, and `--old-header` and `--old-cookie`. The
 new page gets those of `sites.new`, and `--header` and `--cookie`, as in `webdiff site`:

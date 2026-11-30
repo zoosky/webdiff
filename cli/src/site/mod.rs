@@ -19,6 +19,10 @@ pub struct SiteArgs<'a> {
     pub old: &'a Url,
     /// The start URL of the new site.
     pub new: &'a Url,
+    /// The snapshot of the old site, from `snapshot:DIR` (f0013).
+    pub old_snapshot: Option<&'a std::path::Path>,
+    /// The snapshot of the new site, from `snapshot:DIR` (f0013).
+    pub new_snapshot: Option<&'a std::path::Path>,
     /// The mapping rules, in order.
     pub rules: &'a [MapRule],
     /// True when `/blog/` and `/blog` are different pages.
@@ -111,6 +115,30 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     .on_notice(crawl::print_site_notice);
     if let Some(threshold) = args.content_threshold {
         check = check.with_content_threshold(threshold);
+    }
+    // A snapshot replaces the crawl of its site (f0013).
+    let read = |dir: &std::path::Path| {
+        site::snapshot::Snapshot::read(dir).map_err(|error| crawl::error_message(&error))
+    };
+    if let Some(dir) = args.old_snapshot {
+        let snapshot = read(dir)?;
+        eprintln!(
+            "webdiff: the old site is the snapshot {} of {}, from {}.",
+            dir.display(),
+            shown(snapshot.start()),
+            snapshot.created()
+        );
+        check = check.with_old_snapshot(snapshot);
+    }
+    if let Some(dir) = args.new_snapshot {
+        let snapshot = read(dir)?;
+        eprintln!(
+            "webdiff: the new site is the snapshot {} of {}, from {}. The link check sends no request.",
+            dir.display(),
+            shown(snapshot.start()),
+            snapshot.created()
+        );
+        check = check.with_new_snapshot(snapshot);
     }
     let report = check
         .run()

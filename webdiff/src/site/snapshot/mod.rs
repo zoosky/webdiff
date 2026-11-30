@@ -1,0 +1,248 @@
+//! A crawl saved as a directory, the snapshot of a site (f0013).
+//!
+//! A comparison needs two sites. After the cutover, the old site is gone,
+//! and a regression check compares a site with an earlier state of itself.
+//! So [`Snapshot::take`] saves the crawl of a site, and [`Check`] can use it
+//! in place of a live site ([`Check::with_old_snapshot`],
+//! [`Check::with_new_snapshot`]). The comparison then gives the same report
+//! as with the live site at the time of the snapshot.
+//!
+//! A snapshot is a directory:
+//!
+//! - `manifest.json`: the schema version, the version of webdiff, the time,
+//!   the crawl settings, and each page with its file.
+//! - `pages/<slug>_<hash>.json`: one file for each requested URL, with its
+//!   status, its redirect, its SEO metadata, its main text, and its links
+//!   and assets.
+//! - `robots.txt` and `sitemap.json`, when the site has them.
+//!
+//! The pages are sorted, so two snapshots of the same content are the same,
+//! byte for byte, except for the time in the manifest. git and a diff tool
+//! show the changes between two snapshots.
+//!
+//! # Example
+//!
+//! ```no_run
+//! use webdiff::site::snapshot::Snapshot;
+//! use webdiff::site::{Check, Options, Site};
+//! use webdiff::url::Url;
+//!
+//! # async fn run() -> webdiff::Result<()> {
+//! let old = Site::new(Url::parse("https://www.old.example/").unwrap());
+//! Snapshot::take(old).run().await?.write("old-2026-11-30".as_ref())?;
+//!
+//! // After the cutover:
+//! let snapshot = Snapshot::read("old-2026-11-30".as_ref())?;
+//! let new = Site::new(Url::parse("https://www.new.example/").unwrap());
+//! let report = Check::new(snapshot.site(), new, Options::default())
+//!     .with_old_snapshot(snapshot)
+//!     .run()
+//!     .await?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! [`Check`]: super::Check
+//! [`Check::with_old_snapshot`]: super::Check::with_old_snapshot
+//! [`Check::with_new_snapshot`]: super::Check::with_new_snapshot
+
+mod convert;
+mod names;
+mod record;
+
+use std::fmt;
+use std::path::Path;
+
+use url::Url;
+
+use super::files::{self, Files};
+use super::{Notice, Notify, Site, crawled};
+use crate::Error;
+use crate::crawl::{self, Crawl, Crawler};
+use crate::inventory::{CrawledPage, Inventory};
+use crate::utils::shown;
+
+/// The schema version of a snapshot. Change it when a field changes its
+/// meaning, or when a field goes away.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// The crawl of a site, saved for a later comparison. Its `Debug` form gives
+/// the start URL, the time, and the number of pages.
+pub struct Snapshot {
+    /// The start URL, with no credentials.
+    start: Url,
+    /// The time of the snapshot, RFC 3339 in UTC.
+    created: String,
+    /// The `User-Agent` of the crawl.
+    user_agent: String,
+    /// True when the crawl respected `robots.txt`.
+    respect_robots: bool,
+    /// The page limit of the crawl.
+    limit: Option<u32>,
+    /// The crawl.
+    crawl: Crawl,
+    /// `robots.txt` and the sitemap.
+    files: Files,
+}
+
+impl fmt::Debug for Snapshot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Snapshot")
+            .field("start", &shown(&self.start))
+            .field("created", &self.created)
+            .field("pages", &self.crawl.pages.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// A snapshot that is ready to start ([`Snapshot::take`]).
+pub struct Take {
+    site: Site,
+    #[cfg(feature = "content")]
+    selectors: crate::content::Selectors,
+    notify: Notify,
+}
+
+impl Take {
+    /// The selectors of the main text of the pages (f0010). The default is
+    /// the `main` element.
+    #[cfg(feature = "content")]
+    pub fn with_selectors(mut self, selectors: crate::content::Selectors) -> Self {
+        self.selectors = selectors;
+        self
+    }
+
+    /// Gives each notice of the crawl and of the files to `callback`.
+    pub fn on_notice(mut self, callback: impl Fn(&Notice) + Send + Sync + 'static) -> Self {
+        self.notify = Notify(Some(std::sync::Arc::new(callback)));
+        self
+    }
+
+    /// Crawls the site, with the SEO metadata, the main text, and the links
+    /// and assets of each page, and reads its `robots.txt` and its sitemap,
+    /// as [`Check::run`](super::Check::run) does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::NotStarted`] when the crawl cannot start, and
+    /// [`Error::NoPage`] when it finds no page with a 2xx status on the
+    /// origin of the site.
+    pub async fn run(self) -> Result<Snapshot, Error> {
+        let Self {
+            site,
+            #[cfg(feature = "content")]
+            selectors,
+            notify,
+        } = self;
+        let crawl_notify = notify.clone();
+        let crawler = Crawler::new(site.start.as_str(), &site.options)?
+            .with_metadata()
+            .with_links()
+            .on_notice(move |notice| crawl_notify.send(Notice::Crawl(notice.clone())));
+        #[cfg(feature = "content")]
+        let crawler = crawler.with_content(selectors);
+        let crawl = crawler.run().await;
+        let inventory = Inventory::new(&site.start, crawl.pages.clone());
+        if !inventory.pages().iter().any(CrawledPage::is_success) {
+            return match crawled(&site, crawl) {
+                Err(error) => Err(error),
+                Ok(_) => Err(Error::NoPage {
+                    url: shown(&site.start),
+                    reason: "the crawl found no page".to_owned(),
+                    hint: None,
+                }),
+            };
+        }
+        let files = files::read(&site.start, inventory.origin(), &site.options, &notify).await;
+        let mut start = site.start.clone();
+        // These calls fail only for a URL that cannot have credentials.
+        let _ = start.set_username("");
+        let _ = start.set_password(None);
+        Ok(Snapshot {
+            start,
+            created: names::now(),
+            user_agent: site.options.user_agent.clone(),
+            respect_robots: site.options.respect_robots,
+            limit: site.options.limit,
+            crawl,
+            files,
+        })
+    }
+}
+
+impl Snapshot {
+    /// The snapshot of `site`, with its crawl options. Start it with
+    /// [`Take::run`].
+    pub fn take(site: Site) -> Take {
+        Take {
+            site,
+            #[cfg(feature = "content")]
+            selectors: crate::content::Selectors::default(),
+            notify: Notify::default(),
+        }
+    }
+
+    /// The start URL of the crawl, with no credentials.
+    pub fn start(&self) -> &Url {
+        &self.start
+    }
+
+    /// The time of the snapshot, RFC 3339 in UTC, for example
+    /// `2026-11-30T14:05:09Z`.
+    pub fn created(&self) -> &str {
+        &self.created
+    }
+
+    /// The number of requested URLs of the crawl.
+    pub fn pages(&self) -> usize {
+        self.crawl.pages.len()
+    }
+
+    /// The site of the snapshot for a [`Check`](super::Check): its start
+    /// URL, and the crawl settings that the comparison reads (the user
+    /// agent, the respect for `robots.txt`, and the limit).
+    pub fn site(&self) -> Site {
+        Site {
+            start: self.start.clone(),
+            options: crawl::Options {
+                user_agent: self.user_agent.clone(),
+                respect_robots: self.respect_robots,
+                limit: self.limit,
+                ..crawl::Options::default()
+            },
+        }
+    }
+
+    /// The crawl and the files, for a comparison.
+    pub(super) fn into_parts(self) -> (Crawl, Files) {
+        (self.crawl, self.files)
+    }
+
+    /// Writes the snapshot into the directory `dir`. The directory must not
+    /// exist, be empty, or hold a snapshot: then the new snapshot replaces
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Snapshot`] for a directory with other files, and
+    /// when a file cannot be written.
+    pub fn write(&self, dir: &Path) -> Result<(), Error> {
+        convert::write(self, dir).map_err(|reason| Error::Snapshot {
+            path: dir.display().to_string(),
+            reason,
+        })
+    }
+
+    /// Reads the snapshot in the directory `dir`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Snapshot`] when a file cannot be read or is not
+    /// valid, and for an other schema version than [`SCHEMA_VERSION`].
+    pub fn read(dir: &Path) -> Result<Self, Error> {
+        convert::read(dir).map_err(|reason| Error::Snapshot {
+            path: dir.display().to_string(),
+            reason,
+        })
+    }
+}

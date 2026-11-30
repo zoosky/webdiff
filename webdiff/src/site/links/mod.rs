@@ -153,6 +153,9 @@ pub(super) struct Input<'a> {
     pub staging_hosts: &'a [String],
     /// True to request also the URLs on other hosts.
     pub external: bool,
+    /// False when the new site comes from a snapshot: then the check sends
+    /// no request, and a URL with no status of the crawl is unchecked.
+    pub live: bool,
     /// The normalizer of the comparison.
     pub normalizer: &'a Normalizer,
 }
@@ -294,7 +297,11 @@ pub(super) async fn check(input: &Input<'_>, notify: &Notify) -> Results {
             requests.push((*url).clone());
         }
     }
-    let fetched = fetch::statuses(requests, input.site, origin, notify).await;
+    let fetched = if input.live {
+        fetch::statuses(requests, input.site, origin, notify).await
+    } else {
+        Vec::new()
+    };
     results.requested = fetched.len();
     statuses.extend(fetched);
 
@@ -319,7 +326,7 @@ pub(super) async fn check(input: &Input<'_>, notify: &Notify) -> Results {
         };
         problems.push(problem(result, url, target, status, detail, target.pages()));
     }
-    if input.external {
+    if input.external && input.live {
         let others: Vec<(&Url, &Target)> = targets
             .iter()
             .filter(|(url, _)| url.origin() != origin.origin())
@@ -370,6 +377,7 @@ mod tests {
             references: &references,
             staging_hosts: &staging,
             external: false,
+            live: true,
             normalizer: &Normalizer::new(),
         })
     }

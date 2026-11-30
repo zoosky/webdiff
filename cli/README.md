@@ -552,6 +552,44 @@ Some settings of the crawl cannot go into the plan. A message on stderr names ea
 
 When the crawl stops at `--limit`, a message says that the plan is partial.
 
+## Save a snapshot
+
+After the cutover, the old site is gone. A regression check compares a site with an earlier state of itself. So
+`webdiff snapshot` saves the crawl of a site into a directory, and `webdiff site` reads it in place of a live
+site (f0013):
+
+```bash
+webdiff snapshot https://www.old.example/ --output old-2026-11-30
+# Later, after the cutover:
+webdiff site snapshot:old-2026-11-30 https://www.new.example/ --map /de/produkte/=/de/products/
+```
+
+| Option | Effect |
+|--------|--------|
+| `--output <DIR>` | The directory of the snapshot. It must be new or empty, or hold a snapshot, which the new one replaces |
+| `--site <old\|new>` | The site of the project file: the default URL, the crawl settings, and the content selectors. The default is `old` |
+
+The crawl options apply, as for `webdiff site`. The snapshot has the same crawl as a comparison: the status and
+the redirect of each URL, the SEO metadata, the main text, the links and the assets, `robots.txt`, and the
+sitemap. A comparison with the snapshot gives the same report as the comparison with the live site at the time
+of the snapshot.
+
+The directory has these files. git and a diff tool show the changes between two snapshots:
+
+- `manifest.json`: the schema version, the version of webdiff, the time (`created`, in UTC), the crawl
+  settings, and each page with its file.
+- `pages/<slug>_<hash>.json`, for example `pages/de-produkte_3fa2c1d4.json`: one file for each requested URL.
+  The slug comes from the path, and the hash keeps two URLs apart that give one slug.
+- `robots.txt` and `sitemap.json`, when the site has them.
+
+Two snapshots of the same content are the same, byte for byte, except for `created`. A snapshot keeps no
+credentials: no password of a URL, no header, and no cookie.
+
+`snapshot:DIR` can be the old site or the new site of `webdiff site`. The path is relative to the working
+directory. With a snapshot of the new site, the link check sends no request, because the site can be gone. Its
+assets then count as `unchecked`. The text, the crawl settings, and the selectors of a snapshot are those of the
+time of the snapshot.
+
 ## Project file
 
 A migration check has many inputs. `webdiff.yml` holds them, so a team can commit the check next to its

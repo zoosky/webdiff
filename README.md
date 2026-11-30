@@ -66,6 +66,12 @@ See [`cli/README.md`](cli/README.md#check-the-redirects-of-the-old-urls).
 one request for each page, with no secret in the plan. See
 [`cli/README.md`](cli/README.md#write-a-load-test-plan).
 
+## Save a site as a snapshot
+
+`webdiff snapshot` saves the crawl of a site into a directory. `webdiff site snapshot:DIR https://www.new.example/`
+then compares the new site with it, for example after the cutover, when the old site is gone. See
+[`cli/README.md`](cli/README.md#save-a-snapshot).
+
 ## Describe a check in a project file
 
 `webdiff init` writes `webdiff.yml`, a YAML file with the sites, the mapping rules, the crawl settings, and

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- `webdiff snapshot` saves the crawl of a site into a directory, and `webdiff site` reads it in place of a
+  live site: `webdiff site snapshot:DIR NEW` (f0013, step 1).
+  - The snapshot has the status and the redirect of each URL, the SEO metadata, the main text, the links and
+    the assets, `robots.txt`, and the sitemap. The comparison gives the same report as with the live site.
+  - The directory has `manifest.json` and one file for each page, `pages/<slug>_<hash>.json`. Two snapshots of
+    the same content differ only in the time of the manifest.
+  - A snapshot keeps no credentials. With a snapshot of the new site, the link check sends no request.
+  - The library has `site::snapshot::Snapshot`, and `Check::with_old_snapshot` and `with_new_snapshot`.
+
 ## 0.2.0 - 2026-11-30
 
 ### Added

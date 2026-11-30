@@ -44,10 +44,36 @@ pub(super) struct Files {
     /// site with no file (4xx) allows each path, so it has empty rules. A
     /// 5xx status disallows each path (RFC 9309).
     pub robots: Option<Robots>,
+    /// `robots.txt` as the read gave it, or `None` when it cannot be read. A
+    /// snapshot keeps it (f0013).
+    pub robots_file: Option<File>,
     /// The sitemap.
     pub sitemap: Sitemap,
     /// The URL of the sitemap.
     pub sitemap_url: Option<Url>,
+}
+
+impl Files {
+    /// The files of a site, with the rules of `robots_file`: a file with no
+    /// rule allows each path, a 4xx status too, and a 5xx status disallows
+    /// each path (RFC 9309).
+    pub(super) fn new(
+        robots_file: Option<File>,
+        sitemap: Sitemap,
+        sitemap_url: Option<Url>,
+    ) -> Self {
+        let robots = robots_file.as_ref().map(|file| match file {
+            File::Text(text) => Robots::parse(text),
+            File::NotFound(_) => Robots::default(),
+            File::Unavailable(_) => Robots::disallow_all(),
+        });
+        Self {
+            robots,
+            robots_file,
+            sitemap,
+            sitemap_url,
+        }
+    }
 }
 
 /// The files of the site at `start`, the URL that the user gave. `origin` is
@@ -80,14 +106,14 @@ pub(super) async fn read(start: &Url, origin: &Url, options: &Options, notify: &
         sitemap::listing(&sitemap_url, start, &fetch, &exclude)
     );
     let robots = match robots {
-        Ok(File::Text(text)) => Some(Robots::parse(&text)),
-        Ok(File::NotFound(_)) => Some(Robots::default()),
-        Ok(File::Unavailable(status)) => {
-            notify.send(Notice::RobotsUnavailable {
-                url: shown(&robots_url),
-                status,
-            });
-            Some(Robots::disallow_all())
+        Ok(file) => {
+            if let File::Unavailable(status) = file {
+                notify.send(Notice::RobotsUnavailable {
+                    url: shown(&robots_url),
+                    status,
+                });
+            }
+            Some(file)
         }
         Err(error) => {
             notify.send(Notice::RobotsUnreadable {
@@ -106,11 +132,7 @@ pub(super) async fn read(start: &Url, origin: &Url, options: &Options, notify: &
             Sitemap::Unknown
         }
     };
-    Files {
-        robots,
-        sitemap,
-        sitemap_url: Some(sitemap_url),
-    }
+    Files::new(robots, sitemap, Some(sitemap_url))
 }
 
 /// One site for the comparison of the files: its files, its inventory, and

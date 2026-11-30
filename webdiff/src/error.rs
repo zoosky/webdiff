@@ -87,6 +87,17 @@ pub enum Error {
         /// The reason.
         reason: &'static str,
     },
+    /// A snapshot cannot be written or read (f0013), for example a
+    /// directory that is not a snapshot, a file that is not valid, or an
+    /// other schema version.
+    #[cfg(all(feature = "crawl", feature = "seo"))]
+    #[error("the snapshot {path}: {reason}")]
+    Snapshot {
+        /// The directory of the snapshot.
+        path: String,
+        /// The reason.
+        reason: String,
+    },
     /// A template of an HTML page does not render (see
     /// [`site::Report::content_html`](crate::site::Report::content_html)).
     /// This is a defect of webdiff, not of the sites.

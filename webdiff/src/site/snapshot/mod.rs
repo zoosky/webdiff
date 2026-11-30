@@ -204,6 +204,24 @@ impl Snapshot {
         self.crawl.pages.len()
     }
 
+    /// The pages of the snapshot with a 2xx status on the origin where its
+    /// crawl landed: their locations, in the order of the requested URLs.
+    /// The redirect check after the cutover uses them as the old URLs
+    /// (`redirects::Source::Snapshot`).
+    pub fn found_pages(&self) -> Vec<Url> {
+        let inventory = Inventory::new(&self.start, self.crawl.pages.clone());
+        let mut pages: Vec<&CrawledPage> = inventory
+            .pages()
+            .iter()
+            .filter(|page| page.is_success())
+            .collect();
+        pages.sort_by(|a, b| a.url.as_str().cmp(b.url.as_str()));
+        pages
+            .into_iter()
+            .map(|page| page.location().clone())
+            .collect()
+    }
+
     /// The site of the snapshot for a [`Check`](super::Check): its start
     /// URL, and the crawl settings that the comparison reads (the user
     /// agent, the respect for `robots.txt`, and the limit).

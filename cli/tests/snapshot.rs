@@ -213,3 +213,98 @@ fn a_snapshot_directory_keeps_each_character_of_its_name() {
         report(&old.url_for("/"), &new.url_for("/"))
     );
 }
+
+/// The JSON report of `webdiff redirects --from FROM --host HOST`.
+fn redirects(from: &str, host: &str, extra: &[&str]) -> Value {
+    let mut args = vec![
+        "redirects",
+        "--from",
+        from,
+        "--host",
+        host,
+        "--format",
+        "json",
+        "--fail-on",
+        "none",
+    ];
+    args.extend_from_slice(extra);
+    let output = webdiff(&args);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn the_redirect_check_reads_the_old_urls_from_a_snapshot() {
+    let old = FixtureServer::start("site-a").unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old");
+    let output = webdiff(&[
+        "snapshot",
+        &old.url_for("/"),
+        "--output",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let rules = ["--map", "/de/produkte/=/de/products/"];
+
+    let live = redirects(&old.url_for("/"), &new.url(), &rules);
+    // After the cutover, the old site is gone: no request goes to it.
+    let requests = old.requests().len();
+    let saved = redirects(&format!("snapshot:{}", path.display()), &new.url(), &rules);
+
+    assert_eq!(old.requests().len(), requests);
+    // The report keeps the order of the source: the crawl order of the
+    // live site, and the URL order of the snapshot.
+    let sorted = |report: &Value| {
+        let mut results = report["results"].as_array().unwrap().clone();
+        results.sort_by(|a, b| a["old"].as_str().cmp(&b["old"].as_str()));
+        results
+    };
+    assert_eq!(sorted(&saved), sorted(&live));
+    assert_eq!(saved["summary"], live["summary"]);
+    assert_eq!(
+        saved["source"],
+        format!("snapshot:{}", path.display()).as_str()
+    );
+}
+
+#[test]
+fn the_project_file_names_a_snapshot_as_the_source() {
+    let old = FixtureServer::start("site-a").unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let output = webdiff(&[
+        "snapshot",
+        &old.url_for("/"),
+        "--output",
+        dir.path().join("old").to_str().unwrap(),
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let file = dir.path().join("webdiff.yml");
+    std::fs::write(
+        &file,
+        format!(
+            "redirects:\n  from: snapshot:old\n  host: {}\n  fail_on: [none]\n",
+            new.url()
+        ),
+    )
+    .unwrap();
+
+    let output = webdiff(&[
+        "--config",
+        file.to_str().unwrap(),
+        "redirects",
+        "--format",
+        "json",
+    ]);
+
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report["summary"]["urls"].as_u64().unwrap() > 5, "{report}");
+
+    // A path out of the directory of the project file is an error.
+    std::fs::write(&file, "redirects:\n  from: snapshot:../old\n").unwrap();
+    let output = webdiff(&["--config", file.to_str().unwrap(), "redirects"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+}

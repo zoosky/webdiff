@@ -57,7 +57,7 @@ have permission to test.
 ## Check the redirects of the old URLs
 
 `webdiff redirects` sends the path of each old URL to a host, follows the redirect chain, and checks that it
-ends at the new page with a permanent redirect. The old URLs come from a sitemap, a crawl, or a text file.
+ends at the new page with a permanent redirect. The old URLs come from a sitemap, a crawl, a snapshot, or a text file.
 See [`cli/README.md`](cli/README.md#check-the-redirects-of-the-old-urls).
 
 ## Write a load test plan

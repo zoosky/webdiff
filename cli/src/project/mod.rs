@@ -226,9 +226,14 @@ pub fn load(path: &Path) -> Result<Project, String> {
         && !from.starts_with("http://")
         && !from.starts_with("https://")
     {
-        let path = dir.join(from);
+        // A snapshot keeps its prefix (f0013).
+        let (prefix, relative) = match from.strip_prefix("snapshot:") {
+            Some(dir) => ("snapshot:", dir),
+            None => ("", from.as_str()),
+        };
+        let path = dir.join(relative);
         project.check_output(&path)?;
-        project.redirects.from = Some(path.display().to_string());
+        project.redirects.from = Some(format!("{prefix}{}", path.display()));
     }
     Ok(project)
 }

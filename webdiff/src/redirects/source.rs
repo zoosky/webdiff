@@ -1,8 +1,8 @@
 //! The list of old URLs of a redirect check (f0005).
 //!
-//! [`Source::of`] names the list by its form: a sitemap, a site to crawl, or
-//! a text file with one URL on each line. A program can also give the URLs
-//! ([`Source::Urls`]).
+//! [`Source::of`] names the list by its form: a sitemap, a site to crawl, a
+//! snapshot (with the feature `seo`), or a text file with one URL on each
+//! line. A program can also give the URLs ([`Source::Urls`]).
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -32,13 +32,24 @@ pub enum Source {
     File(PathBuf),
     /// The URLs, in their order.
     Urls(Vec<Url>),
+    /// The directory of a snapshot of `webdiff snapshot` (f0013): `from` is
+    /// `snapshot:DIR`. After the cutover, the old site is gone, so the check
+    /// uses the pages of the snapshot on its origin with a 2xx status, as
+    /// for [`Source::Crawl`], with no request to the old site.
+    #[cfg(feature = "seo")]
+    Snapshot(PathBuf),
 }
 
 impl Source {
-    /// The source that `from` names, by its form. A text that is not an
-    /// `http` or `https` URL is a path, also a Windows path such as
+    /// The source that `from` names, by its form. `snapshot:DIR` is a
+    /// snapshot, with the path as it is written. An other text that is not
+    /// an `http` or `https` URL is a path, also a Windows path such as
     /// `C:\urls.txt`, which parses as a URL with the scheme `c`.
     pub fn of(from: &str) -> Self {
+        #[cfg(feature = "seo")]
+        if let Some(dir) = from.strip_prefix("snapshot:").filter(|dir| !dir.is_empty()) {
+            return Self::Snapshot(PathBuf::from(dir));
+        }
         match Url::parse(from) {
             Ok(url) if matches!(url.scheme(), "http" | "https") => {
                 if url.path().to_ascii_lowercase().ends_with(".xml") {
@@ -57,6 +68,8 @@ impl Source {
             Self::File(path) => path.display().to_string(),
             Self::Sitemap(url) | Self::Crawl(url) => shown(url),
             Self::Urls(_) => "the list".to_owned(),
+            #[cfg(feature = "seo")]
+            Self::Snapshot(dir) => format!("snapshot:{}", dir.display()),
         }
     }
 
@@ -125,6 +138,8 @@ pub(super) async fn old_urls(
             sitemap::urls(url, url, &fetch, &exclude).await?
         }
         Source::Crawl(url) => from_crawl(url, options(url), notify).await?,
+        #[cfg(feature = "seo")]
+        Source::Snapshot(dir) => crate::site::snapshot::Snapshot::read(dir)?.found_pages(),
     };
     let mut seen = HashSet::new();
     let unique: Vec<Url> = urls
@@ -226,6 +241,12 @@ mod tests {
             Source::Crawl(url("https://www.old.example/"))
         );
         assert_eq!(Source::of("urls.txt"), Source::File("urls.txt".into()));
+        // The path of a snapshot stays as it is written (f0013).
+        #[cfg(feature = "seo")]
+        assert_eq!(
+            Source::of("snapshot:./old #1"),
+            Source::Snapshot("./old #1".into())
+        );
         assert_eq!(
             Source::of(r"C:\lists\urls.txt"),
             Source::File(r"C:\lists\urls.txt".into())

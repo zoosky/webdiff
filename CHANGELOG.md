@@ -12,6 +12,15 @@
     the same content differ only in the time of the manifest.
   - A snapshot keeps no credentials. With a snapshot of the new site, the link check sends no request.
   - The library has `site::snapshot::Snapshot`, and `Check::with_old_snapshot` and `with_new_snapshot`.
+- `webdiff redirects --from snapshot:DIR` reads the old URLs from a snapshot (f0013, step 2).
+  - After the cutover, the old site is gone, and the check sends it no request. `--exclude` and `--include`
+    apply to the URLs of the snapshot, as to a crawl.
+  - The project file accepts `redirects.from: snapshot:DIR`, relative to its directory. The real path must
+    stay in that directory, also through a symbolic link.
+  - The library has `redirects::Source::Snapshot`, a new variant of the enum, `Snapshot::found_pages`, and
+    `Snapshot::info`, which reads only the manifest.
+  - A source that starts with `snapshot:` is always a snapshot. A text file with such a name needs a path
+    such as `./snapshot:urls.txt`.
 
 ## 0.2.0 - 2026-11-30
 

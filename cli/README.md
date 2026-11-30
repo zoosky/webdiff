@@ -460,6 +460,7 @@ chain must end at the old URL with the `--map` rules, on the origin of `--target
 |----------|--------|
 | An `http` or `https` URL that ends with `.xml` | A sitemap. A sitemap index gives the URLs of up to 50 sitemaps |
 | An other `http` or `https` URL | A crawl of that site, with the global crawl options. The source is its pages with a 2xx status |
+| `snapshot:DIR` | A snapshot of `webdiff snapshot` (see [Save a snapshot](#save-a-snapshot)): each page of it with a 2xx status, in the order of its URLs. `--exclude` and `--include` apply to them, as to a crawl. After the cutover, the old site is gone, and the check sends it no request. A line on stderr names the snapshot and its time |
 | A path | A text file with one URL on each line. An empty line and a line that starts with `#` do not count |
 
 Each URL gets one result, the worst that applies:
@@ -657,7 +658,7 @@ redirects:
 | `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` and `include` (lists of regular expressions), `accept_invalid_certs`, `concurrency`, `user_agent`, `ignore_robots`, `from_sitemap`, `headers` (a mapping of names to values), `cookie` (a list), and `resolve` (a list), as the global options. A value of `headers` or `cookie` can have a placeholder `${NAME}` |
 | `content` | `threshold`: the score below which a page pair is `changed`, from 0 to 1. The default is 0.95 |
 | `site` | `strict_trailing_slash`, `format`, `output`, `content_diff`, `fail_on`, `staging_hosts` (a list, as `--staging-host`), and `check_external`, as the options of `site`. A path of `output` and `content_diff` is relative to the directory of the project file, and it must stay in it |
-| `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. A `host` on the origin of `sites.new` gets its `basic_auth` |
+| `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. `from` can be `snapshot:DIR`, with `DIR` relative to the directory of the project file. A `host` on the origin of `sites.new` gets its `basic_auth` |
 
 The `crawl` section of a site, for example `sites.old.crawl`, overrides the `crawl` section for that site, key
 by key. A header of it overrides the header with the same name. The credentials of the `crawl` section, a

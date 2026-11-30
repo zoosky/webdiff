@@ -1,7 +1,7 @@
 ---
 title: 'F0013: Save a crawl as a baseline'
 alias: f0013
-state: in_progress
+state: done
 priority: p3
 complexity: medium
 dependencies: [f0004, f0006]
@@ -17,7 +17,7 @@ uid: 01a21f0e-67c1-7776-a8de-5024c45ef2ee
 
 # F0013: Save a crawl as a baseline
 
-**Status:** In Progress. Step 1 (`webdiff snapshot`, and `snapshot:DIR` in `webdiff site`) is done (PR #59).
+**Status:** Done. Step 1 (`webdiff snapshot`, and `snapshot:DIR` in `webdiff site`) is in PR #59, and step 2 (`webdiff redirects --from snapshot:DIR`) is in PR #60.
 **Priority:** P3
 **Dependencies:** f0004, f0006
 
@@ -96,6 +96,33 @@ The user decided on 2026-11-30:
   - The path of `snapshot:DIR` stays as the user wrote it: the parser
     percent-encodes it, so `#`, `?`, and `%` are no URL syntax.
   - A snapshot side gets no settings and no notices of the project file.
+
+## Step 2: the redirect check
+
+- `redirects::Source::Snapshot` (`Source::of("snapshot:DIR")`, with the
+  feature `seo`) gives the old URLs of a snapshot: `Snapshot::found_pages`,
+  the locations of its pages with a 2xx status on its origin, in the order
+  of their URLs. The check sends no request to the old site.
+- `webdiff redirects --from snapshot:DIR`, and `redirects.from:
+  snapshot:DIR` in the project file. The path of the file has the limits of
+  an output path, and it is relative to the directory of the file.
+- The results equal those of the live old site, in an other order: the
+  report keeps the order of its source, the crawl order of a live site, and
+  the URL order of a snapshot.
+- `--exclude` and `--include` of the old site apply to the URLs of a
+  snapshot, as to a crawl. The read runs in `spawn_blocking`. A source that
+  starts with `snapshot:` is a snapshot in each build; with no feature
+  `seo`, its read is an error.
+- A project file cannot reach a snapshot outside its directory: the real
+  path of the directory (`Project::check_inside`) must stay in it, also with
+  a trailing `/`, which makes `lstat` follow a link. A link in place of
+  `pages` is an error of the read.
+- The CLI prints a line with the snapshot and its time
+  (`Snapshot::info`), and gives a snapshot source no settings and no
+  notices of `sites.old`.
+- The proposal also asks for the read of an older `schema_version`, or a
+  message that names the two versions. Only the version 1 exists, and
+  `Snapshot::read` refuses an other version with such a message (step 1).
 
 ## Acceptance criteria
 

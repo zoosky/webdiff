@@ -287,6 +287,25 @@ fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String>
     write_new(path, json.as_bytes())
 }
 
+/// The start URL, the time, and the number of pages of the snapshot in
+/// `dir`, from its manifest only.
+pub(super) fn info(dir: &Path) -> Result<(Url, String, usize), String> {
+    let version: Version = read_json(&dir.join(MANIFEST))?;
+    if version.schema_version != SCHEMA_VERSION {
+        return Err(format!(
+            "it has the schema version {}, and webdiff {} reads the version {SCHEMA_VERSION}",
+            version.schema_version,
+            env!("CARGO_PKG_VERSION")
+        ));
+    }
+    let manifest: Manifest = read_json(&dir.join(MANIFEST))?;
+    Ok((
+        parse_url(&manifest.start)?,
+        manifest.created,
+        manifest.pages.len(),
+    ))
+}
+
 /// Reads the snapshot in `dir`, or gives the reason why it cannot.
 pub(super) fn read(dir: &Path) -> Result<Snapshot, String> {
     let version: Version = read_json(&dir.join(MANIFEST))?;
@@ -299,6 +318,13 @@ pub(super) fn read(dir: &Path) -> Result<Snapshot, String> {
     }
     let manifest: Manifest = read_json(&dir.join(MANIFEST))?;
     let start = parse_url(&manifest.start)?;
+    // A link in place of `pages` would read files outside the snapshot.
+    match fs::symlink_metadata(dir.join(PAGES)) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => return Err(format!("{PAGES} is not a directory")),
+        Err(_) if manifest.pages.is_empty() => {}
+        Err(error) => return Err(format!("{PAGES}: {error}")),
+    }
     let mut crawl = Crawl::default();
     for entry in &manifest.pages {
         let record: PageRecord = read_json(&dir.join(PAGES).join(plain_name(&entry.file)?))?;

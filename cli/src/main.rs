@@ -239,16 +239,20 @@ async fn main() -> ExitCode {
                 .is_none_or(|source| source.origin() == host.origin());
             if unused && (!cli.old_headers.is_empty() || !cli.old_cookies.is_empty()) {
                 eprintln!(
-                    "webdiff: --old-header and --old-cookie have no effect: the source of the old URLs is a file, or it is on the origin of --host."
+                    "webdiff: --old-header and --old-cookie have no effect: the source of the old URLs is a file or a snapshot, or it is on the origin of --host."
                 );
             }
+            // A snapshot sends no request, so the settings of `sites.old` and
+            // their notices do not count (f0013).
+            let source_site = if from.starts_with("snapshot:") {
+                (None, None)
+            } else {
+                (Some(project::Site::Old), source.as_ref())
+            };
             let options = match site_options(
                 &project,
                 &cli,
-                &[
-                    (Some(project::Site::Old), source.as_ref()),
-                    (Some(project::Site::New), Some(&host)),
-                ],
+                &[source_site, (Some(project::Site::New), Some(&host))],
             ) {
                 Ok(options) => options,
                 Err(message) => {

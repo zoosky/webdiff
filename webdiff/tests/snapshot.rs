@@ -196,6 +196,17 @@ async fn a_symbolic_link_in_a_snapshot_is_never_followed() {
         error.to_string().contains("is not a regular file"),
         "{error}"
     );
+
+    // A link in place of `pages` is an error of the read too.
+    let third = dir.path().join("third");
+    snapshot.write(&third).unwrap();
+    std::fs::rename(third.join("pages"), dir.path().join("pages-elsewhere")).unwrap();
+    symlink(dir.path().join("pages-elsewhere"), third.join("pages")).unwrap();
+    let error = Snapshot::read(&third).unwrap_err();
+    assert!(
+        error.to_string().contains("pages is not a directory"),
+        "{error}"
+    );
 }
 
 #[tokio::test]

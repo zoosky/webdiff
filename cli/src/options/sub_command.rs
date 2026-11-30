@@ -87,8 +87,9 @@ pub enum Commands {
     /// or ok.
     Redirects {
         /// The old URLs: a sitemap (an http or https URL that ends with
-        /// `.xml`), a site to crawl (an other http or https URL), or a text
-        /// file with one URL on each line.
+        /// `.xml`), a site to crawl (an other http or https URL), a snapshot
+        /// of `webdiff snapshot` (`snapshot:DIR`), or a text file with one
+        /// URL on each line.
         /// The default is `redirects.from` of the project file, else a crawl
         /// of `sites.old`.
         #[clap(long, value_name = "SOURCE")]

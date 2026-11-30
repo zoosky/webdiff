@@ -60,9 +60,9 @@ The user decided on 2026-11-30:
   GitHub release with no login.
 - **Tooling.** dist (cargo-dist), as in yqr. It generates the release
   workflow, and pushes the formula to the tap.
-- **Release.** Version 0.2.0 with the binaries and the formula. The
-  crates.io publish comes in a later release, because a publish cannot be
-  undone.
+- **Release.** Version 0.2.0 with the binaries and the formula. Later on
+  2026-11-30, the user decided to publish 0.2.0 to crates.io too, after
+  the merge of the release PR and the tag.
 - **Package.** The CLI package has the name `webdiff_cli` now, because dist
   names the release archives after the package. The rename publishes
   nothing.
@@ -107,10 +107,14 @@ The user decided on 2026-11-30:
   `HOMEBREW_TAP_TOKEN`. The install section of `README.md` comes with the
   release PR of 0.2.0, because its commands work only after that release.
 
-## Step 2: crates.io
+## Step 2: the release of 0.2.0, and crates.io
 
-- Publish `webdiff` and then `webdiff_cli`, and decide about the yank of
-  0.1.0.
+- The release PR bumps `webdiff`, `webdiff_cli`, and `webdiff_examples` to
+  0.2.0, and moves the changelog to a section `0.2.0`. `cargo publish
+  --dry-run -p webdiff -p webdiff_cli` packages and builds both crates.
+- After the merge: the tag `v0.2.0` starts the Release workflow. Then
+  `cargo publish -p webdiff`, and `cargo publish -p webdiff_cli`.
+- The yank of 0.1.0 stays open: the owner decides.
 
 ## Acceptance criteria
 

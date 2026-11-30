@@ -423,7 +423,10 @@ webdiff follows [SemVer 2.0.0](https://semver.org/). To prepare a release:
    - It makes the GitHub release, and pushes `Formula/webdiff.rb` to the tap `zoosky/homebrew-tap`.
    - It needs a public repository, because Homebrew downloads the binaries with no login, and the secret
      `HOMEBREW_TAP_TOKEN`, a token with write access to the tap.
-7. The tag starts the Benchmark workflow. When it passes, commit its result file on a branch, and merge it
+7. When the Release workflow has passed, publish the crates to crates.io from the tagged commit, the library
+   first: `cargo publish -p webdiff`, then `cargo publish -p webdiff_cli`. A publish cannot be undone, so run
+   `cargo publish --dry-run -p webdiff -p webdiff_cli` in the release PR.
+8. The tag starts the Benchmark workflow. When it passes, commit its result file on a branch, and merge it
    through a pull request:
 
    ```bash

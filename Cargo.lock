@@ -4575,7 +4575,7 @@ dependencies = [
 
 [[package]]
 name = "webdiff"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -4637,7 +4637,7 @@ dependencies = [
 
 [[package]]
 name = "webdiff_cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "env_logger",
@@ -4653,7 +4653,7 @@ dependencies = [
 
 [[package]]
 name = "webdiff_examples"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "tempfile",
  "tokio",

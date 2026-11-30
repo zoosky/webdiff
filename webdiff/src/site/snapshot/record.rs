@@ -46,6 +46,21 @@ pub(super) struct Version {
     pub schema_version: u32,
 }
 
+/// The owner of a manifest, read before a snapshot replaces a directory: a
+/// directory with a `manifest.json` of an other tool is not a snapshot.
+#[derive(Debug, Deserialize)]
+pub(super) struct Owner {
+    /// The tool that wrote the manifest.
+    pub tool: OwnerTool,
+}
+
+/// The name of the tool of a manifest.
+#[derive(Debug, Deserialize)]
+pub(super) struct OwnerTool {
+    /// `webdiff` for a snapshot.
+    pub name: String,
+}
+
 /// The tool that wrote a snapshot.
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct Tool {

@@ -9,7 +9,7 @@ use url::Url;
 const SLUG_LIMIT: usize = 60;
 
 /// The name of the file of the page at `url`: a slug of its path, and a hash
-/// of the whole URL, for example `de-produkte_3fa2c1d4.json`.
+/// of the whole URL, for example `de-produkte_9e2b5f4a3c1d7e60.json`.
 ///
 /// - The slug makes a diff readable. Each character that is not an ASCII
 ///   letter or digit becomes `-`, and the slug keeps at most 60 characters.
@@ -17,7 +17,8 @@ const SLUG_LIMIT: usize = 60;
 ///   has its host in front.
 /// - The hash keeps two URLs apart that give the same slug: `/About.html`
 ///   and `/about.html` on a file system that ignores case, a query, or a
-///   long path. It is the same in each version of webdiff.
+///   long path. It has 64 bits, so many query forms of one path stay apart.
+///   It is the same in each version of webdiff.
 pub(super) fn page_file(url: &Url, origin: &Url) -> String {
     let mut text = String::new();
     if url.origin() != origin.origin() {
@@ -39,7 +40,7 @@ pub(super) fn page_file(url: &Url, origin: &Url) -> String {
         .collect();
     let slug = slug.trim_end_matches('-');
     let slug = if slug.is_empty() { "index" } else { slug };
-    format!("{slug}_{:08x}.json", fnv1a(url.as_str().as_bytes()) as u32)
+    format!("{slug}_{:016x}.json", fnv1a(url.as_str().as_bytes()))
 }
 
 /// The 64-bit FNV-1a hash of `bytes`. The hasher of the standard library can
@@ -119,10 +120,10 @@ mod tests {
         // versions of Rust.
         assert_eq!(
             name("https://www.example.com/a.html"),
-            "a-html_677fb705.json"
+            "a-html_d881a813677fb705.json"
         );
         let long = name(&format!("https://www.example.com/{}", "x".repeat(200)));
-        assert_eq!(long.len(), 60 + "_00000000.json".len());
+        assert_eq!(long.len(), 60 + "_0000000000000000.json".len());
     }
 
     #[test]

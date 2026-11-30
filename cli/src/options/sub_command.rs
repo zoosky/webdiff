@@ -162,6 +162,7 @@ pub enum Commands {
     Snapshot {
         /// The start URL of the site. The default is the URL of --site in
         /// the project file.
+        #[clap(value_parser = parse_site_url)]
         url: Option<Url>,
         /// The directory of the snapshot. It must be new or empty, or hold a
         /// snapshot, which the new one replaces.
@@ -275,7 +276,12 @@ fn parse_site_or_snapshot(text: &str) -> Result<Url, String> {
                     .to_owned(),
             );
         }
-        return Url::parse(text).map_err(|error| format!("not a valid snapshot: {error}"));
+        // Each byte but a letter or a digit is percent-encoded, so the URL
+        // parser changes nothing of the path: `#`, `?`, `%`, `..`, or `//`
+        // stay as the user wrote them.
+        let path = percent_encoding::utf8_percent_encode(dir, percent_encoding::NON_ALPHANUMERIC);
+        return Url::parse(&format!("snapshot:{path}"))
+            .map_err(|error| format!("not a valid snapshot: {error}"));
     }
     parse_site_url(text)
 }

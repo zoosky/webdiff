@@ -135,9 +135,19 @@ async fn main() -> ExitCode {
             let options = match site_options(
                 &project,
                 &cli,
+                // A snapshot side sends no request, so its settings and their
+                // notices of the project file do not count.
                 &[
-                    (Some(project::Site::Old), Some(&old)),
-                    (Some(project::Site::New), Some(&new)),
+                    if args.old_snapshot.is_some() {
+                        (None, None)
+                    } else {
+                        (Some(project::Site::Old), Some(&old))
+                    },
+                    if args.new_snapshot.is_some() {
+                        (None, None)
+                    } else {
+                        (Some(project::Site::New), Some(&new))
+                    },
                 ],
             ) {
                 Ok(options) => options,

@@ -51,6 +51,35 @@ pub async fn dispatch(
             project.new_selectors.clone(),
         ),
     };
+    // `site_options` takes the credentials of the old site from
+    // --old-header and --old-cookie. A snapshot saves one site, so --header
+    // and --cookie are for it, whichever site it is.
+    let mut cli = cli.clone();
+    let old_flags = !cli.old_headers.is_empty() || !cli.old_cookies.is_empty();
+    match site {
+        SnapshotSite::Old => {
+            let flags =
+                !cli.cookies.is_empty() || cli.headers.iter().any(|header| header.is_credential());
+            if old_flags && flags {
+                return Err(
+                    "Give the credentials of the site with --header and --cookie, or with --old-header and --old-cookie, not with both."
+                        .to_owned(),
+                );
+            }
+            if !old_flags {
+                cli.old_headers.clone_from(&cli.headers);
+                cli.old_cookies.clone_from(&cli.cookies);
+            }
+        }
+        SnapshotSite::New if old_flags => {
+            return Err(
+                "--old-header and --old-cookie are for --site old. Give the credentials of the new site with --header and --cookie."
+                    .to_owned(),
+            );
+        }
+        SnapshotSite::New => {}
+    }
+    let cli = &cli;
     let Some(url) = url.cloned().or(default) else {
         return Err(
             "webdiff snapshot needs the URL of the site: give it, or give sites.old (or sites.new with --site new) in the project file."
@@ -74,6 +103,8 @@ pub async fn dispatch(
 /// Returns a message for the user when the crawl finds no page, or when the
 /// snapshot cannot be written.
 pub async fn run(cli: &Cli, args: &SnapshotArgs<'_>) -> Result<(), String> {
+    // A long crawl must not end with a snapshot that cannot be written.
+    Snapshot::check_output(args.output).map_err(|error| crawl::error_message(&error))?;
     let site = Site {
         start: args.url.clone(),
         options: crawl::options(cli),

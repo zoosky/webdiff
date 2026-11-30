@@ -197,3 +197,52 @@ async fn a_symbolic_link_in_a_snapshot_is_never_followed() {
         "{error}"
     );
 }
+
+#[tokio::test]
+async fn a_snapshot_replaces_only_a_snapshot_of_webdiff() {
+    let server = FixtureServer::start("site-a").expect("start site-a");
+    let dir = tempfile::tempdir().unwrap();
+    let snapshot = Snapshot::take(site(&server)).run().await.unwrap();
+
+    // The public directory of a web app has its own manifest.json and
+    // robots.txt. A snapshot must not replace it.
+    let public = dir.path().join("public");
+    std::fs::create_dir_all(&public).unwrap();
+    std::fs::write(
+        public.join("manifest.json"),
+        r#"{"name": "app", "tool": {"name": "app"}}"#,
+    )
+    .unwrap();
+    std::fs::write(public.join("robots.txt"), "User-agent: *\n").unwrap();
+    let error = Snapshot::check_output(&public).unwrap_err();
+    assert!(error.to_string().contains("not a snapshot"), "{error}");
+    assert!(snapshot.write(&public).is_err());
+    assert_eq!(
+        std::fs::read_to_string(public.join("robots.txt")).unwrap(),
+        "User-agent: *\n"
+    );
+    // A snapshot with a file of the user in it is not replaced either.
+    let mine = dir.path().join("mine");
+    snapshot.write(&mine).unwrap();
+    std::fs::write(mine.join("notes.txt"), "mine").unwrap();
+    assert!(Snapshot::check_output(&mine).is_err());
+
+    // A snapshot replaces a snapshot, and leaves no other directory.
+    let snap = dir.path().join("snap");
+    snapshot.write(&snap).unwrap();
+    snapshot.write(&snap).unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["mine", "public", "snap"]);
+    assert_eq!(Snapshot::read(&snap).unwrap().pages(), snapshot.pages());
+}
+
+#[tokio::test]
+async fn a_snapshot_needs_an_http_url() {
+    let site = Site::new(Url::parse("staging.example:8080/").unwrap());
+    let error = Snapshot::take(site).run().await.unwrap_err();
+    assert!(matches!(error, webdiff::Error::NotHttp { .. }), "{error}");
+}

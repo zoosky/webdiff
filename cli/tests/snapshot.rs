@@ -69,8 +69,11 @@ fn a_new_snapshot_replaces_an_old_one_and_not_other_files() {
     let other = dir.path().join("other");
     std::fs::create_dir_all(&other).unwrap();
     std::fs::write(other.join("notes.txt"), "mine").unwrap();
+    let requests = site.requests().len();
     let output = snapshot(other.to_str().unwrap());
     assert_eq!(output.status.code(), Some(2), "{output:?}");
+    // The check of the directory comes before the crawl.
+    assert_eq!(site.requests().len(), requests);
     assert!(
         String::from_utf8_lossy(&output.stderr).contains("it is not a snapshot"),
         "{output:?}"
@@ -130,4 +133,83 @@ fn a_snapshot_keeps_no_credentials() {
     }
     // The manifest and the three pages of the staging site.
     assert!(files >= 4, "{files}");
+}
+
+#[test]
+fn the_cookie_and_the_header_are_for_the_saved_site() {
+    let site = FixtureServer::start("site-a").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("snap");
+    let out = out.to_str().unwrap();
+
+    let output = webdiff(&[
+        "--cookie",
+        "session=abc",
+        "snapshot",
+        &site.url_for("/"),
+        "--output",
+        out,
+    ]);
+
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let first = &site.requests()[0];
+    assert!(
+        first
+            .headers
+            .iter()
+            .any(|(name, value)| name == "cookie" && value.contains("session=abc")),
+        "{:?}",
+        first.headers
+    );
+    // Both kinds of flags, and an old flag for the new site, are errors.
+    for args in [
+        vec![
+            "--cookie",
+            "a=1",
+            "--old-cookie",
+            "b=2",
+            "snapshot",
+            "http://127.0.0.1:9/",
+            "--output",
+            out,
+        ],
+        vec![
+            "--old-cookie",
+            "b=2",
+            "snapshot",
+            "http://127.0.0.1:9/",
+            "--output",
+            out,
+            "--site",
+            "new",
+        ],
+        vec!["snapshot", "staging.example:8080/", "--output", out],
+    ] {
+        let output = webdiff(&args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+    }
+}
+
+#[test]
+fn a_snapshot_directory_keeps_each_character_of_its_name() {
+    let old = FixtureServer::start("site-a").unwrap();
+    let new = FixtureServer::start("site-b").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    // `%41`, `#`, and a space are no URL syntax here.
+    let path = dir.path().join("a%41 b#x");
+
+    let output = webdiff(&[
+        "snapshot",
+        &old.url_for("/"),
+        "--output",
+        path.to_str().unwrap(),
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert!(path.join("manifest.json").is_file());
+
+    let snapshot = format!("snapshot:{}", path.display());
+    assert_eq!(
+        report(&snapshot, &new.url_for("/")),
+        report(&old.url_for("/"), &new.url_for("/"))
+    );
 }

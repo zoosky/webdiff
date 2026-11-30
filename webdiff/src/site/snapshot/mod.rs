@@ -63,7 +63,7 @@ use crate::inventory::{CrawledPage, Inventory};
 use crate::utils::shown;
 
 /// The schema version of a snapshot. Change it when a field changes its
-/// meaning, or when a field goes away.
+/// meaning, or when webdiff removes a field.
 pub const SCHEMA_VERSION: u32 = 1;
 
 /// The crawl of a site, saved for a later comparison. Its `Debug` form gives
@@ -124,9 +124,10 @@ impl Take {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::NotStarted`] when the crawl cannot start, and
-    /// [`Error::NoPage`] when it finds no page with a 2xx status on the
-    /// origin of the site.
+    /// Returns [`Error::NotHttp`] for a start URL that is not an `http` or
+    /// `https` URL with a host, [`Error::NotStarted`] when the crawl cannot
+    /// start, and [`Error::NoPage`] when it finds no page with a 2xx status
+    /// on the origin of the site.
     pub async fn run(self) -> Result<Snapshot, Error> {
         let Self {
             site,
@@ -134,6 +135,11 @@ impl Take {
             selectors,
             notify,
         } = self;
+        if !matches!(site.start.scheme(), "http" | "https") || !site.start.has_host() {
+            return Err(Error::NotHttp {
+                url: crate::utils::shown_text(site.start.as_str()),
+            });
+        }
         let crawl_notify = notify.clone();
         let crawler = Crawler::new(site.start.as_str(), &site.options)?
             .with_metadata()
@@ -218,13 +224,29 @@ impl Snapshot {
         (self.crawl, self.files)
     }
 
-    /// Writes the snapshot into the directory `dir`. The directory must not
-    /// exist, be empty, or hold a snapshot: then the new snapshot replaces
-    /// it.
+    /// Checks, with no change, that [`Snapshot::write`] can write into
+    /// `dir`: a new directory, an empty one, or a snapshot with only its own
+    /// files. Call it before a long crawl.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Snapshot`] for a directory with other files, and
+    /// Returns [`Error::Snapshot`] for a file, a symbolic link, a directory
+    /// with other entries, and a `manifest.json` of an other tool.
+    pub fn check_output(dir: &Path) -> Result<(), Error> {
+        convert::check(dir).map_err(|reason| Error::Snapshot {
+            path: dir.display().to_string(),
+            reason,
+        })
+    }
+
+    /// Writes the snapshot into the directory `dir`, which
+    /// [`Snapshot::check_output`] accepts. The files go into a new directory
+    /// next to `dir` first, which takes the place of `dir` only at the end.
+    /// So an error leaves an old snapshot as it was.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Snapshot`] as [`Snapshot::check_output`] does, and
     /// when a file cannot be written.
     pub fn write(&self, dir: &Path) -> Result<(), Error> {
         convert::write(self, dir).map_err(|reason| Error::Snapshot {

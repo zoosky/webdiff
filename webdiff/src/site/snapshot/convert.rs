@@ -1,14 +1,14 @@
 //! The write and the read of a snapshot directory (f0013).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
 use url::Url;
 
 use super::record::{
-    HreflangRecord, Manifest, MetadataRecord, PageEntry, PageRecord, ReferenceRecord, RobotsRecord,
-    SitemapRecord, TextRecord, Tool, Version,
+    HreflangRecord, Manifest, MetadataRecord, Owner, PageEntry, PageRecord, ReferenceRecord,
+    RobotsRecord, SitemapRecord, TextRecord, Tool, Version,
 };
 use super::{SCHEMA_VERSION, Snapshot, names};
 use crate::crawl::Crawl;
@@ -28,15 +28,55 @@ const ROBOTS: &str = "robots.txt";
 const SITEMAP: &str = "sitemap.json";
 
 /// Writes `snapshot` into `dir`, or gives the reason why it cannot.
+///
+/// The files go into a new directory next to `dir` first. Only when each
+/// file is written does that directory take the place of `dir`, so an error
+/// leaves an old snapshot in `dir` as it was.
 pub(super) fn write(snapshot: &Snapshot, dir: &Path) -> Result<(), String> {
-    prepare(dir)?;
-    let crawl = &snapshot.crawl;
-    let mut pages: Vec<&CrawledPage> = Vec::new();
-    for page in &crawl.pages {
-        if !pages.iter().any(|kept| kept.url == page.url) {
-            pages.push(page);
-        }
+    check(dir)?;
+    let name = dir
+        .file_name()
+        .ok_or("the path has no directory name")?
+        .to_string_lossy()
+        .into_owned();
+    let parent = dir
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    let id = std::process::id();
+    let new = parent.join(format!(".{name}.webdiff-new-{id}"));
+    fs::create_dir(&new).map_err(|error| format!("{}: {error}", new.display()))?;
+    if let Err(reason) = write_into(snapshot, &new) {
+        let _ = fs::remove_dir_all(&new);
+        return Err(reason);
     }
+    if entry(dir)? == Entry::None {
+        return fs::rename(&new, dir).map_err(|error| error.to_string());
+    }
+    // `dir` is empty or an old snapshot: `check` refused all else.
+    let old = parent.join(format!(".{name}.webdiff-old-{id}"));
+    if let Err(error) = fs::rename(dir, &old) {
+        let _ = fs::remove_dir_all(&new);
+        return Err(format!("{}: {error}", dir.display()));
+    }
+    if let Err(error) = fs::rename(&new, dir) {
+        let _ = fs::rename(&old, dir);
+        let _ = fs::remove_dir_all(&new);
+        return Err(format!("{}: {error}", dir.display()));
+    }
+    fs::remove_dir_all(&old).map_err(|error| format!("{}: {error}", old.display()))
+}
+
+/// Writes the files of `snapshot` into the new, empty directory `dir`.
+fn write_into(snapshot: &Snapshot, dir: &Path) -> Result<(), String> {
+    let crawl = &snapshot.crawl;
+    let mut seen: HashSet<&Url> = HashSet::new();
+    let mut pages: Vec<&CrawledPage> = crawl
+        .pages
+        .iter()
+        .filter(|page| seen.insert(&page.url))
+        .collect();
     pages.sort_by(|a, b| a.url.as_str().cmp(b.url.as_str()));
     let origin = Inventory::new(&snapshot.start, crawl.pages.clone())
         .origin()
@@ -56,6 +96,7 @@ pub(super) fn write(snapshot: &Snapshot, dir: &Path) -> Result<(), String> {
     let pages_dir = dir.join(PAGES);
     fs::create_dir_all(&pages_dir).map_err(|error| error.to_string())?;
     let mut entries = Vec::new();
+    let mut names_used: HashSet<String> = HashSet::new();
     for (index, page) in pages.iter().enumerate() {
         let location = page.location();
         let holds = holder.get(location) == Some(&index);
@@ -74,9 +115,14 @@ pub(super) fn write(snapshot: &Snapshot, dir: &Path) -> Result<(), String> {
                 Vec::new()
             },
         };
-        let file = names::page_file(&bare_url(&page.url), &origin);
-        if entries.iter().any(|entry: &PageEntry| entry.file == file) {
-            return Err(format!("two pages have the file name {file}"));
+        // Two names that differ only in case are one file on macOS and on
+        // Windows, so a name that comes again gets a number.
+        let first = names::page_file(&bare_url(&page.url), &origin);
+        let mut file = first.clone();
+        let mut number = 2;
+        while !names_used.insert(file.to_lowercase()) {
+            file = first.replacen(".json", &format!("-{number}.json"), 1);
+            number += 1;
         }
         write_json(&pages_dir.join(&file), &record)?;
         entries.push(PageEntry {
@@ -144,47 +190,59 @@ fn bare(url: &Url) -> String {
     bare_url(url).to_string()
 }
 
-/// Makes `dir` ready for a snapshot: a new directory, an empty one, or an
-/// old snapshot, whose files go away.
+/// Checks that a snapshot can take the place of `dir`, with no change: a
+/// new directory, an empty one, or an old snapshot.
 ///
-/// A snapshot can come from an other person, for example in a git
-/// repository. So a symbolic link in place of a file of the snapshot is an
-/// error: a write through it could change a file outside the snapshot.
-fn prepare(dir: &Path) -> Result<(), String> {
-    if dir.exists() {
-        if !dir.is_dir() {
-            return Err("it is not a directory".to_owned());
+/// An old snapshot has only the entries of a snapshot, each of its kind,
+/// and a `manifest.json` of webdiff. So a snapshot never replaces the files
+/// of the user, for example the `public` directory of a web app with its
+/// own `manifest.json`. A symbolic link is an error too: a snapshot can come
+/// from an other person, for example in a git repository.
+pub(super) fn check(dir: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(dir) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+        Ok(meta) if meta.file_type().is_symlink() => {
+            return Err("it is a symbolic link. Give the directory itself".to_owned());
         }
-        let has_files = fs::read_dir(dir)
-            .map_err(|error| error.to_string())?
-            .next()
-            .is_some();
-        if has_files {
-            if entry(&dir.join(MANIFEST))? != Entry::File {
-                return Err(
-                    "the directory has files, and it is not a snapshot. Give a new or an empty directory"
-                        .to_owned(),
-                );
-            }
-            for file in [MANIFEST, ROBOTS, SITEMAP] {
-                let path = dir.join(file);
-                match entry(&path)? {
-                    Entry::File => fs::remove_file(&path).map_err(|error| error.to_string())?,
-                    Entry::None => {}
-                    Entry::Other => return Err(format!("{file} is not a regular file")),
-                }
-            }
-            let pages = dir.join(PAGES);
-            match fs::symlink_metadata(&pages) {
-                Ok(meta) if meta.is_dir() => {
-                    fs::remove_dir_all(&pages).map_err(|error| error.to_string())?;
-                }
-                Ok(_) => return Err(format!("{PAGES} is not a directory")),
-                Err(_) => {}
-            }
+        Ok(meta) if !meta.is_dir() => return Err("it is not a directory".to_owned()),
+        Ok(_) => {}
+    }
+    let mut names = Vec::new();
+    for item in fs::read_dir(dir).map_err(|error| error.to_string())? {
+        let item = item.map_err(|error| error.to_string())?;
+        names.push(item.file_name().to_string_lossy().into_owned());
+    }
+    if names.is_empty() {
+        return Ok(());
+    }
+    let refuse = |what: String| {
+        Err(format!(
+            "{what}, so it is not a snapshot. Give a new or an empty directory, or a snapshot"
+        ))
+    };
+    if let Some(other) = names
+        .iter()
+        .find(|name| ![MANIFEST, ROBOTS, SITEMAP, PAGES].contains(&name.as_str()))
+    {
+        return refuse(format!("the directory has the entry {other}"));
+    }
+    for file in [MANIFEST, ROBOTS, SITEMAP] {
+        if entry(&dir.join(file))? == Entry::Other {
+            return refuse(format!("{file} is not a regular file"));
         }
     }
-    fs::create_dir_all(dir).map_err(|error| error.to_string())
+    if let Ok(meta) = fs::symlink_metadata(dir.join(PAGES))
+        && !meta.is_dir()
+    {
+        return refuse(format!("{PAGES} is not a directory"));
+    }
+    let owner: Owner = read_json(&dir.join(MANIFEST))
+        .map_err(|_| "manifest.json is not the manifest of a webdiff snapshot".to_owned())?;
+    if owner.tool.name != "webdiff" {
+        return refuse(format!("manifest.json comes from {}", owner.tool.name));
+    }
+    Ok(())
 }
 
 /// The kind of the entry at `path`, with no link followed.

@@ -50,7 +50,7 @@ The user decided on 2026-11-30:
 - **Order.** f0013 comes before f0012, because the regression check of
   f0012 compares with a snapshot, and f0013 needs no Chrome.
 - **Page files.** The name of a page file is a slug of its path and a hash
-  of its URL, for example `pages/de-produkte_3fa2c1d4.json`: readable, the
+  of its URL, for example `pages/de-produkte_9e2b5f4a3c1d7e60.json`: readable, the
   same for one URL, and safe on a file system that ignores case.
 - **Steps.** Two pull requests:
   1. `webdiff snapshot`, and `snapshot:DIR` as the old or the new site of
@@ -65,10 +65,18 @@ The user decided on 2026-11-30:
     the SEO metadata, the main text, and the links and assets of each page,
     and reads `robots.txt` and the sitemap.
   - `write` writes `manifest.json`, one file for each requested URL in
-    `pages/`, `robots.txt`, and `sitemap.json`. The pages are sorted, and
-    the hash of a file name is FNV-1a, the same in each version of Rust.
-    The directory must be new or empty, or hold a snapshot, which the new
-    one replaces.
+    `pages/`, `robots.txt`, and `sitemap.json`. The pages are sorted. The
+    hash of a file name is the 64-bit FNV-1a, the same in each version of
+    Rust, and a name that comes again (with no regard to case) gets a
+    number.
+  - The files go into a new directory next to the target first, which
+    takes its place only at the end. So an error leaves an old snapshot as
+    it was. `check_output` accepts a new or empty directory, or a snapshot
+    with only its own entries and a `manifest.json` of webdiff. The CLI
+    calls it before the crawl.
+  - A symbolic link is an error, on a write and on a read: a snapshot can
+    come from an other person. Each file is created new, so a write never
+    follows a link.
   - `read` reads the schema version first, and refuses an other version. A
     file name of the manifest must be a plain name, so a manifest cannot
     name a file outside the snapshot.
@@ -82,6 +90,12 @@ The user decided on 2026-11-30:
 - The CLI: `webdiff snapshot [URL] --output DIR [--site old|new]`, and
   `snapshot:DIR` as OLD or NEW of `webdiff site`. A line on stderr names
   each snapshot and its time.
+  - `--header` and `--cookie` are for the saved site, also with `--site
+    old`. Both kinds of flags together, or `--old-header` and
+    `--old-cookie` with `--site new`, are errors.
+  - The path of `snapshot:DIR` stays as the user wrote it: the parser
+    percent-encodes it, so `#`, `?`, and `%` are no URL syntax.
+  - A snapshot side gets no settings and no notices of the project file.
 
 ## Acceptance criteria
 

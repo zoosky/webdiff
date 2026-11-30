@@ -9,8 +9,8 @@
 - Release binaries and a Homebrew formula (f0016). A tag `vX.Y.Z` starts the Release workflow of dist. It
   builds `webdiff` for macOS (ARM, Intel) and Linux (x86_64, ARM, glibc 2.34 or newer), with a checksum
   each, and a shell installer. It pushes the formula to the tap: `brew install zoosky/tap/webdiff`.
-- The crates `webdiff` and `webdiff_cli` 0.2.0 are on crates.io: `cargo install --locked webdiff_cli`
-  (f0016). The published crates have the new author and a repository link that works.
+- The release publishes the crates `webdiff` and `webdiff_cli` 0.2.0 to crates.io, with the new author and
+  a repository link that works (f0016). Each crate has the license text.
 - `webdiff site` checks the links and the assets of the new site (f0011, step 1). Each URL with a problem
   gets one result, with the pages where it occurs:
   - `broken`: a URL on the new site with a 4xx or 5xx status, or no response.

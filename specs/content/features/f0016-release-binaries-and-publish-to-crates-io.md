@@ -112,6 +112,9 @@ The user decided on 2026-11-30:
 - The release PR (PR #57) bumps `webdiff`, `webdiff_cli`, and `webdiff_examples` to
   0.2.0, and moves the changelog to a section `0.2.0`. `cargo publish
   --dry-run -p webdiff -p webdiff_cli` packages and builds both crates.
+- Each crate has `LICENSE`, a link to the file of the root: Cargo packages
+  the text. The packages have no `tests/`, because the tests need the
+  fixture server, which is not on crates.io.
 - After the merge: the tag `v0.2.0` starts the Release workflow. Then
   `cargo publish -p webdiff`, and `cargo publish -p webdiff_cli`.
 - The yank of 0.1.0 stays open: the owner decides.

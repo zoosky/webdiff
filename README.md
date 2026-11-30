@@ -17,14 +17,15 @@ With Homebrew, on macOS and Linux:
 brew install zoosky/tap/webdiff
 ```
 
-Each GitHub release also has the binaries for macOS (ARM and Intel) and Linux (x86_64 and ARM, glibc 2.34 or
-newer), with a checksum, and a shell installer:
+Each GitHub release has the binaries for macOS (ARM and Intel) and Linux (x86_64 and ARM). Each binary has a
+checksum. The Linux binaries need glibc 2.34 or newer. A shell installer selects the binary:
 
 ```console
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/zoosky/webdiff/releases/latest/download/webdiff_cli-installer.sh | sh
 ```
 
-With Cargo, from crates.io (Rust 1.100.1 or newer):
+With Cargo, from crates.io, with Rust 1.100.1 or newer. On Linux, the build also needs the headers of OpenSSL
+and `pkg-config`, for example the packages `libssl-dev` and `pkg-config` of Debian and Ubuntu:
 
 ```console
 cargo install --locked webdiff_cli

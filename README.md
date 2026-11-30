@@ -27,14 +27,18 @@ brew install zoosky/tap/webdiff
 ```
 
 Each GitHub release has the binaries for macOS (ARM and Intel) and Linux (x86_64 and ARM). Each binary has a
-checksum. The Linux binaries need glibc 2.34 or newer. A shell installer selects the binary:
+checksum. The Linux binaries for glibc need glibc 2.34 or newer. The releases after 0.2.0 also have static Linux
+binaries (musl) for x86_64 and ARM, which need no glibc. Homebrew on Linux installs the glibc binary.
+
+A shell installer selects the binary. It takes the glibc binary on glibc 2.35 or newer, else the static binary:
 
 ```console
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/zoosky/webdiff/releases/latest/download/webdiff_cli-installer.sh | sh
 ```
 
-With Cargo, from crates.io, with Rust 1.100.1 or newer. On Linux, the build also needs the headers of OpenSSL
-and `pkg-config`, for example the packages `libssl-dev` and `pkg-config` of Debian and Ubuntu:
+With Cargo, from crates.io, with Rust 1.100.1 or newer. The build needs a C compiler, for example the package
+`build-essential` of Debian and Ubuntu. On Linux, version 0.2.0 also needs the headers of
+OpenSSL and `pkg-config` (the packages `libssl-dev` and `pkg-config`). Later versions need no OpenSSL:
 
 ```console
 cargo install --locked webdiff_cli

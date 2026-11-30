@@ -4,6 +4,7 @@
 
 ### Added
 
+- Each release has static Linux binaries (musl) for x86_64 and ARM, which need no glibc (f0025).
 - `webdiff site snapshot:DIR NEW --screenshots` compares the screenshots of the matched pages of the new site
   with the screenshots of the snapshot (f0012, step 1b-2).
   - A pair counts as visually changed above `--visual-threshold` percent of different pixels (default 0.1).
@@ -61,6 +62,14 @@
 
 ### Changed
 
+- The build needs no OpenSSL, also on Linux (f0025). The library turns off the default features of `spider`, and
+  turns on each of them but `disk_native_tls`. That feature built the sqlite store of `spider` with OpenSSL.
+  - A crawl gives the same pages as before, and keeps its visited URLs in memory, with no sqlite file. This set
+    has no memory bound, so a crawl of more than 15,000 URLs gives a warning of `spider` with `--verbose`.
+  - A build needs only a C compiler, for `aws-lc-sys` and `zstd-sys`. The release config installs no
+    `libssl-dev` and no `pkg-config`.
+  - `--verbose` still prints the log events of the crates that log with `tracing`, for example chromiumoxide.
+  - The `clippy` job of the quality gate fails when a dependency uses `openssl-sys` or `native-tls` again.
 - `README.md` says what webdiff checks, and has a quick start and a section on the visual check (f0017).
   `CONTRIBUTING.md` replaces its template text with the work flow of the repository, and `cli/README.md` has a
   section on `webdiff page`.

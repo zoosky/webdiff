@@ -28,7 +28,8 @@ assert!(result.missing.is_empty() && result.new.is_empty());
 
 The `crawl` module (the Cargo feature `crawl`, on by default) crawls a site, with a guard against requests to
 internal services. A page of a site cannot send the crawl to a cloud metadata service, for example. The crawl
-obeys `robots.txt` by default.
+obeys `robots.txt` by default, and `Crawl::robots_disallowed` has the URLs that it did not request because of
+the file.
 
 ```rust
 use webdiff::crawl::{Crawler, Options};
@@ -103,7 +104,8 @@ and it compares:
 - the main text of each page pair, and the mojibake of the new site (with the feature `content`),
 - their `robots.txt` files and their sitemaps.
 
-The report gives JSON or text, as `webdiff site` writes them. `Check::with_selectors` gives the selectors of
+`Report::robots_disallowed` marks each missing page and each new page that a `robots.txt` explains: the crawl
+found its URL, and `robots.txt` of one site disallowed it. The report gives JSON or text, as `webdiff site` writes them. `Check::with_selectors` gives the selectors of
 the main text of each site, and `Check::with_content_threshold` the score below which a pair is `changed`
 (default 0.95). With the feature `html`, `Report::to_html` gives the HTML report: one self-contained page with
 all results. `Report::content_html` gives the content diff page, which marks the removed and the added words

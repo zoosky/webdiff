@@ -48,6 +48,11 @@ of the crawl of the {{ side }} site on other hosts.</p>
 {% if site.limit == 1 %}page{% else %}pages{% endif %}. The comparison is partial: a page that the crawl did not
 reach shows as missing or new.</p>
 {%- endif %}
+{%- if site.robots_disallowed %}
+<p class="note">robots.txt of the {{ side }} site disallowed {{ site.robots_disallowed }}
+{% if site.robots_disallowed == 1 %}link{% else %}links{% endif %} that the crawl found, so the crawl did not follow
+{% if site.robots_disallowed == 1 %}it{% else %}them{% endif %}. A page that only one site disallows shows as missing or new.</p>
+{%- endif %}
 {%- endfor %}
 </header>
 <main>
@@ -82,7 +87,7 @@ reach shows as missing or new.</p>
 <tbody>
 {%- for row in results.missing %}
 <tr><td><a href="{{ row.old }}">{{ row.old }}</a></td><td>{{ row.expected }}</td><td class="status">
-{%- if row.status %}HTTP {{ row.status }}{% else %}not found in the crawl{% endif -%}
+{%- if row.status %}HTTP {{ row.status }}{% elif row.robots_disallowed %}robots.txt of the new site disallows it{% else %}not found in the crawl{% endif -%}
 </td></tr>
 {%- endfor %}
 </tbody>
@@ -103,7 +108,8 @@ reach shows as missing or new.</p>
 <thead><tr><th scope="col">New page</th></tr></thead>
 <tbody>
 {%- for row in results.new %}
-<tr><td><a href="{{ row.url }}">{{ row.url }}</a></td></tr>
+<tr><td><a href="{{ row.url }}">{{ row.url }}</a>
+{%- if row.robots_disallowed %} (robots.txt of the old site disallows {{ row.old }}){% endif %}</td></tr>
 {%- endfor %}
 </tbody>
 </table>

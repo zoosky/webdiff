@@ -398,13 +398,15 @@ impl Crawler {
                 .len();
             from_sitemap::crawl(&mut website, sitemap, limit, crawled, &notify).await;
         }
-        robots::report_blocked(&website, &blocked, &notify);
+        let robots_disallowed = robots::disallowed(&blocked);
+        robots::report_blocked(&website, robots_disallowed.len(), &notify);
 
         // `website` holds the callback, and with it the other `Arc`.
         drop(website);
         let mut crawl =
             std::mem::take(&mut *collected.lock().unwrap_or_else(PoisonError::into_inner));
         crawl.limit_reached = limit.filter(|limit| crawl.pages.len() >= *limit as usize);
+        crawl.robots_disallowed = robots_disallowed;
         let start_redirects = crawl
             .pages
             .first()

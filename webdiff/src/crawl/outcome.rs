@@ -10,7 +10,6 @@ use crate::content::Text;
 use crate::inventory::CrawledPage;
 #[cfg(feature = "seo")]
 use crate::seo::Metadata;
-#[cfg(any(feature = "seo", feature = "content"))]
 use url::Url;
 
 use super::credentials::AccessError;
@@ -36,6 +35,14 @@ pub struct Crawl {
     /// cause, for example a start URL with credentials that redirects to an
     /// other origin (b0021).
     pub hint: Option<&'static str>,
+    /// The URLs that `robots.txt` disallowed, sorted, each one time, with no
+    /// credentials: the crawl found a link to each one and did not follow
+    /// the link. A redirect of an other link can still reach such a URL. It
+    /// is empty when the crawl ignores `robots.txt`
+    /// ([`Options::respect_robots`](super::Options::respect_robots)). A page
+    /// that only one of two sites disallows shows as missing or new in a
+    /// comparison (f0022).
+    pub robots_disallowed: Vec<Url>,
     /// The SEO metadata of each HTML page with a 2xx status, by the URL where
     /// the page is ([`CrawledPage::location`]). The crawl reads it only after
     /// [`Crawler::with_metadata`](super::Crawler::with_metadata) (f0009).

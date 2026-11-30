@@ -27,9 +27,13 @@ pub(super) fn text(report: &Report) -> String {
     for site in [&report.old, &report.new] {
         notes(&mut out, site);
     }
+    let disallowed = &report.disallowed;
     for missing in comparison.missing.iter().take(TEXT_LIST_LIMIT) {
         let reason = match missing.status {
             Some(status) => format!("HTTP {status}"),
+            None if disallowed.missing(missing) => {
+                "robots.txt of the new site disallows it".to_owned()
+            }
             None => "not found in the crawl".to_owned(),
         };
         let _ = writeln!(
@@ -41,7 +45,15 @@ pub(super) fn text(report: &Report) -> String {
     }
     more(&mut out, comparison.missing.len(), "missing page");
     for page in comparison.new.iter().take(TEXT_LIST_LIMIT) {
-        let _ = writeln!(out, "new      {}", shown(page.location()));
+        let _ = match disallowed.new_page(page) {
+            Some(old) => writeln!(
+                out,
+                "new      {} (robots.txt of the old site disallows {})",
+                shown(page.location()),
+                shown(old)
+            ),
+            None => writeln!(out, "new      {}", shown(page.location())),
+        };
     }
     more(&mut out, comparison.new.len(), "new page");
     super::seo::text(&mut out, &report.seo);

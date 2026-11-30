@@ -9,7 +9,8 @@
 //! - the SEO metadata of each matched page pair ([`crate::seo`]),
 //! - the main text of each matched page pair, and the mojibake of the new
 //!   site ([`crate::content`], with the feature `content`),
-//! - their `robots.txt` files and their sitemaps.
+//! - their `robots.txt` files and their sitemaps, and the missing and new
+//!   pages that a `robots.txt` explains ([`Disallowed`]).
 //!
 //! The [`Report`] has the results, as JSON ([`Report::to_json`]) or as text
 //! ([`Report::text`]). With the feature `html`, it also gives the HTML report
@@ -37,6 +38,8 @@
 #[cfg(feature = "content")]
 pub mod content;
 mod crawled;
+mod disallowed;
+mod fail;
 mod files;
 #[cfg(feature = "html")]
 mod html;
@@ -56,6 +59,8 @@ use crate::inventory::{Comparison, MapRule, Normalizer, TrailingSlash, compare};
 use crate::utils::{shown, shown_text};
 pub use crawled::Crawled;
 use crawled::crawled;
+pub use disallowed::Disallowed;
+pub use fail::FailClass;
 #[cfg(feature = "html")]
 pub use html::{MAX_PAGE_PAIRS, MAX_TABLE_ROWS};
 pub use notice::Notice;
@@ -89,38 +94,6 @@ impl Site {
         Self {
             start,
             options: crawl::Options::default(),
-        }
-    }
-}
-
-/// A result class that makes a comparison fail (see [`Options::fail_on`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum FailClass {
-    /// A page of the old site that does not exist on the new site.
-    Missing,
-    /// A page of the new site that no page of the old site maps to.
-    New,
-    /// An SEO result: a difference of a page pair, or a problem of the new
-    /// site.
-    Seo,
-    /// A content result: a page pair whose text changed below the threshold,
-    /// or a page of the new site with mojibake that its old page does not
-    /// have (f0010).
-    #[cfg(feature = "content")]
-    Content,
-}
-
-impl FailClass {
-    /// The name of the class in the report: `missing`, `new`, `seo`, or
-    /// `content`.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Missing => "missing",
-            Self::New => "new",
-            Self::Seo => "seo",
-            #[cfg(feature = "content")]
-            Self::Content => "content",
         }
     }
 }
@@ -332,6 +305,13 @@ impl Check {
                 &notify
             )
         );
+        let disallowed = Disallowed::new(
+            &disallowed::Side::of(&old, &old_site, old_files.robots.as_ref()),
+            &disallowed::Side::of(&new, &new_site, new_files.robots.as_ref()),
+            &comparison,
+            &options.rules,
+            &normalizer,
+        );
         seo.problems.extend(files::problems(
             &files::Side {
                 files: &old_files,
@@ -374,6 +354,7 @@ impl Check {
             old: old_site,
             new: new_site,
             comparison,
+            disallowed,
             seo,
             #[cfg(feature = "content")]
             content,
@@ -406,6 +387,8 @@ pub struct Report {
     new: Crawled,
     /// The inventory comparison.
     comparison: Comparison,
+    /// The missing pages and the new pages that `robots.txt` explains.
+    disallowed: Disallowed,
     /// The SEO results.
     seo: seo::Results,
     /// The content results (f0010).
@@ -449,6 +432,12 @@ impl Report {
     /// The comparison of the page inventories.
     pub fn comparison(&self) -> &Comparison {
         &self.comparison
+    }
+
+    /// The missing pages and the new pages that `robots.txt` explains
+    /// (f0022). They still count for their class.
+    pub fn robots_disallowed(&self) -> &Disallowed {
+        &self.disallowed
     }
 
     /// The SEO results: the differences of the page pairs, and the problems

@@ -12,7 +12,8 @@
       "pages": 8,
       "other_hosts": 0,
       "limit": null,
-      "limit_reached": false
+      "limit_reached": false,
+      "robots_disallowed": 1
     },
     "new": {
       "start": "http://new.test/",
@@ -20,7 +21,8 @@
       "pages": 8,
       "other_hosts": 0,
       "limit": null,
-      "limit_reached": false
+      "limit_reached": false,
+      "robots_disallowed": 1
     }
   },
   "options": {
@@ -83,12 +85,15 @@
       {
         "old": "http://old.test/team.html",
         "expected": "http://new.test/team.html",
-        "status": null
+        "status": null,
+        "robots_disallowed": false
       }
     ],
     "new": [
       {
-        "url": "http://new.test/blog/"
+        "url": "http://new.test/blog/",
+        "robots_disallowed": false,
+        "old": null
       }
     ],
     "seo": {

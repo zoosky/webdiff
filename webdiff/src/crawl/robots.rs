@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use spider::website::Website;
+use url::Url;
 
 use super::{NotStarted, Notice, Notify};
 
@@ -78,14 +79,35 @@ pub fn collect_blocked(website: &mut Website) -> Blocked {
 /// Gives [`Notice::RobotsBlocked`] when `robots.txt` disallowed URLs that
 /// the crawl of `website` found. A page that only one of two sites
 /// disallows shows as missing or new in a comparison, so the user must know.
-pub fn report_blocked(website: &Website, blocked: &Blocked, notify: &Notify) {
-    let count = blocked.lock().unwrap_or_else(PoisonError::into_inner).len();
+/// `count` is the length of [`disallowed`], so the notice and the report
+/// give the same number.
+pub fn report_blocked(website: &Website, count: usize, notify: &Notify) {
     if count > 0 {
         notify.send(Notice::RobotsBlocked {
             origin: origin(website),
             count,
         });
     }
+}
+
+/// The URLs of `blocked`, sorted, each one time, with no credentials. A link
+/// that is not a URL does not count.
+pub fn disallowed(blocked: &Blocked) -> Vec<Url> {
+    let mut urls: Vec<Url> = blocked
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .filter_map(|link| Url::parse(link).ok())
+        .map(|mut url| {
+            // These calls fail only for a URL that cannot have credentials.
+            let _ = url.set_username("");
+            let _ = url.set_password(None);
+            url
+        })
+        .collect();
+    urls.sort();
+    urls.dedup();
+    urls
 }
 
 /// The origin of the start URL of `website`, for a message.

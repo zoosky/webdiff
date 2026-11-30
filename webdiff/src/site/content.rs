@@ -480,6 +480,31 @@ fn line_counts(comparison: &Comparison) -> String {
     text
 }
 
+/// The settings of the content check of a comparison (f0010).
+#[derive(Clone, Debug)]
+pub(super) struct ContentSettings {
+    /// The selectors of the main text of the old site.
+    pub(super) old: crate::content::Selectors,
+    /// The selectors of the main text of the new site.
+    pub(super) new: crate::content::Selectors,
+    /// The threshold of a `changed` pair.
+    pub(super) threshold: f64,
+    /// The number of threads of the comparison of the page pairs, or `None`
+    /// for the parallelism of the machine.
+    pub(super) threads: Option<std::num::NonZeroUsize>,
+}
+
+impl Default for ContentSettings {
+    fn default() -> Self {
+        Self {
+            old: crate::content::Selectors::default(),
+            new: crate::content::Selectors::default(),
+            threshold: DEFAULT_THRESHOLD,
+            threads: None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

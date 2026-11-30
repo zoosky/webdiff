@@ -71,6 +71,8 @@ use crate::utils::shown;
 
 #[cfg(feature = "visual")]
 pub use shots::{DEFAULT_LIMIT, DEFAULT_PARALLEL, ScreenshotSettings, Screenshots, Shot};
+#[cfg(feature = "visual")]
+pub(crate) use shots::{Pace, Taken, browser_options, reason as reason_of};
 
 /// The schema version of a snapshot. Change it when a field changes its
 /// meaning, or when webdiff removes a field.
@@ -319,17 +321,20 @@ impl Snapshot {
     #[cfg(feature = "visual")]
     fn html_pages(&self) -> Vec<Url> {
         let inventory = Inventory::new(&self.start, self.crawl.pages.clone());
-        let mut pages: Vec<&CrawledPage> = inventory
+        let origin = inventory.origin().origin();
+        // A URL that redirects shows the page of its target, so the
+        // screenshot is of the location, one time. A page that only a
+        // redirect reaches gets its screenshot too.
+        let mut pages: Vec<Url> = inventory
             .pages()
             .iter()
-            // A URL that redirects shows the page of its target, which has
-            // its own entry, so it gets no screenshot of its own.
-            .filter(|page| {
-                page.is_success() && page.redirect.is_none() && crate::crawl::is_html(page)
-            })
+            .filter(|page| page.is_success() && crate::crawl::is_html(page))
+            .map(|page| page.location().clone())
+            .filter(|location| location.origin() == origin)
             .collect();
-        pages.sort_by(|a, b| a.url.as_str().cmp(b.url.as_str()));
-        pages.into_iter().map(|page| page.url.clone()).collect()
+        pages.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        pages.dedup();
+        pages
     }
 
     /// The screenshots of the snapshot (f0012), sorted by URL and width: an
@@ -376,6 +381,23 @@ impl Snapshot {
                 ..crawl::Options::default()
             },
         }
+    }
+
+    /// The screenshots, out of the snapshot, for the visual check of a
+    /// comparison (f0012), or `None` for a snapshot with no screenshots.
+    #[cfg(feature = "visual")]
+    pub(crate) fn take_screenshots(&mut self) -> Option<Taken> {
+        self.screenshots.take()
+    }
+
+    /// The name of the screenshot files of the page at `url`, with no width
+    /// and no extension, as the snapshot writes them: the name of the page
+    /// file of `url` on `origin`.
+    #[cfg(feature = "visual")]
+    pub(crate) fn shot_name(url: &Url, origin: &Url) -> String {
+        names::page_file(url, origin)
+            .trim_end_matches(".json")
+            .to_owned()
     }
 
     /// The crawl and the files, for a comparison.

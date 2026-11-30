@@ -50,7 +50,7 @@ pub struct Screenshots {
 /// The pace of the screenshots of a site, from its crawl options: the pages
 /// at the same time, and the wait between two pages.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Pace {
+pub(crate) struct Pace {
     parallel: usize,
     delay: Option<Duration>,
 }
@@ -58,7 +58,7 @@ pub(super) struct Pace {
 impl Pace {
     /// The pace of `settings` for `site`: at most the concurrency of the
     /// crawl, and one page at a time with a delay of the crawl.
-    pub(super) fn of(settings: &Screenshots, site: &Site) -> Self {
+    pub(crate) fn of(settings: &Screenshots, site: &Site) -> Self {
         let delay = site
             .options
             .delay
@@ -70,6 +70,16 @@ impl Pace {
             settings.parallel.min(site.options.concurrency).max(1)
         };
         Self { parallel, delay }
+    }
+
+    /// The pages at the same time.
+    pub(crate) fn parallel(self) -> usize {
+        self.parallel
+    }
+
+    /// The wait between two pages, or `None`.
+    pub(crate) fn delay(self) -> Option<Duration> {
+        self.delay
     }
 }
 
@@ -108,10 +118,10 @@ pub struct ScreenshotSettings {
 }
 
 /// The screenshots of a snapshot, and the place of their files.
-pub(super) struct Taken {
-    pub settings: ScreenshotSettings,
+pub(crate) struct Taken {
+    pub(crate) settings: ScreenshotSettings,
     /// Each screenshot, sorted by URL and width.
-    pub shots: Vec<Shot>,
+    pub(crate) shots: Vec<Shot>,
     /// The directory of the files: a temporary directory for a new
     /// snapshot, or the directory `screenshots` of a read snapshot.
     dir: PathBuf,
@@ -124,7 +134,7 @@ pub(super) struct Taken {
 impl Taken {
     /// The PNG of the screenshot of `url` at `width`, or `None` when the
     /// snapshot has no such screenshot.
-    pub(super) fn png(&self, url: &Url, width: u32) -> Option<Result<Vec<u8>, Error>> {
+    pub(crate) fn png(&self, url: &Url, width: u32) -> Option<Result<Vec<u8>, Error>> {
         let file = self.files.get(&(url.to_string(), width))?;
         Some(
             disk::read_bytes(&self.dir.join(file)).map_err(|reason| Error::Snapshot {
@@ -239,7 +249,7 @@ impl Taken {
 /// The options of Chrome for the screenshots of `site`: `options`, with the
 /// access of the site from its crawl options. As in the crawl, a credential
 /// goes only to the origin of each page.
-pub(super) fn browser_options(site: &Site, options: &visual::Options) -> visual::Options {
+pub(crate) fn browser_options(site: &Site, options: &visual::Options) -> visual::Options {
     let mut options = options.clone();
     let (_, basic) = credentials::split(site.start.as_str());
     if let Some(value) = basic.as_ref().and_then(|value| value.to_str().ok()) {
@@ -381,7 +391,7 @@ pub(super) async fn take(
 }
 
 /// The reason of a failed screenshot of `url`, with no repeat of the URL.
-fn reason(error: Error, url: &Url) -> String {
+pub(crate) fn reason(error: Error, url: &Url) -> String {
     match error {
         Error::Visual { reason } => {
             let prefix = format!("the screenshot of {}: ", shown(url));

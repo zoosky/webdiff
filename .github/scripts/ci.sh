@@ -221,7 +221,12 @@ job_test() {
     # need Chrome: they skip with no Chrome, but fail in CI, where the
     # runner has Chrome.
     cargo nextest run --workspace || return 1
-    cargo test --workspace --doc
+    cargo test --workspace --doc || return 1
+    # The library alone, with its default features and no `visual`, as a
+    # user of the crate builds it. The workspace build above has `visual`,
+    # so it misses a defect of a build without it.
+    cargo nextest run -p webdiff || return 1
+    cargo test -p webdiff --doc
 }
 
 job_doc() {

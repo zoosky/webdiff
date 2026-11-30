@@ -47,20 +47,22 @@ mod html;
 mod json;
 pub mod links;
 mod notice;
+mod options;
 mod report;
 pub mod seo;
 pub mod snapshot;
 mod text;
+#[cfg(feature = "visual")]
+pub mod visual;
 
-use std::fmt;
 use std::sync::Arc;
-
-use url::Url;
 
 use crate::Error;
 use crate::crawl::{self, Crawler};
-use crate::inventory::{MapRule, Normalizer, TrailingSlash, compare};
-use crate::utils::{shown, shown_text};
+use crate::inventory::{Normalizer, compare};
+use crate::utils::shown_text;
+#[cfg(feature = "content")]
+use content::ContentSettings;
 pub use crawled::Crawled;
 use crawled::crawled;
 pub use disallowed::Disallowed;
@@ -69,53 +71,9 @@ pub use fail::FailClass;
 pub use html::{MAX_PAGE_PAIRS, MAX_TABLE_ROWS};
 pub use notice::Notice;
 use notice::Notify;
+pub use options::{Options, Site};
 pub use report::Report;
 pub use text::TEXT_LIST_LIMIT;
-
-/// A site of a comparison: its start URL, and the options of its crawl. Each
-/// site has its own options, for example the credentials of a staging site.
-/// Its `Debug` form hides the password and the secrets of the options.
-#[derive(Clone)]
-pub struct Site {
-    /// The start URL. A user name and a password in it go with each request
-    /// of the crawl, as Basic Auth.
-    pub start: Url,
-    /// The options of the crawl.
-    pub options: crawl::Options,
-}
-
-impl fmt::Debug for Site {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Site")
-            .field("start", &shown(&self.start))
-            .field("options", &self.options)
-            .finish()
-    }
-}
-
-impl Site {
-    /// The site at `start`, with the default crawl options.
-    pub fn new(start: Url) -> Self {
-        Self {
-            start,
-            options: crawl::Options::default(),
-        }
-    }
-}
-
-/// The options of a comparison.
-#[derive(Clone, Debug, Default)]
-pub struct Options {
-    /// The mapping rules of the old URLs to the new site, in order (see
-    /// [`MapRule`]).
-    pub rules: Vec<MapRule>,
-    /// The rule for a trailing slash: by default, `/blog/` and `/blog` are
-    /// the same page.
-    pub trailing_slash: TrailingSlash,
-    /// The result classes that make the comparison fail: a class with an
-    /// entry is in [`Report::failing`]. An empty list never fails.
-    pub fail_on: Vec<FailClass>,
-}
 
 /// A comparison of an old site and a new site that is ready to start.
 pub struct Check {
@@ -138,33 +96,9 @@ pub struct Check {
     /// The settings of the content check (f0010).
     #[cfg(feature = "content")]
     content: ContentSettings,
-}
-
-/// The settings of the content check of a comparison (f0010).
-#[cfg(feature = "content")]
-#[derive(Clone, Debug)]
-struct ContentSettings {
-    /// The selectors of the main text of the old site.
-    old: crate::content::Selectors,
-    /// The selectors of the main text of the new site.
-    new: crate::content::Selectors,
-    /// The threshold of a `changed` pair.
-    threshold: f64,
-    /// The number of threads of the comparison of the page pairs, or `None`
-    /// for the parallelism of the machine.
-    threads: Option<std::num::NonZeroUsize>,
-}
-
-#[cfg(feature = "content")]
-impl Default for ContentSettings {
-    fn default() -> Self {
-        Self {
-            old: crate::content::Selectors::default(),
-            new: crate::content::Selectors::default(),
-            threshold: content::DEFAULT_THRESHOLD,
-            threads: None,
-        }
-    }
+    /// The settings of the visual check (f0012), or `None`.
+    #[cfg(feature = "visual")]
+    visual: Option<visual::VisualCheck>,
 }
 
 impl Check {
@@ -184,6 +118,8 @@ impl Check {
             new_snapshot: None,
             #[cfg(feature = "content")]
             content: ContentSettings::default(),
+            #[cfg(feature = "visual")]
+            visual: None,
         }
     }
 
@@ -213,6 +149,17 @@ impl Check {
     pub fn with_old_snapshot(mut self, snapshot: snapshot::Snapshot) -> Self {
         self.old = snapshot.site();
         self.old_snapshot = Some(snapshot);
+        self
+    }
+
+    /// Compares the screenshots of the matched pages of the new site with the
+    /// screenshots of the snapshot of [`Check::with_old_snapshot`] (f0012).
+    /// The new screenshots use the widths and the hidden elements of the
+    /// snapshot, and the access of the new site. Chrome starts before the
+    /// crawl. [`Report::visual`] gives the results.
+    #[cfg(feature = "visual")]
+    pub fn with_screenshots(mut self, settings: visual::VisualCheck) -> Self {
+        self.visual = Some(settings);
         self
     }
 
@@ -281,7 +228,12 @@ impl Check {
     /// feature `content`, returns [`Error::Threshold`] before a request when
     /// the threshold of [`Check::with_content_threshold`] is not from 0 to 1.
     /// Returns [`Error::StagingHost`] before a request for a staging host of
-    /// [`Check::with_staging_hosts`] that is not valid.
+    /// [`Check::with_staging_hosts`] that is not valid. With the feature
+    /// `visual`, returns `Error::Visual` before a request when
+    /// [`Options::fail_on`] has `Visual` with no screenshots, and for
+    /// `Check::with_screenshots` when the threshold is not from 0 to 1, when
+    /// the old site is not a snapshot with screenshots, when the new site is
+    /// a snapshot, or when Chrome does not start.
     pub async fn run(self) -> Result<Report, Error> {
         let Self {
             old,
@@ -294,7 +246,11 @@ impl Check {
             new_snapshot,
             #[cfg(feature = "content")]
                 content: settings,
+            #[cfg(feature = "visual")]
+            visual,
         } = self;
+        #[cfg_attr(not(feature = "visual"), allow(unused_mut))]
+        let mut old_snapshot = old_snapshot;
         for site in [&old, &new] {
             if !matches!(site.start.scheme(), "http" | "https") || !site.start.has_host() {
                 return Err(Error::NotHttp {
@@ -314,169 +270,217 @@ impl Check {
                 value: settings.threshold,
             });
         }
-        let prepare = |site: &Site| -> Result<Crawler, Error> {
-            let notify = notify.clone();
-            Ok(Crawler::new(site.start.as_str(), &site.options)?
-                .with_metadata()
-                .on_notice(move |notice| notify.send(Notice::Crawl(notice.clone()))))
+        // The visual check takes the screenshots out of the snapshot, and
+        // starts Chrome before the crawl.
+        #[cfg(feature = "visual")]
+        if visual.is_none() && options.fail_on.contains(&FailClass::Visual) {
+            return Err(Error::Visual {
+                reason: "`fail_on` has `visual`, but the comparison takes no screenshots"
+                    .to_owned(),
+            });
+        }
+        #[cfg(feature = "visual")]
+        let visual = match visual {
+            Some(settings) => Some(
+                visual::prepare(
+                    settings,
+                    old_snapshot.as_mut(),
+                    &new,
+                    new_snapshot.is_some(),
+                )
+                .await?,
+            ),
+            None => None,
         };
-        // A snapshot gives its crawl and its files, and gets no crawler.
-        let (old_saved, old_saved_files) = old_snapshot.map(snapshot::Snapshot::into_parts).unzip();
-        let (new_saved, new_saved_files) = new_snapshot.map(snapshot::Snapshot::into_parts).unzip();
-        let live = new_saved.is_none();
-        let old_crawler = old_saved.is_none().then(|| prepare(&old)).transpose()?;
-        let new_crawler = live
-            .then(|| prepare(&new).map(Crawler::with_links))
-            .transpose()?;
-        #[cfg(feature = "content")]
-        let (old_crawler, new_crawler) = (
-            old_crawler.map(|crawler| crawler.with_content(settings.old.clone())),
-            new_crawler.map(|crawler| crawler.with_content(settings.new.clone())),
-        );
-        let crawl = |crawler: Option<Crawler>, saved: Option<crawl::Crawl>| async move {
-            match (saved, crawler) {
-                (Some(crawl), _) => crawl,
-                (None, Some(crawler)) => crawler.run().await,
-                (None, None) => crawl::Crawl::default(),
-            }
-        };
-        #[cfg_attr(not(feature = "content"), allow(unused_mut))]
-        let (mut old_crawl, mut new_crawl) =
-            tokio::join!(crawl(old_crawler, old_saved), crawl(new_crawler, new_saved));
-        // The texts of the pages are only for the content results, so the
-        // report does not keep them.
-        #[cfg(feature = "content")]
-        let texts = (
-            std::mem::take(&mut old_crawl.content),
-            std::mem::take(&mut new_crawl.content),
-        );
-        // The links and the assets only for the link check.
-        let references = std::mem::take(&mut new_crawl.references);
-        let old_site = crawled(&old, old_crawl)?;
-        let new_site = crawled(&new, new_crawl)?;
-
-        let normalizer = Normalizer::new().with_trailing_slash(options.trailing_slash);
-        let comparison = compare(
-            &old_site.inventory,
-            &new_site.inventory,
-            &options.rules,
-            &normalizer,
-        );
-        let mut seo = seo::results(
-            &comparison,
-            &seo::Sites {
-                old: &old_site.metadata,
-                old_origin: old_site.inventory.origin(),
-                new: &new_site.metadata,
-                new_origin: new_site.inventory.origin(),
-            },
-            &options.rules,
-            &normalizer,
-        );
-        // The robots.txt files and the sitemaps of both sites (f0023).
-        let read = |site: &Site, crawled: &Crawled, saved: Option<files::Files>| {
-            let notify = notify.clone();
-            let (start, origin, options) = (
-                site.start.clone(),
-                crawled.inventory.origin().clone(),
-                site.options.clone(),
+        // An error between the start of Chrome and the visual check returns
+        // through this block, so Chrome stops before the return.
+        #[cfg(feature = "visual")]
+        let mut visual = visual;
+        let result = async {
+            let prepare = |site: &Site| -> Result<Crawler, Error> {
+                let notify = notify.clone();
+                Ok(Crawler::new(site.start.as_str(), &site.options)?
+                    .with_metadata()
+                    .on_notice(move |notice| notify.send(Notice::Crawl(notice.clone()))))
+            };
+            // A snapshot gives its crawl and its files, and gets no crawler.
+            let (old_saved, old_saved_files) =
+                old_snapshot.map(snapshot::Snapshot::into_parts).unzip();
+            let (new_saved, new_saved_files) =
+                new_snapshot.map(snapshot::Snapshot::into_parts).unzip();
+            let live = new_saved.is_none();
+            let old_crawler = old_saved.is_none().then(|| prepare(&old)).transpose()?;
+            let new_crawler = live
+                .then(|| prepare(&new).map(Crawler::with_links))
+                .transpose()?;
+            #[cfg(feature = "content")]
+            let (old_crawler, new_crawler) = (
+                old_crawler.map(|crawler| crawler.with_content(settings.old.clone())),
+                new_crawler.map(|crawler| crawler.with_content(settings.new.clone())),
             );
-            async move {
-                match saved {
-                    Some(files) => files,
-                    None => files::read(&start, &origin, &options, &notify).await,
+            let crawl = |crawler: Option<Crawler>, saved: Option<crawl::Crawl>| async move {
+                match (saved, crawler) {
+                    (Some(crawl), _) => crawl,
+                    (None, Some(crawler)) => crawler.run().await,
+                    (None, None) => crawl::Crawl::default(),
                 }
-            }
-        };
-        let (old_files, new_files) = tokio::join!(
-            read(&old, &old_site, old_saved_files),
-            read(&new, &new_site, new_saved_files)
-        );
-        let new_side = disallowed::Side::of(&new, &new_site, new_files.robots.as_ref());
-        let disallowed = Disallowed::new(
-            &disallowed::Side::of(&old, &old_site, old_files.robots.as_ref()),
-            &new_side,
-            &comparison,
-            &options.rules,
-            &normalizer,
-        );
-        let links = links::check(
-            &links::Input {
-                old: &old_site,
-                new: &new_side,
-                site: &new,
-                references: &references,
-                staging_hosts: &staging_hosts,
-                external: external_check,
-                live,
-                normalizer: &normalizer,
-            },
-            &notify,
-        )
-        .await;
-        seo.problems.extend(files::problems(
-            &files::Side {
-                files: &old_files,
-                inventory: &old_site.inventory,
-                user_agent: &old.options.user_agent,
-            },
-            &files::Side {
-                files: &new_files,
-                inventory: &new_site.inventory,
-                user_agent: &new.options.user_agent,
-            },
-            &options.rules,
-            &normalizer,
-            &notify,
-        ));
-        seo.sort();
-        #[cfg(feature = "content")]
-        let content = {
-            let results = content::run(
+            };
+            #[cfg_attr(not(feature = "content"), allow(unused_mut))]
+            let (mut old_crawl, mut new_crawl) =
+                tokio::join!(crawl(old_crawler, old_saved), crawl(new_crawler, new_saved));
+            // The texts of the pages are only for the content results, so the
+            // report does not keep them.
+            #[cfg(feature = "content")]
+            let texts = (
+                std::mem::take(&mut old_crawl.content),
+                std::mem::take(&mut new_crawl.content),
+            );
+            // The links and the assets only for the link check.
+            let references = std::mem::take(&mut new_crawl.references);
+            let old_site = crawled(&old, old_crawl)?;
+            let new_site = crawled(&new, new_crawl)?;
+
+            let normalizer = Normalizer::new().with_trailing_slash(options.trailing_slash);
+            let comparison = compare(
+                &old_site.inventory,
+                &new_site.inventory,
+                &options.rules,
+                &normalizer,
+            );
+            let mut seo = seo::results(
                 &comparison,
-                texts,
-                new_site.inventory.origin().clone(),
-                settings.threshold,
-                settings
-                    .threads
-                    .map_or_else(content::default_threads, std::num::NonZeroUsize::get),
-                normalizer,
+                &seo::Sites {
+                    old: &old_site.metadata,
+                    old_origin: old_site.inventory.origin(),
+                    new: &new_site.metadata,
+                    new_origin: new_site.inventory.origin(),
+                },
+                &options.rules,
+                &normalizer,
+            );
+            // The robots.txt files and the sitemaps of both sites (f0023).
+            let read = |site: &Site, crawled: &Crawled, saved: Option<files::Files>| {
+                let notify = notify.clone();
+                let (start, origin, options) = (
+                    site.start.clone(),
+                    crawled.inventory.origin().clone(),
+                    site.options.clone(),
+                );
+                async move {
+                    match saved {
+                        Some(files) => files,
+                        None => files::read(&start, &origin, &options, &notify).await,
+                    }
+                }
+            };
+            let (old_files, new_files) = tokio::join!(
+                read(&old, &old_site, old_saved_files),
+                read(&new, &new_site, new_saved_files)
+            );
+            let new_side = disallowed::Side::of(&new, &new_site, new_files.robots.as_ref());
+            let disallowed = Disallowed::new(
+                &disallowed::Side::of(&old, &old_site, old_files.robots.as_ref()),
+                &new_side,
+                &comparison,
+                &options.rules,
+                &normalizer,
+            );
+            let links = links::check(
+                &links::Input {
+                    old: &old_site,
+                    new: &new_side,
+                    site: &new,
+                    references: &references,
+                    staging_hosts: &staging_hosts,
+                    external: external_check,
+                    live,
+                    normalizer: &normalizer,
+                },
+                &notify,
             )
             .await;
-            if results.fallback > 0 {
-                notify.send(Notice::ContentFallback {
-                    pairs: results.fallback,
-                    compared: results.compared,
-                });
-            }
-            results
-        };
-
-        let mut report = Report {
-            old: old_site,
-            new: new_site,
-            comparison,
-            disallowed,
-            seo,
-            links,
+            seo.problems.extend(files::problems(
+                &files::Side {
+                    files: &old_files,
+                    inventory: &old_site.inventory,
+                    user_agent: &old.options.user_agent,
+                },
+                &files::Side {
+                    files: &new_files,
+                    inventory: &new_site.inventory,
+                    user_agent: &new.options.user_agent,
+                },
+                &options.rules,
+                &normalizer,
+                &notify,
+            ));
+            seo.sort();
             #[cfg(feature = "content")]
-            content,
-            rules: options.rules,
-            trailing_slash: options.trailing_slash,
-            fail_on: Vec::new(),
-            failing: Vec::new(),
-        };
-        for class in options.fail_on {
-            if !report.fail_on.contains(&class) {
-                report.fail_on.push(class);
+            let content = {
+                let results = content::run(
+                    &comparison,
+                    texts,
+                    new_site.inventory.origin().clone(),
+                    settings.threshold,
+                    settings
+                        .threads
+                        .map_or_else(content::default_threads, std::num::NonZeroUsize::get),
+                    normalizer,
+                )
+                .await;
+                if results.fallback > 0 {
+                    notify.send(Notice::ContentFallback {
+                        pairs: results.fallback,
+                        compared: results.compared,
+                    });
+                }
+                results
+            };
+
+            #[cfg(feature = "visual")]
+            let visual_results = match visual.take() {
+                Some(prepared) => Some(
+                    visual::run(prepared, &comparison, old_site.inventory.origin(), &notify).await,
+                ),
+                None => None,
+            };
+
+            let mut report = Report {
+                old: old_site,
+                new: new_site,
+                comparison,
+                disallowed,
+                seo,
+                links,
+                #[cfg(feature = "content")]
+                content,
+                #[cfg(feature = "visual")]
+                visual: visual_results,
+                #[cfg(feature = "visual")]
+                visual_images: None,
+                rules: options.rules,
+                trailing_slash: options.trailing_slash,
+                fail_on: Vec::new(),
+                failing: Vec::new(),
+            };
+            for class in options.fail_on {
+                if !report.fail_on.contains(&class) {
+                    report.fail_on.push(class);
+                }
             }
+            report.failing = report
+                .fail_on
+                .iter()
+                .copied()
+                .filter(|class| report.count(*class) > 0)
+                .collect();
+            Ok::<Report, Error>(report)
         }
-        report.failing = report
-            .fail_on
-            .iter()
-            .copied()
-            .filter(|class| report.count(*class) > 0)
-            .collect();
-        Ok(report)
+        .await;
+        #[cfg(feature = "visual")]
+        if let Some(prepared) = visual {
+            prepared.close().await;
+        }
+        result
     }
 }

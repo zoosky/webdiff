@@ -135,11 +135,13 @@ impl Default for Options {
     }
 }
 
-/// A headless Chrome for screenshots. Close it with [`Browser::close`]. It
-/// needs a Tokio runtime with the time driver.
+/// A headless Chrome for screenshots. Close it with [`Browser::close`]. A
+/// drop also stops Chrome, but in the background. It needs a Tokio runtime
+/// with the time driver.
 pub struct Browser {
     browser: chromiumoxide::Browser,
-    handler: tokio::task::JoinHandle<()>,
+    /// The task that reads the messages of Chrome. A drop ends it.
+    handler: AbortOnDrop,
     /// The profile directory of this Chrome, with a random name and mode
     /// 0700. Two browsers on one profile fail, so each one has its own. A
     /// drop removes it.
@@ -219,13 +221,13 @@ impl Browser {
             .map_err(|error| fail(format!("Chrome cannot start: {error}")))?;
         // The handler reads the messages of Chrome. Without it, no command
         // gets an answer.
-        let handler = tokio::spawn(async move {
+        let handler = AbortOnDrop(tokio::spawn(async move {
             while let Some(event) = events.next().await {
                 if event.is_err() {
                     break;
                 }
             }
-        });
+        }));
         let browser = Self {
             browser,
             handler,
@@ -360,7 +362,7 @@ impl Browser {
         {
             let _ = browser.kill().await;
         }
-        handler.abort();
+        drop(handler);
         // Chrome has ended, so its profile directory can go.
         let _ = profile.close();
     }

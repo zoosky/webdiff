@@ -1,7 +1,7 @@
 ---
 title: 'F0012: Compare screenshots of matched pages'
 alias: f0012
-state: in_progress
+state: done
 priority: p3
 complexity: high
 dependencies: [f0004]
@@ -9,20 +9,22 @@ acceptance: []
 file_refs:
   - cli/src/options/sub_command.rs
   - cli/src/options/screenshots.rs
+  - cli/src/site/visual.rs
+  - webdiff/src/site/visual.rs
   - cli/src/snapshot.rs
   - cli/tests/screenshots.rs
   - webdiff/src/site/snapshot/shots.rs
   - webdiff/src/visual/
   - webdiff/tests/visual.rs
-related: [f0013, f0014]
+related: [f0013, f0014, f0026]
 uid: 01a21f0e-67c0-72d2-9f51-79f74fbe1fe6
 ---
 
 # F0012: Compare screenshots of matched pages
 
-**Status:** In Progress. Step 1 (the library module `webdiff::visual`) is done
-(PR #61). Step 1b-1 (`webdiff snapshot --screenshots`) is in review
-(PR #63).
+**Status:** Done. Step 1, the library module `webdiff::visual` (PR #61).
+Step 1b-1, `webdiff snapshot --screenshots` (PR #63). Step 1b-2, `webdiff
+site snapshot:DIR NEW --screenshots` (PR #65). f0026 has the follow-ups.
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -194,16 +196,57 @@ For step 1b, the user decided on 2026-11-30:
 - The CLI turns on the feature `visual`, so the workspace build of the
   gate has it. The separate visual runs of the `test` job are gone.
 
+## Step 1b-2: the visual check of a site
+
+- `webdiff site snapshot:DIR NEW --screenshots` takes a screenshot of the
+  new page of each matched pair whose old page has screenshots in the
+  snapshot, at each of their widths, with the hidden elements of the
+  snapshot. Chrome gets the access of the new site, and the guard.
+- `Check::with_screenshots` takes the screenshots out of the snapshot
+  before the crawl, and starts Chrome then. So a missing Chrome, an old site
+  that is not a snapshot, or a snapshot with no screenshots stops the
+  command before a request.
+- A pair counts as visually changed when its share of different pixels is
+  above `--visual-threshold` percent (default 0.1, `VisualCheck::threshold`
+  0.001). A changed pair keeps its old, its new, and its diff image. A pair
+  with a failed screenshot gives a notice and has no comparison. It does
+  not count as changed.
+- `--visual-diff DIR` writes `NAME-old.png`, `NAME-new.png`, and
+  `NAME-diff.png` of each changed pair. `NAME` is the name of the
+  screenshot in the snapshot, with the width. The HTML report links to them
+  with a path relative to its file (`Report::set_visual_images`).
+- `--fail-on visual` (`FailClass::Visual`) gives exit status 1 for a
+  changed pair. The text report lists the changed pairs and the pairs with
+  no comparison, the JSON report has `summary.visual` and `results.visual`,
+  and the HTML report has a section "Visual changes" with a filter.
+- `site/mod.rs` stayed below 500 lines: `Site` and `Options` moved into
+  `site/options.rs`, and `ContentSettings` into `site/content.rs`.
+- The review of PR #65 found these problems, now fixed:
+  - `Report::to_html` failed in a build of the library with no feature
+    `visual`, also with the default features, because the template read a
+    field of that feature. The gate missed it: the CLI turns on `visual`
+    for the workspace build. The template now checks that the field is
+    defined, and the `test` job also runs the tests of the library alone,
+    with its default features.
+  - A matched page that the inventory keys by a URL that redirects got no
+    visual check. The check now uses the location of the old page, and the
+    snapshot takes the screenshots of the page locations, also of a page
+    that only a redirect reaches.
+  - With `--visual-diff` in the directory of the report, the link base was
+    empty, and the report had no links. It is now `./`. The link base keeps
+    a symbolic link of the path of the report, as a browser does.
+  - A new site from a snapshot, and `--fail-on visual` with no
+    `--screenshots`, are now errors.
+  - The images stay in memory only with `VisualCheck::images`, which
+    `--visual-diff` sets. Each pair with no comparison gives a notice. A
+    shown percent rounds to the side of its verdict. The directory of
+    `--visual-diff` comes after the comparison. Chrome stops on each error
+    of the comparison before the return.
+
 ## Next steps
 
-1. Step 1b-2: `webdiff site snapshot:DIR NEW --screenshots` takes the
-   screenshots of the new site with the widths and the selectors of the
-   snapshot, and compares them. A page counts as changed above
-   `--visual-threshold` (default 0.1 %). The report gives the changed
-   pages, the diff images go into a directory, and `--fail-on visual` can
-   give exit status 1. The `screenshots` section of the project file sets
-   the flags.
-2. Old against new live, for the matched pairs.
+f0026 has the follow-ups: a `screenshots` section of the project file, and
+the visual check of two live sites.
 
 ## Acceptance criteria
 
@@ -211,4 +254,8 @@ For step 1b, the user decided on 2026-11-30:
       marks only that element (`webdiff/tests/visual.rs`, with Chrome).
 - [x] Hidden selectors do not count as differences.
 - [x] The default build compiles and runs on a machine with no Chrome: the
-      feature `visual` is off by default.
+      feature `visual` is off by default in the library, and the CLI needs
+      Chrome only with `--screenshots`.
+- [x] `webdiff site snapshot:DIR NEW --screenshots` marks only the changed
+      page pair as visually changed, and writes its images
+      (`webdiff/tests/visual.rs`, `cli/tests/screenshots.rs`, with Chrome).

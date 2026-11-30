@@ -4,6 +4,7 @@ uid: 01a221ce-0edf-7042-b9ae-36e6ec9fdb05
 alias: f0020
 state: proposed
 priority: p4
+group: page_comparison
 complexity: medium
 dependencies: [f0006]
 acceptance: []

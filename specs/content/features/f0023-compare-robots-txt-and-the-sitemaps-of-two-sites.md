@@ -4,6 +4,7 @@ uid: 01a22763-d5e6-7580-8d8f-770101620785
 alias: f0023
 state: done
 priority: p2
+group: page_comparison
 complexity: low
 dependencies: [f0009]
 acceptance: []

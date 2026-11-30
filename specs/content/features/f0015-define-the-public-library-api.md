@@ -3,6 +3,7 @@ title: 'F0015: Define the public library API'
 alias: f0015
 state: done
 priority: p2
+group: library_and_distribution
 complexity: high
 dependencies: [f0003]
 acceptance: []

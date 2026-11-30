@@ -3,6 +3,7 @@ title: 'F0014: Write an HTML report'
 alias: f0014
 state: done
 priority: p3
+group: visual_and_regression
 complexity: medium
 dependencies: [f0006]
 acceptance: []

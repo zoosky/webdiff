@@ -22,7 +22,9 @@ respecting dependencies.
 
 2. Write the sections: **Problem**, **Proposal**, and **Acceptance
    criteria**. Add **Out of scope** when the boundary is not obvious.
-3. Add a row to [f0000](f0000-feature-status) under the correct group.
+3. Set the `group` field in the frontmatter to the group of the feature in
+   [f0000](f0000-feature-status). f0000 makes its tables from the
+   frontmatter, so do not edit them.
 4. Run `accent validate --config specs/config.yaml`.
 
 ## Spec header
@@ -36,8 +38,8 @@ Each spec starts with these lines under its title:
 ```
 
 Keep the `**Status:**` line and the `state` field in the frontmatter the same.
-When a PR completes a feature, set both to Done, check off the acceptance
-criteria, and update f0000 in the same PR.
+When a PR completes a feature, set both to Done, and check off the
+acceptance criteria. f0000 then shows the feature as done.
 
 Also keep the `**Priority:**` line and the `priority` field the same:
 `**Priority:** P2` is `priority: p2`. The [home page](/) gives the P0 to P4

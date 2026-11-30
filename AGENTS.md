@@ -57,17 +57,20 @@
     Concise is not terse: cut the padding, not the argument. Do not rewrite existing text only to change its
     style.
 17. **Track work in `specs/`.** The [specs site](#specs-site) is the work tracker of this repository:
-    - Feature specs: `specs/content/features/fNNNN-<slug>.md`, registered in `f0000-feature-status.md`.
-    - Bug reports: `specs/content/bugs/bNNNN-<slug>.md`, registered in `b0000-bug-status.md`.
+    - Feature specs: `specs/content/features/fNNNN-<slug>.md`, listed in `f0000-feature-status.md`.
+    - Bug reports: `specs/content/bugs/bNNNN-<slug>.md`, listed in `b0000-bug-status.md`.
+    - Do not edit the tables of `f0000-feature-status.md`, `b0000-bug-status.md`, or the Input index. The
+      `spec-table` component of the devdocs theme makes them from the frontmatter of the specs (f0027). So
+      two PRs do not change the same lines.
     - Create each spec with `accent new`, so it receives the next free identifier and a `uid`.
     - An identifier is a claim. Never use a retired identifier again. A renumbered spec keeps its old
       identifier in an `aliases` list.
     - Do not use TodoWrite or scratch markdown files to track work.
 18. **Update the spec status before you open a PR.** In the same PR that changes the code:
     - A completed feature: set `state: done` and the `**Status:**` line, and check off the acceptance criteria.
-      Update its row, the progress line of its group, and the summary in `f0000-feature-status.md`.
-    - A fixed bug: set `state: resolved`, the `**Status:**` line, and `fixed_in`. Move its row from **Open** to
-      **Closed** in `b0000-bug-status.md`.
+      `f0000-feature-status.md` then shows it as done.
+    - A fixed bug: set `state: resolved`, the `**Status:**` line, and `fixed_in`. `b0000-bug-status.md` then
+      lists it under **Closed**.
     - Run `.github/scripts/ci.sh specs`. It runs `accent validate`, which must report 0 errors and 0
       warnings.
 
@@ -186,7 +189,7 @@ site (`accentcms/specs/`):
 | `specs/config.yaml` | The site config. Port 4445, loopback only, no admin UI |
 | `specs/.accent-version` | The Accent CMS release that CI and `ci.sh` use for the `specs` job |
 | `specs/models/` | The `feature`, `bug`, and `tracker` models, copied from Accent CMS and adapted to 4-digit IDs |
-| `specs/themes/devdocs/` | The devdocs theme, copied from Accent CMS |
+| `specs/themes/devdocs/` | The devdocs theme, copied from Accent CMS. Its components `spec-table` and `spec-summary` make the tracker tables from the frontmatter of the specs (f0027) |
 | `specs/content/features/` | `f0000-feature-status.md` and the feature specs `f0001` and up |
 | `specs/content/bugs/` | `b0000-bug-status.md` and the bug reports `b0001` and up |
 

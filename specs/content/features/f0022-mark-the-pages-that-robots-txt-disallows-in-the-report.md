@@ -4,6 +4,7 @@ uid: 01a2264b-a017-7498-870c-01275247f52e
 alias: f0022
 state: done
 priority: p3
+group: migration_check
 complexity: low
 dependencies: [f0008]
 acceptance: []

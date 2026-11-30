@@ -1,0 +1,80 @@
+{#- The spec table (f0027).
+
+    The rows come from `all_pages`: each page of the model `attrs.model`, in
+    the order of its URL, which starts with the identifier. An input has a
+    date as its identifier, so the inputs show newest first.
+
+    - The identifier is the first part of the file name: `/bugs/b0025-...`
+      gives `b0025`. The title of a feature or a bug starts with the
+      identifier (`B0025: ...`), and the table removes that part.
+    - A `fixed_in` value of the form `PR #N` links to the pull request.
+    - The Status cell starts with the state word, and a `Progress:` line is
+      a `<p>` that starts with `<strong>`. So tracker-tables.js gives them a
+      badge and a meter, as it does for a table written by hand.
+
+    The output is one raw-HTML block with no blank line, so the markdown
+    pipeline leaves it alone, and the `<p>` lines stay direct children of
+    the page content, where tracker-tables.js looks for them.
+-#}
+{%- set labels = {"proposed": "Proposed", "open": "Open", "in_progress": "In Progress", "done": "Done", "resolved": "Resolved", "superseded": "Superseded", "historical": "Historical", "reference": "Reference"} -%}
+{%- set heads = {"id": "ID", "title": "Title", "status": "Status", "priority": "Priority", "affects": "Affects", "fixed_in": "Fixed In", "date": "Date", "source": "Source", "ingested": "Ingested"} -%}
+{%- set defaults = {"feature": ["id", "title", "status", "priority"], "bug": ["id", "title", "status", "priority", "affects", "fixed_in"], "input": ["date", "title", "source", "ingested"]} -%}
+{%- set columns = attrs.columns or defaults[attrs.model] -%}
+{%- set rows = namespace(items=[]) -%}
+{%- for p in all_pages | selectattr("model", "equalto", attrs.model) | sort(attribute="url", reverse=(attrs.model == "input")) -%}
+{%- set c = p.custom or {} -%}
+{%- if (not attrs.states or c.state in attrs.states) and (not attrs.group or c.group == attrs.group) -%}
+{%- set rows.items = rows.items + [p] -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if rows.items -%}
+<table class="spec-table"><thead><tr>
+{%- for col in columns %}<th>{{ heads[col] }}</th>{% endfor -%}
+</tr></thead><tbody>
+{%- for p in rows.items -%}
+{%- set c = p.custom or {} -%}
+{%- set id = p.url | split("/") | last | split("-") | first -%}
+<tr>
+{%- for col in columns -%}
+<td>
+{%- if col == "id" -%}<a href="{{ p.url }}">{{ id }}</a>
+{%- elif col == "title" -%}
+{%- if attrs.model == "input" -%}<a href="{{ p.url }}">{{ p.title }}</a>
+{%- else -%}{{ p.title | replace((id | upper) ~ ": ", "") }}
+{%- endif -%}
+{%- elif col == "status" -%}{{ labels[c.state] | default(c.state | default("")) }}
+{%- elif col == "priority" -%}{{ (c.priority or "") | upper }}
+{%- elif col == "fixed_in" -%}
+{%- set fixed = c.fixed_in or "" -%}
+{%- if fixed is startingwith "PR #" -%}<a href="https://github.com/zoosky/webdiff/pull/{{ fixed | replace('PR #', '') }}">{{ fixed }}</a>
+{%- else -%}{{ fixed }}
+{%- endif -%}
+{%- elif col == "date" -%}{{ p.date or "" }}
+{%- else -%}{{ c[col] or "" }}
+{%- endif -%}
+</td>
+{%- endfor -%}
+</tr>
+{%- endfor -%}
+</tbody></table>
+{%- if attrs.progress -%}
+{%- set n = namespace(done=0, in_progress=0, open=0, proposed=0, superseded=0) -%}
+{%- for p in rows.items -%}
+{%- set state = (p.custom or {}).state -%}
+{%- if state in ["done", "resolved"] %}{% set n.done = n.done + 1 -%}
+{%- elif state == "in_progress" %}{% set n.in_progress = n.in_progress + 1 -%}
+{%- elif state == "open" %}{% set n.open = n.open + 1 -%}
+{%- elif state == "proposed" %}{% set n.proposed = n.proposed + 1 -%}
+{%- elif state in ["superseded", "historical"] %}{% set n.superseded = n.superseded + 1 -%}
+{%- endif -%}
+{%- endfor -%}
+<p><strong>Progress: {{ n.done }}/{{ rows.items | length }} done</strong>
+{%- if n.in_progress %}, {{ n.in_progress }} in progress{% endif -%}
+{%- if n.open %}, {{ n.open }} open{% endif -%}
+{%- if n.proposed %}, {{ n.proposed }} proposed{% endif -%}
+{%- if n.superseded %}, {{ n.superseded }} superseded{% endif -%}
+</p>
+{%- endif -%}
+{%- else -%}
+<p class="spec-table-empty">{{ attrs.empty | default("None.") }}</p>
+{%- endif -%}

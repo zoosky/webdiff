@@ -2,12 +2,12 @@ name: Feature
 description: >-
   A proposed or in-progress webdiff feature -- motivation, scope,
   acceptance criteria, and lifecycle status. Lives under
-  specs/content/features/ in the fNNNN namespace and is registered in
+  specs/content/features/ in the fNNNN namespace and is listed in
   f0000-feature-status.md.
 
 # Copied from the Accent CMS specs site (specs/models/feature.yaml). Changes:
 # no `edition` field (webdiff has no license tiers), no `epic` field (webdiff
-# has no epic model), and 4-digit identifiers.
+# has no epic model), a `group` field, and 4-digit identifiers.
 #
 # Core frontmatter (title, status, date, author, lead, tags, menu, ...) is
 # inherited from the built-in `core` model, so it does not need declaring here.
@@ -44,6 +44,24 @@ fields:
       workaround, or all of CI blocked. P2: important, but a workaround
       exists. P3: minor, an edge case, or developer-only. P4: a
       nice-to-have.
+  # webdiff change: the group of the feature in f0000-feature-status.md.
+  # The spec-table component of the devdocs theme lists the features of a
+  # group from this field, so the tables of f0000 need no hand edit. To add
+  # a group, add its value here and its section to f0000.
+  group:
+    type: enum
+    values:
+      - foundation
+      - migration_check
+      - page_comparison
+      - visual_and_regression
+      - library_and_distribution
+    required: true
+    label: Group
+    description: >-
+      The group of the feature in f0000-feature-status.md: foundation,
+      migration check, page comparison, visual and regression, or library
+      and distribution.
   complexity:
     type: enum
     values: [low, medium, high]

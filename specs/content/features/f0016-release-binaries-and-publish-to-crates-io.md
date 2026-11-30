@@ -3,6 +3,7 @@ title: 'F0016: Release binaries and publish to crates.io'
 alias: f0016
 state: in_progress
 priority: p3
+group: library_and_distribution
 complexity: medium
 dependencies: [f0001, f0015]
 acceptance: []

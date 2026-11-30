@@ -3,6 +3,7 @@ title: 'F0012: Compare screenshots of matched pages'
 alias: f0012
 state: done
 priority: p3
+group: visual_and_regression
 complexity: high
 dependencies: [f0004]
 acceptance: []

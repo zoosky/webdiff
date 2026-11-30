@@ -3,6 +3,7 @@ title: 'F0011: Check the links and assets of the new site'
 alias: f0011
 state: done
 priority: p3
+group: page_comparison
 complexity: medium
 dependencies: [f0004]
 acceptance: []

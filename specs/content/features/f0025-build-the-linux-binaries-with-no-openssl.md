@@ -21,9 +21,9 @@ related: [f0016, f0008]
 
 ## Problem
 
-The Linux binaries of the release (f0016) link OpenSSL 3 of the system.
-`webdiff` uses `spider` with its default features, and two of them use
-OpenSSL on Linux:
+The build of the Linux binaries of the release (f0016) compiles OpenSSL
+(`openssl-sys`). `webdiff` uses `spider` with its default features, and two
+of them use OpenSSL on Linux:
 
 - `reqwest_native_tls_native_roots` (in `basic_tls`): the HTTP client of
   spider uses native-tls.
@@ -31,9 +31,11 @@ OpenSSL on Linux:
   webdiff does not use.
 
 `cargo tree -p webdiff_cli -e normal -i openssl-sys --target
-x86_64-unknown-linux-gnu` shows both paths. So the binary does not start on
-a Linux system with no OpenSSL 3, and a static musl build needs a vendored
-OpenSSL. The review of PR #56 found this.
+x86_64-unknown-linux-gnu` shows both paths. The review of PR #56 found this.
+The linker drops OpenSSL from the binary, because webdiff calls no code of
+it: the binaries of the dry run link only glibc. But the build needs the
+headers of OpenSSL, and a static musl build needs a vendored OpenSSL. The
+two features also compile code that webdiff does not use.
 
 ## Proposal
 
@@ -50,4 +52,4 @@ OpenSSL. The review of PR #56 found this.
       CLI finds nothing.
 - [ ] The quality gate passes, and the crawl of each fixture site gives the
       same pages as before.
-- [ ] The release has a static Linux binary that starts with no OpenSSL.
+- [ ] The release has a static Linux binary (musl), which needs no glibc.

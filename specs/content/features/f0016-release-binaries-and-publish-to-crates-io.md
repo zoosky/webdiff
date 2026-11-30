@@ -68,9 +68,9 @@ The user decided on 2026-11-30:
   nothing.
 - **Targets.** macOS ARM and Intel, and Linux x86_64 and ARM with glibc. The
   Proposal also had Linux musl and Windows x86_64. They are not in step 1:
-  - spider links OpenSSL 3 on Linux (native-tls, and sqlx of its feature
-    `disk`), so a static musl build needs a vendored OpenSSL. The follow-up
-    f0025 removes OpenSSL from the build.
+  - On Linux, the build compiles openssl-sys (native-tls of spider, and
+    sqlx of its feature `disk`), so a static musl build needs a vendored
+    OpenSSL. The follow-up f0025 removes OpenSSL from the build.
   - Homebrew has no Windows, and no user asked for it.
 
 ## Step 1: the release binaries and the Homebrew formula
@@ -81,9 +81,11 @@ The user decided on 2026-11-30:
     `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, and
     `x86_64-unknown-linux-gnu`, each as `webdiff_cli-<target>.tar.xz` with
     a `.sha256`, and a shell installer.
-  - The Linux targets are glibc builds on native runners. The binary links
-    OpenSSL 3 of the system, through spider. The runners get `libssl-dev`
-    and `pkg-config` (`[workspace.metadata.dist.dependencies.apt]`).
+  - The Linux targets are glibc builds on native runners. The runners get
+    `libssl-dev` and `pkg-config` (`[workspace.metadata.dist.dependencies.apt]`)
+    for the build of openssl-sys. The linker drops OpenSSL: the binaries of
+    the dry run link only `libc`, `libm`, `libgcc_s`, and the loader, and
+    need glibc 2.34 or newer.
   - The `publish-homebrew-formula` job pushes `Formula/webdiff.rb` to the
     tap. It needs the secret `HOMEBREW_TAP_TOKEN` in `zoosky/webdiff`.
   - `.github/scripts/dist-regen.sh` writes the workflow, as in yqr. It
@@ -92,8 +94,10 @@ The user decided on 2026-11-30:
   - The workflow does not run on a pull request (`pr-run-mode = "skip"`).
     The `release` job of `ci.sh` checks the plan, and that the workflow
     matches its config. Renovate ignores the workflow.
-  - One dry run with `pr-run-mode = "upload"` built the four archives on
-    PR #56 before the first tag.
+  - Two dry runs with `pr-run-mode = "upload"` built the four archives on
+    PR #56 before the first tag. The first one found that dist cannot copy
+    `license-file = "../LICENSE"`, so the CLI package has `license = "MIT"`,
+    as the library has.
   - The runners of yqr: `macos-15` for ARM macOS, and `ubuntu-26.04` for
     the jobs that build nothing.
 - The package `cli` has the name `webdiff_cli`, with a `homepage`, and

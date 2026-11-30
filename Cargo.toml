@@ -26,8 +26,9 @@ ci = "github"
 # A shell installer, and a formula for the tap.
 installers = ["shell", "homebrew"]
 # macOS on ARM and Intel, and Linux with glibc on Intel and ARM, each on a
-# native runner. On Linux, the binary links OpenSSL 3 of the system: spider
-# uses native-tls. A static musl build needs a vendored OpenSSL.
+# native runner. The Linux binary needs glibc 2.34 or newer. The build
+# compiles openssl-sys (spider uses native-tls), but the linker drops it: the
+# binary of the dry run links no OpenSSL. A musl build needs more setup.
 targets = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
@@ -40,12 +41,12 @@ tap = "zoosky/homebrew-tap"
 formula = "webdiff"
 publish-jobs = ["homebrew"]
 install-updater = false
-# A dry run before the first release: each pull request builds the archives
-# with no release.
-pr-run-mode = "upload"
+# The workflow does not run on a pull request. The job `release` of ci.sh
+# checks it. A dry run of the build on a pull request: set "upload".
+pr-run-mode = "skip"
 
-# The headers of OpenSSL: spider links OpenSSL 3 on Linux, through its
-# features native-tls and disk (sqlx). The ARM runner has fewer packages.
+# The headers of OpenSSL for the build of openssl-sys on Linux: spider uses
+# native-tls and sqlx (its feature disk). The ARM runner has fewer packages.
 [workspace.metadata.dist.dependencies.apt]
 libssl-dev = "*"
 pkg-config = "*"

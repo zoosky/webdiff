@@ -5,7 +5,7 @@ alias: b0024
 state: resolved
 priority: p3
 affects: the CLI command webdiff page
-fixed_in: ""
+fixed_in: 'PR #68'
 file_refs:
   - cli/src/page.rs
   - cli/src/options/sub_command.rs
@@ -14,7 +14,7 @@ related: [f0020, b0003]
 
 # B0024: webdiff page requires an unused --url2 and prints a debug list
 
-**Status:** Resolved (2026-11-30)
+**Status:** Resolved (2026-11-30, PR #68)
 **Priority:** P3. The command is a stub until f0020. A workaround exists:
 give any URL as `--url2`, and read the list as text.
 **Affects:** the CLI command `webdiff page` (`webdiff_cli` 0.2.0)

@@ -25,6 +25,10 @@ rust-version = "1.100.1"
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 env_logger = "0.11"
+# `log` sends the events of the crates that log with `tracing` (chromiumoxide,
+# hickory-resolver, hyper-util) to env_logger, for --verbose. sqlx of spider
+# turned it on before f0025.
+tracing = { version = "0.1", features = ["log"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # The crawl, the site comparison, and the redirect check. The default
 # features `crawl` and `seo` give the module `webdiff::site`. The feature

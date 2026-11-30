@@ -66,8 +66,13 @@ minijinja = { version = "3", optional = true, default-features = false, features
 # No default features (f0025): the default `disk_native_tls` builds the
 # sqlite store of spider with OpenSSL, and webdiff keeps the crawl in memory.
 # The other features are the default features of spider 2.54.3, so the crawl
-# stays as before. `reqwest_native_tls_native_roots` gives reqwest with
-# rustls, despite its name.
+# stays as before. Spider's default `reqwest_native_tls_native_roots` maps to
+# `reqwest/rustls`, as `reqwest_rustls_tls` does, so this list names the
+# latter. The `clippy` job of ci.sh fails when OpenSSL comes back.
+# Without `disk` (or `bloom`, which can skip a URL), the set of visited URLs
+# of spider has no memory bound: a crawl of more than 15,000 URLs gives a
+# warning of spider with --verbose. webdiff accepts this, so that a crawl
+# loses no page.
 spider = { version = "2.54.3", optional = true, default-features = false, features = [
     "headers",
     "dns_cache",
@@ -89,7 +94,7 @@ spider = { version = "2.54.3", optional = true, default-features = false, featur
     "auto_throttle",
     "etag_cache",
     "warc",
-    "reqwest_native_tls_native_roots",
+    "reqwest_rustls_tls",
     "io_uring",
     "tcp_fastopen",
     "splice",

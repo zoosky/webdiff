@@ -54,25 +54,33 @@ rustls, despite its name. So only `disk_native_tls` still used OpenSSL:
 
 - `webdiff/Cargo.toml` turns off the default features of spider, and turns
   on each feature of its `default`, `basic`, `__basic`, and `basic_tls`
-  but `disk_native_tls`. No code of spider tests these umbrella names, and
+  but `disk_native_tls`. It names `reqwest_rustls_tls` in place of
+  `reqwest_native_tls_native_roots`: both map to `reqwest/rustls`. No code of spider tests these umbrella names, and
   none tests `disk_native_tls` or `reqwest_native_tls_native_roots`.
   `cargo tree -e features` of spider differs only in the umbrella names,
   `disk`, `disk_native_tls`, and `sqlx`.
-- With `disk`, spider made a sqlite store for each crawl, and moved its set
-  of visited URLs there under memory pressure, or above a size limit. Now
-  the set stays in memory, and spider writes no sqlite file. Cargo.lock has
-  722 fewer lines.
+- With `disk`, spider made a sqlite store for each crawl. It moved its set
+  of visited URLs there under memory pressure, or above 15,000 URLs. Now
+  the set stays in memory, with no bound, and spider writes no sqlite file.
+  Above 15,000 URLs, spider logs a warning. The other bound, `bloom`, can
+  skip a URL, so webdiff does not use it. Cargo.lock has 722 fewer lines.
 - `cargo tree --workspace -i openssl-sys` and `-i native-tls` find
   nothing, for `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`.
-- A build of `main` and a build of the branch crawl `site-a`, `site-b`,
-  and `staging` (with Basic Auth): the page lists of `webdiff page` are the
-  same (8, 8, and 3 pages), and so is the summary of `webdiff site` of
-  `site-a` and `site-b`.
+- A build of `main` and a build of the branch crawled `site-a`, `site-b`,
+  and `staging` (with Basic Auth):
+  - The page lists of `webdiff page` are the same: 8, 8, and 3 pages.
+  - The summary of `webdiff site` of `site-a` and `site-b` is the same.
 - `aws-lc-sys`, the crypto of rustls, builds with the `cc` builder: it
   needs a C compiler, and uses `pkg-config` only to find a system AWS-LC.
   So the release config installs no apt package now. `release.yml` does
   not change: `dist build` installs the packages. The README names the C
   compiler for `cargo install`, and the OpenSSL headers only for 0.2.0.
+  `zstd-sys` needs the C compiler too.
+- The `clippy` job of `ci.sh` fails when `cargo tree --all-features
+  --target all` finds `openssl-sys` or `native-tls`.
+- sqlx turned on the `log` feature of `tracing`, so `--verbose` printed the
+  events of the crates that log with `tracing`. The CLI now turns it on
+  itself.
 
 ## Acceptance criteria
 

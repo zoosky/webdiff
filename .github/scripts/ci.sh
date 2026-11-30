@@ -189,6 +189,15 @@ job_clippy() {
     for feature in "" crawl seo content html plan visual; do
         cargo check -p webdiff --no-default-features ${feature:+--features "$feature"} || return 1
     done
+    # No crate may use OpenSSL (f0025): the static musl build and `cargo
+    # install` need no OpenSSL. `cargo tree -i` fails when no crate matches.
+    for package in openssl-sys native-tls; do
+        if cargo tree --workspace --all-features -e normal --target all -i "$package" >/dev/null 2>&1; then
+            echo "error: a dependency uses $package again (f0025):"
+            cargo tree --workspace --all-features -e normal --target all -i "$package"
+            return 1
+        fi
+    done
 }
 
 job_clippy_all_features() {

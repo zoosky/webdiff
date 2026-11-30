@@ -446,8 +446,8 @@ pub(super) fn text(out: &mut String, results: &Results) {
     if results.fallback > 0 {
         let _ = writeln!(
             out,
-            "content  In {} of {} compared page pairs, no element matched the main selector on a site. Their text comes from the whole page, with no header, nav, footer, and aside.",
-            results.fallback, results.compared
+            "content  In {}.",
+            super::text::fallback(results.fallback, results.compared)
         );
     }
 }
@@ -775,7 +775,9 @@ mod tests {
             "{out}"
         );
         assert!(
-            out.contains("content  In 1 of 1 compared page pairs, no element matched"),
+            out.contains(
+                "content  In 1 of 1 compared page pair, no element matched the main selector on a site. Its text"
+            ),
             "{out}"
         );
     }

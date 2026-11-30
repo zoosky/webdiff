@@ -148,6 +148,20 @@ pub enum NotStarted {
     },
 }
 
+/// `count` URLs, in the singular for 1: `1 URL`, `2 URLs` (b0025).
+fn urls(count: usize) -> String {
+    if count == 1 {
+        "1 URL".to_owned()
+    } else {
+        format!("{count} URLs")
+    }
+}
+
+/// The pronoun of `count` things: `it` for 1, else `them`.
+fn them(count: usize) -> &'static str {
+    if count == 1 { "it" } else { "them" }
+}
+
 /// A notice of a crawl: a fact that changes the result, for the user. A
 /// crawl gives each notice to the callback of
 /// [`Crawler::on_notice`](super::Crawler::on_notice), at the time that it
@@ -174,7 +188,9 @@ pub enum Notice {
     /// only one of two sites disallows shows as missing or new in a
     /// comparison.
     #[error(
-        "robots.txt of {origin} disallows {count} URLs that the crawl found, so the crawl did not request them"
+        "robots.txt of {origin} disallows {} that the crawl found, so the crawl did not request {}",
+        urls(*count),
+        them(*count)
     )]
     RobotsBlocked {
         /// The origin of the start URL.
@@ -191,9 +207,13 @@ pub enum Notice {
         reason: String,
     },
     /// The sitemap of [`Options::from_sitemap`](super::Options::from_sitemap)
-    /// lists `listed` URLs, but none on the origin of the crawl.
+    /// gives `listed` URLs to the crawl, but none on the origin of the crawl.
+    /// For a sitemap index, `listed` counts the URLs of the child sitemaps
+    /// that the crawl read.
     #[error(
-        "the sitemap {sitemap} lists no URL on {origin}, so the crawl uses none of its {listed} URLs"
+        "the crawl read {} from the sitemap {sitemap}, but none on {origin}, so it does not use {}",
+        urls(*listed),
+        them(*listed)
     )]
     SitemapOffOrigin {
         /// The URL of the sitemap, with its password hidden.
@@ -203,4 +223,48 @@ pub enum Notice {
         /// The number of URLs of the sitemap.
         listed: usize,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_robots_notice_gives_the_singular_for_one_url() {
+        let notice = |count| {
+            Notice::RobotsBlocked {
+                origin: "https://www.example.com".to_owned(),
+                count,
+            }
+            .to_string()
+        };
+        assert_eq!(
+            notice(1),
+            "robots.txt of https://www.example.com disallows 1 URL that the crawl found, so the crawl did not request it"
+        );
+        assert_eq!(
+            notice(2),
+            "robots.txt of https://www.example.com disallows 2 URLs that the crawl found, so the crawl did not request them"
+        );
+    }
+
+    #[test]
+    fn a_sitemap_notice_gives_the_singular_for_one_url() {
+        let notice = |listed| {
+            Notice::SitemapOffOrigin {
+                sitemap: "https://www.example.com/sitemap.xml".to_owned(),
+                origin: "https://staging.example".to_owned(),
+                listed,
+            }
+            .to_string()
+        };
+        assert_eq!(
+            notice(1),
+            "the crawl read 1 URL from the sitemap https://www.example.com/sitemap.xml, but none on https://staging.example, so it does not use it"
+        );
+        assert_eq!(
+            notice(2),
+            "the crawl read 2 URLs from the sitemap https://www.example.com/sitemap.xml, but none on https://staging.example, so it does not use them"
+        );
+    }
 }

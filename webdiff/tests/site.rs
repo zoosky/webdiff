@@ -67,7 +67,7 @@ async fn the_check_compares_the_fixture_sites() {
     assert!(
         notices
             .iter()
-            .all(|notice| notice.contains("disallows 1 URLs that the crawl found")),
+            .all(|notice| notice.contains("disallows 1 URL that the crawl found")),
         "{notices:?}"
     );
 }

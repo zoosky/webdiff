@@ -143,6 +143,23 @@ pub(super) fn pairs(count: usize) -> String {
     }
 }
 
+/// The sentence of the content pairs whose text comes from the whole page,
+/// with no "in" at the start: "2 of 7 compared page pairs, no element
+/// matched ... Their text comes from ...". It gives the singular for 1
+/// (b0025).
+#[cfg(feature = "content")]
+pub(super) fn fallback(pairs: usize, compared: usize) -> String {
+    let compared = if compared == 1 {
+        "1 compared page pair".to_owned()
+    } else {
+        format!("{compared} compared page pairs")
+    };
+    let their = if pairs == 1 { "Its" } else { "Their" };
+    format!(
+        "{pairs} of {compared}, no element matched the main selector on a site. {their} text comes from the whole page, with no header, nav, footer, and aside"
+    )
+}
+
 /// "1 page" or "N pages".
 pub(super) fn pages(count: usize) -> String {
     if count == 1 {

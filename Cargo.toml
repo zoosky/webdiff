@@ -26,9 +26,9 @@ ci = "github"
 # A shell installer, and a formula for the tap.
 installers = ["shell", "homebrew"]
 # macOS on ARM and Intel, and Linux on Intel and ARM, each on a native
-# runner. A glibc binary needs glibc 2.34 or newer. A musl binary is static,
-# and needs no glibc (f0025): the build uses no OpenSSL, and dist installs
-# musl-tools for the C code of aws-lc-sys and zstd-sys.
+# runner. A glibc binary needs glibc 2.34 or newer. The shell installer takes
+# it from glibc 2.35 on, the glibc of the build runner. A musl binary is
+# static, and needs no glibc (f0025). dist installs musl-tools for its C code.
 targets = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
@@ -47,8 +47,9 @@ install-updater = false
 # checks it. A dry run of the build on a pull request: set "upload".
 pr-run-mode = "skip"
 
-# The build needs no system package: no crate uses OpenSSL (f0025), and
-# aws-lc-sys, the crypto of rustls, needs only the C compiler of the runner.
+# The glibc and macOS builds need no system package: no crate uses OpenSSL
+# (f0025), and aws-lc-sys and zstd-sys need only the C compiler of the
+# runner. The musl builds also need musl-tools, which dist installs itself.
 
 # The runners, as for yqr: GitHub retired the macos-14 image that dist uses
 # for ARM macOS, and `global` runs the jobs that build nothing.

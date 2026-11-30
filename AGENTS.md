@@ -426,8 +426,8 @@ webdiff follows [SemVer 2.0.0](https://semver.org/). To prepare a release:
    secret, the release has no formula.
 7. Tag the merge commit: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, then `git push origin vX.Y.Z`. The tag
    starts the Release workflow (`.github/workflows/release.yml`, f0016):
-   - It builds the binaries of `webdiff_cli` with dist for macOS (ARM, Intel) and Linux (x86_64, ARM,
-     glibc), with a checksum each, and a shell installer.
+   - It builds the binaries of `webdiff_cli` with dist for macOS (ARM, Intel) and Linux (x86_64, ARM), on
+     Linux with glibc and as a static musl binary, with a checksum each, and a shell installer.
    - It makes the GitHub release, and pushes `Formula/webdiff.rb` to the tap `zoosky/homebrew-tap`.
    - It needs a public repository, because Homebrew downloads the binaries with no login, and the secret
      `HOMEBREW_TAP_TOKEN`, a token with write access to the tap.

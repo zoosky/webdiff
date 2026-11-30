@@ -91,12 +91,31 @@ rustls, despite its name. So only `disk_native_tls` still used OpenSSL:
   installs `musl-tools` there. `musl-gcc` compiles the C code of
   `aws-lc-sys` and `zstd-sys`.
 - yqr has no C code, so only a real build could show that the build works.
-  A dry run checked it: PR #71 first set `pr-run-mode = "upload"`, so the
-  Release workflow built each of the six targets on the pull request, with
-  no release and no publish. Each build passed.
+  So PR #71 first set `pr-run-mode = "upload"`, for a dry run. The Release
+  workflow then built each of the six targets on the pull request, with no
+  release and no publish. Each build passed.
 - The two musl archives of the dry run have a valid checksum. `file`
   gives "static-pie linked" for x86_64 and "statically linked" for
-  aarch64. The binaries could not run here, on macOS.
+  aarch64.
+- The review of PR #71 asked for a run of the binaries (rule 8). A
+  temporary workflow of PR #71 (run 46519386507) ran the two binaries of
+  the dry run on an x86_64 and an ARM runner. Each check passed on both:
+  - `--version`.
+  - `webdiff page` of the fixture site `site-a` gives 8 pages, over HTTP,
+    through the name `localhost` (the resolver of musl), and over HTTPS
+    with `--accept-invalid-certs` (rustls with aws-lc).
+  - With no `--accept-invalid-certs`, the invalid certificate stops the
+    crawl.
+  - `webdiff site` of `site-a` and `site-b` gives "Matched: 7. Missing: 1.
+    New: 1. SEO: 11. Content: 7. Links: 2.", as the glibc build.
+  - In Alpine, which has no glibc, `--version` and a crawl of 8 pages.
+  A later commit removed the workflow.
+- The installer and the formula of the dry run show two more facts. The
+  shell installer takes the glibc binary from glibc 2.35 on, the glibc of
+  the build runner, and else the static binary. The Homebrew formula
+  always takes the glibc binary on Linux. The README says so.
+- The static binary uses the allocator of musl, which can be slow with
+  many threads. f0028 measures it.
 - A later commit of PR #71 set `pr-run-mode = "skip"` again. The README
   and the changelog name the static binaries.
 
@@ -107,5 +126,5 @@ rustls, despite its name. So only `disk_native_tls` still used OpenSSL:
 - [x] The quality gate passes, and the crawl of each fixture site gives the
       same pages as before.
 - [x] The release has a static Linux binary (musl), which needs no glibc:
-      the dry run of PR #71 built it for x86_64 and ARM. The next release
-      has them.
+      the dry run of PR #71 built it for x86_64 and ARM, and the binaries
+      ran on Linux and in Alpine. The next release has them.

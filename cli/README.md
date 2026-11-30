@@ -552,6 +552,55 @@ Some settings of the crawl cannot go into the plan. A message on stderr names ea
 
 When the crawl stops at `--limit`, a message says that the plan is partial.
 
+## Save a snapshot
+
+After the cutover, the old site is gone. A regression check compares a site with an earlier state of itself. So
+`webdiff snapshot` saves the crawl of a site into a directory, and `webdiff site` reads it in place of a live
+site (f0013):
+
+```bash
+webdiff snapshot https://www.old.example/ --output old-2026-11-30
+# Later, after the cutover:
+webdiff site snapshot:old-2026-11-30 https://www.new.example/ --map /de/produkte/=/de/products/
+```
+
+| Option | Effect |
+|--------|--------|
+| `--output <DIR>` | The directory of the snapshot: a new or empty directory, or a snapshot, which the new one replaces. webdiff checks it before the crawl |
+| `--site <old\|new>` | The site of the project file: the default URL, the crawl settings, and the content selectors. The default is `old` |
+
+The crawl options apply, as for `webdiff site`. `--header` and `--cookie` are for the saved site, also with
+`--site old`. The snapshot has the same crawl as a comparison:
+
+- the status and the redirect of each URL,
+- the SEO metadata, the main text, and the links and the assets of each page,
+- `robots.txt` and the sitemap of the site.
+
+A comparison with the snapshot gives the same report as the comparison with the live site at the time of the
+snapshot.
+
+The directory has these files. git and a diff tool show the changes between two snapshots:
+
+- `manifest.json`: the schema version, the version of webdiff, the time (`created`, in UTC), the crawl
+  settings, and each page with its file.
+- `pages/<slug>_<hash>.json`, for example `pages/de-produkte_9e2b5f4a3c1d7e60.json`: one file for each
+  requested URL. The slug comes from the path. The 64-bit hash of the URL keeps two URLs apart that give one
+  slug, for example two queries of one path.
+- `robots.txt` and `sitemap.json`, when the site has them.
+
+Two snapshots of the same content are the same, byte for byte, except for `created`. A snapshot keeps no
+credentials: no password of a URL, no header, and no cookie.
+
+A snapshot replaces only a directory with the entries of a snapshot and a `manifest.json` of webdiff. A
+directory with other files, for example the `public` directory of a web app, is an error. The new files go into
+a new directory next to `DIR` first, which takes the place of `DIR` at the end. So an error leaves the old
+snapshot as it was. A symbolic link in a snapshot is an error, also on a read.
+
+`snapshot:DIR` can be the old site or the new site of `webdiff site`. The path is relative to the working
+directory, and each character of it counts, also `#`, `?`, and `%`. With a snapshot of the new site, the link check sends no request, because the site can be gone. Its
+assets then count as `unchecked`. The text, the crawl settings, and the selectors of a snapshot are those of the
+time of the snapshot.
+
 ## Project file
 
 A migration check has many inputs. `webdiff.yml` holds them, so a team can commit the check next to its

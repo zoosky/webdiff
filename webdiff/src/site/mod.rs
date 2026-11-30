@@ -49,6 +49,7 @@ pub mod links;
 mod notice;
 mod report;
 pub mod seo;
+pub mod snapshot;
 mod text;
 
 use std::fmt;
@@ -130,6 +131,10 @@ pub struct Check {
     staging_hosts: Vec<String>,
     /// True when the link check also requests the URLs on other hosts.
     external_check: bool,
+    /// The snapshot in place of the crawl of the old site (f0013).
+    old_snapshot: Option<snapshot::Snapshot>,
+    /// The snapshot in place of the crawl of the new site (f0013).
+    new_snapshot: Option<snapshot::Snapshot>,
     /// The settings of the content check (f0010).
     #[cfg(feature = "content")]
     content: ContentSettings,
@@ -175,6 +180,8 @@ impl Check {
             notify: Notify::default(),
             staging_hosts: Vec::new(),
             external_check: false,
+            old_snapshot: None,
+            new_snapshot: None,
             #[cfg(feature = "content")]
             content: ContentSettings::default(),
         }
@@ -198,6 +205,22 @@ impl Check {
     /// other host.
     pub fn with_external_check(mut self, external: bool) -> Self {
         self.external_check = external;
+        self
+    }
+
+    /// Takes the old site from `snapshot`, not from a crawl (f0013). The old
+    /// site of the check becomes [`snapshot::Snapshot::site`].
+    pub fn with_old_snapshot(mut self, snapshot: snapshot::Snapshot) -> Self {
+        self.old = snapshot.site();
+        self.old_snapshot = Some(snapshot);
+        self
+    }
+
+    /// Takes the new site from `snapshot`, not from a crawl (f0013). The link
+    /// check then sends no request: the site of a snapshot can be gone.
+    pub fn with_new_snapshot(mut self, snapshot: snapshot::Snapshot) -> Self {
+        self.new = snapshot.site();
+        self.new_snapshot = Some(snapshot);
         self
     }
 
@@ -267,6 +290,8 @@ impl Check {
             notify,
             staging_hosts,
             external_check,
+            old_snapshot,
+            new_snapshot,
             #[cfg(feature = "content")]
                 content: settings,
         } = self;
@@ -295,14 +320,29 @@ impl Check {
                 .with_metadata()
                 .on_notice(move |notice| notify.send(Notice::Crawl(notice.clone()))))
         };
-        let (old_crawler, new_crawler) = (prepare(&old)?, prepare(&new)?.with_links());
+        // A snapshot gives its crawl and its files, and gets no crawler.
+        let (old_saved, old_saved_files) = old_snapshot.map(snapshot::Snapshot::into_parts).unzip();
+        let (new_saved, new_saved_files) = new_snapshot.map(snapshot::Snapshot::into_parts).unzip();
+        let live = new_saved.is_none();
+        let old_crawler = old_saved.is_none().then(|| prepare(&old)).transpose()?;
+        let new_crawler = live
+            .then(|| prepare(&new).map(Crawler::with_links))
+            .transpose()?;
         #[cfg(feature = "content")]
         let (old_crawler, new_crawler) = (
-            old_crawler.with_content(settings.old.clone()),
-            new_crawler.with_content(settings.new.clone()),
+            old_crawler.map(|crawler| crawler.with_content(settings.old.clone())),
+            new_crawler.map(|crawler| crawler.with_content(settings.new.clone())),
         );
+        let crawl = |crawler: Option<Crawler>, saved: Option<crawl::Crawl>| async move {
+            match (saved, crawler) {
+                (Some(crawl), _) => crawl,
+                (None, Some(crawler)) => crawler.run().await,
+                (None, None) => crawl::Crawl::default(),
+            }
+        };
         #[cfg_attr(not(feature = "content"), allow(unused_mut))]
-        let (mut old_crawl, mut new_crawl) = tokio::join!(old_crawler.run(), new_crawler.run());
+        let (mut old_crawl, mut new_crawl) =
+            tokio::join!(crawl(old_crawler, old_saved), crawl(new_crawler, new_saved));
         // The texts of the pages are only for the content results, so the
         // report does not keep them.
         #[cfg(feature = "content")]
@@ -334,19 +374,23 @@ impl Check {
             &normalizer,
         );
         // The robots.txt files and the sitemaps of both sites (f0023).
+        let read = |site: &Site, crawled: &Crawled, saved: Option<files::Files>| {
+            let notify = notify.clone();
+            let (start, origin, options) = (
+                site.start.clone(),
+                crawled.inventory.origin().clone(),
+                site.options.clone(),
+            );
+            async move {
+                match saved {
+                    Some(files) => files,
+                    None => files::read(&start, &origin, &options, &notify).await,
+                }
+            }
+        };
         let (old_files, new_files) = tokio::join!(
-            files::read(
-                &old.start,
-                old_site.inventory.origin(),
-                &old.options,
-                &notify
-            ),
-            files::read(
-                &new.start,
-                new_site.inventory.origin(),
-                &new.options,
-                &notify
-            )
+            read(&old, &old_site, old_saved_files),
+            read(&new, &new_site, new_saved_files)
         );
         let new_side = disallowed::Side::of(&new, &new_site, new_files.robots.as_ref());
         let disallowed = Disallowed::new(
@@ -364,6 +408,7 @@ impl Check {
                 references: &references,
                 staging_hosts: &staging_hosts,
                 external: external_check,
+                live,
                 normalizer: &normalizer,
             },
             &notify,

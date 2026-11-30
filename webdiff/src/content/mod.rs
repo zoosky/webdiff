@@ -219,6 +219,17 @@ impl Text {
         }
     }
 
+    /// The text of a snapshot (f0013): its lines, its source, and true when
+    /// the read stopped at the size limit.
+    #[cfg(all(feature = "crawl", feature = "seo"))]
+    pub(crate) fn from_parts(lines: Vec<String>, source: Source, truncated: bool) -> Self {
+        Self {
+            lines,
+            source,
+            truncated,
+        }
+    }
+
     /// The lines of the text.
     pub fn lines(&self) -> &[String] {
         &self.lines

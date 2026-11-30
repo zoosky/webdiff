@@ -24,15 +24,17 @@ pub enum Commands {
     /// of the old site to its expected URL on the new site, and prints the
     /// missing pages and the new pages.
     Site {
-        /// The start URL of the old site. The default is `sites.old` of the
-        /// project file.
-        #[clap(value_parser = parse_site_url)]
+        /// The start URL of the old site, or `snapshot:DIR` for a snapshot of
+        /// `webdiff snapshot`. The default is `sites.old` of the project
+        /// file.
+        #[clap(value_parser = parse_site_or_snapshot)]
         old: Option<Url>,
         /// The start URL of the new site. The mapping replaces the scheme,
         /// the host, and the port of each old URL with those of this URL.
         /// When this URL redirects to an other origin, the mapping uses that
-        /// origin. The default is `sites.new` of the project file.
-        #[clap(value_parser = parse_site_url)]
+        /// origin. Or `snapshot:DIR`. The default is `sites.new` of the
+        /// project file.
+        #[clap(value_parser = parse_site_or_snapshot)]
         new: Option<Url>,
         /// A rule that changes the path of the old URLs, in the form FROM=TO.
         /// A FROM that starts with `/` is a path prefix (`/de/produkte/=/de/products/`).
@@ -150,6 +152,27 @@ pub enum Commands {
         #[clap(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
         users: Option<u32>,
     },
+    /// Save a crawl of a site as a snapshot directory, for a later
+    /// comparison with `webdiff site snapshot:DIR NEW` (f0013).
+    ///
+    /// The snapshot has the status, the redirect, the SEO metadata, the main
+    /// text, and the links and assets of each page, and the robots.txt and
+    /// the sitemap of the site. Two snapshots of the same content differ
+    /// only in the time of the manifest.
+    Snapshot {
+        /// The start URL of the site. The default is the URL of --site in
+        /// the project file.
+        #[clap(value_parser = parse_site_url)]
+        url: Option<Url>,
+        /// The directory of the snapshot. It must be new or empty, or hold a
+        /// snapshot, which the new one replaces.
+        #[clap(long, value_name = "DIR")]
+        output: PathBuf,
+        /// The site of the project file: its URL, its crawl settings, and
+        /// its content selectors.
+        #[clap(long, value_enum, default_value = "old")]
+        site: SnapshotSite,
+    },
     /// Write a commented example of the project file `webdiff.yml`.
     Init {
         /// The file to write. The default is `webdiff.yml`. An existing file
@@ -200,6 +223,15 @@ pub enum SiteFormat {
     Html,
 }
 
+/// The site of the project file for `webdiff snapshot`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum SnapshotSite {
+    /// `sites.old`.
+    Old,
+    /// `sites.new`.
+    New,
+}
+
 /// A result class that can give exit status 1 (`--fail-on`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum FailClass {
@@ -232,6 +264,26 @@ impl FailClass {
             Self::None => "none",
         }
     }
+}
+
+/// Reads a site of `webdiff site`: an `http` or `https` URL, or
+/// `snapshot:DIR`, the directory of a snapshot (f0013).
+fn parse_site_or_snapshot(text: &str) -> Result<Url, String> {
+    if let Some(dir) = text.strip_prefix("snapshot:") {
+        if dir.is_empty() {
+            return Err(
+                "`snapshot:` needs the directory of the snapshot, for example snapshot:./old"
+                    .to_owned(),
+            );
+        }
+        // Each byte but a letter or a digit is percent-encoded, so the URL
+        // parser changes nothing of the path: `#`, `?`, `%`, `..`, or `//`
+        // stay as the user wrote them.
+        let path = percent_encoding::utf8_percent_encode(dir, percent_encoding::NON_ALPHANUMERIC);
+        return Url::parse(&format!("snapshot:{path}"))
+            .map_err(|error| format!("not a valid snapshot: {error}"));
+    }
+    parse_site_url(text)
 }
 
 /// Reads the start URL of a site. It must be an `http` or `https` URL.

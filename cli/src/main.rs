@@ -6,6 +6,7 @@ mod plan;
 mod project;
 mod redirects;
 mod site;
+mod snapshot;
 
 use clap::Parser;
 use options::sub_command::{FailClass, Format, RedirectClass, SiteFormat};
@@ -107,8 +108,11 @@ async fn main() -> ExitCode {
                     return ExitCode::from(2);
                 }
             };
+            let (old_dir, new_dir) = (snapshot::snapshot_dir(&old), snapshot::snapshot_dir(&new));
             let placeholder = cli.clone();
             let args = site::SiteArgs {
+                old_snapshot: old_dir.as_deref(),
+                new_snapshot: new_dir.as_deref(),
                 old_options: &placeholder,
                 new_options: &placeholder,
                 old: &old,
@@ -131,9 +135,19 @@ async fn main() -> ExitCode {
             let options = match site_options(
                 &project,
                 &cli,
+                // A snapshot side sends no request, so its settings and their
+                // notices of the project file do not count.
                 &[
-                    (Some(project::Site::Old), Some(&old)),
-                    (Some(project::Site::New), Some(&new)),
+                    if args.old_snapshot.is_some() {
+                        (None, None)
+                    } else {
+                        (Some(project::Site::Old), Some(&old))
+                    },
+                    if args.new_snapshot.is_some() {
+                        (None, None)
+                    } else {
+                        (Some(project::Site::New), Some(&new))
+                    },
                 ],
             ) {
                 Ok(options) => options,
@@ -254,38 +268,18 @@ async fn main() -> ExitCode {
             iterations,
             users,
         } => {
-            if !cli.old_headers.is_empty() || !cli.old_cookies.is_empty() {
-                eprintln!(
-                    "--old-header and --old-cookie are for the old site of `webdiff site` and `webdiff redirects`. `webdiff plan` crawls the new site: use --header and --cookie."
-                );
-                return ExitCode::from(2);
-            }
-            if let (Some(iterations), Some(users)) = (iterations, users)
-                && users > iterations
-            {
-                eprintln!(
-                    "--users must not be more than --iterations: driller runs at most one iteration for each user."
-                );
-                return ExitCode::from(2);
-            }
-            let Some(url) = url.clone().or_else(|| project.new.clone()) else {
-                eprintln!(
-                    "webdiff plan needs the URL of the new site: give it, or give sites.new in the project file."
-                );
-                return ExitCode::from(2);
-            };
-            match site_options(&project, &cli, &[(Some(project::Site::New), Some(&url))]) {
-                Ok(options) => {
-                    let args = plan::PlanArgs {
-                        url: &url,
-                        output: output.as_ref(),
-                        iterations: *iterations,
-                        users: *users,
-                    };
-                    plan::run(&options[0], &args).await.map(|()| false)
-                }
-                Err(message) => Err(message),
-            }
+            plan::dispatch(
+                &project,
+                &cli,
+                url.as_ref(),
+                output.as_ref(),
+                *iterations,
+                *users,
+            )
+            .await
+        }
+        Commands::Snapshot { url, output, site } => {
+            snapshot::dispatch(&project, &cli, url.as_ref(), output, *site).await
         }
         Commands::Init { .. } => Ok(false),
     };
@@ -353,7 +347,7 @@ fn with_site_credentials(
 /// Returns a message for the user when a host comes two times in the
 /// entries of `--resolve` of one site. The resolver would use only the
 /// first entry.
-fn site_options(
+pub(crate) fn site_options(
     project: &project::Project,
     cmd: &options::Cli,
     used: &[(Option<project::Site>, Option<&webdiff::url::Url>)],

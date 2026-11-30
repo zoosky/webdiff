@@ -1,19 +1,23 @@
 ---
 title: 'F0013: Save a crawl as a baseline'
 alias: f0013
-state: proposed
+state: in_progress
 priority: p3
 complexity: medium
 dependencies: [f0004, f0006]
 acceptance: []
-file_refs: []
+file_refs:
+  - webdiff/src/site/snapshot/
+  - cli/src/snapshot.rs
+  - cli/tests/snapshot.rs
+  - webdiff/tests/snapshot.rs
 related: [f0005, f0012]
 uid: 01a21f0e-67c1-7776-a8de-5024c45ef2ee
 ---
 
 # F0013: Save a crawl as a baseline
 
-**Status:** Proposed
+**Status:** In Progress. Step 1 (`webdiff snapshot`, and `snapshot:DIR` in `webdiff site`) is done (PR #59).
 **Priority:** P3
 **Dependencies:** f0004, f0006
 
@@ -39,9 +43,64 @@ Today each run needs two live sites. Two cases need a saved state:
 - webdiff reads a snapshot with an older `schema_version`, or rejects it with
   a message that names the two versions.
 
+## Decisions
+
+The user decided on 2026-11-30:
+
+- **Order.** f0013 comes before f0012, because the regression check of
+  f0012 compares with a snapshot, and f0013 needs no Chrome.
+- **Page files.** The name of a page file is a slug of its path and a hash
+  of its URL, for example `pages/de-produkte_9e2b5f4a3c1d7e60.json`: readable, the
+  same for one URL, and safe on a file system that ignores case.
+- **Steps.** Two pull requests:
+  1. `webdiff snapshot`, and `snapshot:DIR` as the old or the new site of
+     `webdiff site`.
+  2. `webdiff redirects --from snapshot:DIR`, and the read of an older
+     schema version.
+
+## Step 1: the snapshot and the site comparison
+
+- `webdiff::site::snapshot::Snapshot` (`webdiff/src/site/snapshot/`):
+  - `Snapshot::take(site).run()` crawls the site as `Check::run` does, with
+    the SEO metadata, the main text, and the links and assets of each page,
+    and reads `robots.txt` and the sitemap.
+  - `write` writes `manifest.json`, one file for each requested URL in
+    `pages/`, `robots.txt`, and `sitemap.json`. The pages are sorted. The
+    hash of a file name is the 64-bit FNV-1a, the same in each version of
+    Rust, and a name that comes again (with no regard to case) gets a
+    number.
+  - The files go into a new directory next to the target first, which
+    takes its place only at the end. So an error leaves an old snapshot as
+    it was. `check_output` accepts a new or empty directory, or a snapshot
+    with only its own entries and a `manifest.json` of webdiff. The CLI
+    calls it before the crawl.
+  - A symbolic link is an error, on a write and on a read: a snapshot can
+    come from an other person. Each file is created new, so a write never
+    follows a link.
+  - `read` reads the schema version first, and refuses an other version. A
+    file name of the manifest must be a plain name, so a manifest cannot
+    name a file outside the snapshot.
+  - A snapshot keeps no credentials: each URL has no user name and no
+    password, and the headers and the cookies are not in it.
+- `Check::with_old_snapshot` and `Check::with_new_snapshot` take a site from
+  a snapshot. The check then neither crawls that site nor reads its files.
+  With a snapshot of the new site, the link check sends no request.
+- `site::files::Files` keeps the `robots.txt` file as it was read, so a
+  snapshot can save it.
+- The CLI: `webdiff snapshot [URL] --output DIR [--site old|new]`, and
+  `snapshot:DIR` as OLD or NEW of `webdiff site`. A line on stderr names
+  each snapshot and its time.
+  - `--header` and `--cookie` are for the saved site, also with `--site
+    old`. Both kinds of flags together, or `--old-header` and
+    `--old-cookie` with `--site new`, are errors.
+  - The path of `snapshot:DIR` stays as the user wrote it: the parser
+    percent-encodes it, so `#`, `?`, and `%` are no URL syntax.
+  - A snapshot side gets no settings and no notices of the project file.
+
 ## Acceptance criteria
 
-- [ ] A comparison of a snapshot against the live fixture site gives the same
-      report as the comparison of the two live sites.
-- [ ] Two snapshots of the same fixture content are identical, byte for byte,
+- [x] A comparison of a snapshot against the live fixture site gives the same
+      report as the comparison of the two live sites (`webdiff/tests/snapshot.rs`
+      and `cli/tests/snapshot.rs`: the JSON report, and the text report).
+- [x] Two snapshots of the same fixture content are identical, byte for byte,
       except for the date in the manifest.

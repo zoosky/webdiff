@@ -1,7 +1,7 @@
 ---
 title: 'F0011: Check the links and assets of the new site'
 alias: f0011
-state: in_progress
+state: done
 priority: p3
 complexity: medium
 dependencies: [f0004]
@@ -9,6 +9,7 @@ acceptance: []
 file_refs:
   - webdiff/src/site/links/
   - webdiff/src/crawl/page.rs
+  - webdiff/src/site/links/external.rs
   - webdiff/src/site/json/links.rs
   - cli/tests/link_check.rs
 related: [f0008]
@@ -17,7 +18,7 @@ uid: 01a21f0e-67c0-72d2-9f51-79f6d45eb2db
 
 # F0011: Check the links and assets of the new site
 
-**Status:** In Progress. Step 1 (the internal links and the assets) is done (PR #54).
+**Status:** Done. Step 1 (the internal links and the assets) is in PR #54, and step 2 (`--check-external`) is in PR #55.
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -101,11 +102,43 @@ The user decided on 2026-11-30:
   and an `http://` image. `cli/tests/link_check.rs` serves site B over HTTPS
   for the mixed content, and names site A `old.example` with `--resolve`.
 
+## Step 2: the links and the assets on other hosts
+
+- `--check-external` (and `site.check_external` of the project file), and
+  `Check::with_external_check` in the library, request the URLs on other
+  hosts (`webdiff/src/site/links/external.rs`).
+- These requests go to third parties, so the check is polite:
+  - One request at a time for each host, and at least 1 s
+    (`EXTERNAL_INTERVAL`, or a longer `--delay`) from the end of a request
+    to the start of the next one. A `GET` after a refused `HEAD` waits for
+    its own turn. The hosts take turns. A host that answers 429 or 503
+    gets no more requests.
+  - No header, no cookie, and no Basic Auth of the site go to an other
+    host. When the site has credentials, a URL or a redirect on the host of
+    the new site (with an other scheme or port) or on a staging host gets
+    no request.
+  - The check of the certificates stays on, also with
+    `--accept-invalid-certs`.
+  - The guard of the crawl decides about each URL and each redirect. A URL
+    that it refuses, or a host that resolves to an internal address, gets
+    no request.
+- A URL on an other host can only be `broken`. A redirect there is no
+  result. A 401, 403, 429, or 503 status is no proof of a broken link. The
+  JSON report counts the requests in `results.links.external`, and the URLs
+  with no status in `results.links.external_unchecked`.
+- A redirect loop is `broken`, on the new site and on an other host. The
+  guard gives the reason `TOO_MANY_REDIRECTS`.
+- A status of the crawl counts for a URL on an other host only when the
+  crawl requested the URL itself, and the status is not 3xx.
+- A loopback fixture server is an internal service for the guard, so the
+  CLI test checks the refusals (`the_external_check_sends_no_request_that_the_guard_refuses`).
+  The unit test of `external.rs` runs the requests with a client with no
+  guard against two fixture sites, and checks the interval.
+
 ## Acceptance criteria
 
 - [x] Each result class occurs in the fixture site B and is reported. Each
       result names its source page (step 1, `cli/tests/link_check.rs`).
-- [ ] Without `--check-external`, webdiff sends no request to an external
-      host. Step 1 sends no request to an other host at all
-      (`the_link_check_sends_no_request_to_an_other_host`). Step 2 adds
-      `--check-external`.
+- [x] Without `--check-external`, webdiff sends no request to an external
+      host (`the_link_check_sends_no_request_to_an_other_host`). With it,
+      the requests go through the guard, with the rate of step 2.

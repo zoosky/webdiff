@@ -128,6 +128,8 @@ pub struct Check {
     notify: Notify,
     /// The staging hosts of the link check (f0011).
     staging_hosts: Vec<String>,
+    /// True when the link check also requests the URLs on other hosts.
+    external_check: bool,
     /// The settings of the content check (f0010).
     #[cfg(feature = "content")]
     content: ContentSettings,
@@ -172,6 +174,7 @@ impl Check {
             options,
             notify: Notify::default(),
             staging_hosts: Vec::new(),
+            external_check: false,
             #[cfg(feature = "content")]
             content: ContentSettings::default(),
         }
@@ -185,6 +188,16 @@ impl Check {
     /// [`Error::StagingHost`].
     pub fn with_staging_hosts(mut self, hosts: impl IntoIterator<Item = String>) -> Self {
         self.staging_hosts = hosts.into_iter().collect();
+        self
+    }
+
+    /// With `external`, the link check also requests the URLs on other
+    /// hosts (f0011 step 2). These requests go to third parties. So they go
+    /// one at a time for each host, at least 1 s apart. They have no header
+    /// and no credentials of the site. The default is no request to an
+    /// other host.
+    pub fn with_external_check(mut self, external: bool) -> Self {
+        self.external_check = external;
         self
     }
 
@@ -253,6 +266,7 @@ impl Check {
             options,
             notify,
             staging_hosts,
+            external_check,
             #[cfg(feature = "content")]
                 content: settings,
         } = self;
@@ -349,6 +363,7 @@ impl Check {
                 site: &new,
                 references: &references,
                 staging_hosts: &staging_hosts,
+                external: external_check,
                 normalizer: &normalizer,
             },
             &notify,

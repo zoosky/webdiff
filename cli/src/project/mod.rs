@@ -130,6 +130,8 @@ pub struct SiteSection {
     pub fail_on: Option<Vec<FailClass>>,
     /// `--staging-host`, one host for each item (f0011).
     pub staging_hosts: Option<Vec<String>>,
+    /// `--check-external` (f0011).
+    pub check_external: Option<bool>,
 }
 
 /// The `content` section: the settings of the content check (f0010).

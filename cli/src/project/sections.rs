@@ -253,6 +253,7 @@ pub(super) fn read_site_section(
             "content_diff",
             "fail_on",
             "staging_hosts",
+            "check_external",
         ],
     )? {
         match key {
@@ -263,6 +264,7 @@ pub(super) fn read_site_section(
             "output" => section.output = Some(read_output(reader, &value)?),
             "content_diff" => section.content_diff = Some(read_output(reader, &value)?),
             "staging_hosts" => section.staging_hosts = Some(reader.strings(&value)?),
+            "check_external" => section.check_external = Some(reader.boolean(&value)?),
             _ => section.fail_on = Some(fail_on(reader, &value, FailClass::None)?),
         }
     }

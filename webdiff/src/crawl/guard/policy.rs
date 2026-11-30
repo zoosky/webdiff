@@ -87,6 +87,10 @@ struct Rules<'a> {
     user: &'a RegexSet,
 }
 
+/// The reason of a redirect over the limit. The link check finds it, so a
+/// redirect loop counts as broken (f0011).
+pub(crate) const TOO_MANY_REDIRECTS: &str = "too many redirects";
+
 /// Decides about a redirect to `target` with `rules`.
 ///
 /// `chain` is the number of URLs that the redirect chain requested so far,
@@ -111,7 +115,7 @@ struct Rules<'a> {
 ///   on the start service.
 fn redirect_decision(rules: &Rules<'_>, target: &Url, chain: usize) -> Redirect {
     if chain > rules.limit {
-        return Redirect::Refuse("too many redirects");
+        return Redirect::Refuse(TOO_MANY_REDIRECTS);
     }
     if !matches!(target.scheme(), "http" | "https") {
         return Redirect::Refuse("a redirect to a scheme other than http and https");

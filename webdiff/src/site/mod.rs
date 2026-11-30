@@ -279,13 +279,6 @@ impl Check {
             &options.rules,
             &normalizer,
         );
-        let disallowed = Disallowed::new(
-            &old_site,
-            &new_site,
-            &comparison,
-            &options.rules,
-            &normalizer,
-        );
         let mut seo = seo::results(
             &comparison,
             &seo::Sites {
@@ -311,6 +304,13 @@ impl Check {
                 &new.options,
                 &notify
             )
+        );
+        let disallowed = Disallowed::new(
+            &disallowed::Side::of(&old, &old_site, old_files.robots.as_ref()),
+            &disallowed::Side::of(&new, &new_site, new_files.robots.as_ref()),
+            &comparison,
+            &options.rules,
+            &normalizer,
         );
         seo.problems.extend(files::problems(
             &files::Side {

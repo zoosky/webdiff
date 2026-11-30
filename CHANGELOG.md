@@ -4,14 +4,15 @@
 
 ### Added
 
-- `webdiff site` marks each missing page and each new page that a `robots.txt` explains (f0022). The crawl
-  of the new site found the expected URL of a missing page, but `robots.txt` of the new site disallowed it.
-  Or the crawl of the old site found the URL that maps to a new page, but `robots.txt` of the old site
-  disallowed it. The text and the HTML report name `robots.txt` for each such page. The JSON report has
-  `robots_disallowed` for each missing and new page, and the number of disallowed URLs of each site
-  (`sites.old.robots_disallowed`, `sites.new.robots_disallowed`). A marked page still counts for
-  `--fail-on`. The library has the URLs as `Crawl::robots_disallowed`, and the marks as
-  `site::Report::robots_disallowed`.
+- `webdiff site` marks each missing page and each new page that a `robots.txt` explains (f0022). A marked
+  page still counts for `--fail-on`.
+  - A missing page: `robots.txt` of the new site disallows its expected URL.
+  - A new page: `robots.txt` of the old site disallows a URL of the old site that maps to it.
+  - The text and the HTML report name `robots.txt` for each such page.
+  - The JSON report has `robots_disallowed` for each missing and new page. It also has the number of
+    disallowed links of each site (`sites.old.robots_disallowed`, `sites.new.robots_disallowed`).
+  - The library has the links as `Crawl::robots_disallowed`, and the marks as
+    `site::Report::robots_disallowed`.
 - `webdiff plan` writes a load test plan for driller (`benchmark.yml`) from a crawl of the new site (f0021).
   The plan has one request for each page with a 2xx status, in the order of the crawl. `--iterations` and
   `--users` set the `iterations` and the `concurrency` of the plan. driller refuses more users than

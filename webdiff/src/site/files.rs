@@ -301,7 +301,7 @@ fn sitemaps(
 }
 
 /// The path and the query of `url`, as a rule of `robots.txt` matches them.
-fn path(url: &Url) -> String {
+pub(super) fn path(url: &Url) -> String {
     match url.query() {
         Some(query) => format!("{}?{query}", url.path()),
         None => url.path().to_owned(),

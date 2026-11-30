@@ -144,6 +144,21 @@ impl MapRule {
                 .then(|| pattern.replace(&path, replacement.as_str()).into_owned()),
         }
     }
+
+    /// The old path that a prefix rule maps to `path`, or `None` for a
+    /// regular expression rule and for a path that does not start with the
+    /// TO of the rule. The result is a candidate only: an earlier rule can
+    /// map it to an other path, so check it with [`UrlMapper::map`]. The
+    /// site comparison uses it (f0022).
+    #[cfg(all(feature = "crawl", feature = "seo"))]
+    pub(crate) fn reverse(&self, path: &str) -> Option<String> {
+        let Kind::Prefix { from, to } = &self.kind else {
+            return None;
+        };
+        let path = decode(path);
+        let rest = path.strip_prefix(to.as_str())?;
+        (rest.is_empty() || rest.starts_with('/')).then(|| format!("{from}{rest}"))
+    }
 }
 
 /// The percent-decoded form of `text`. When the decoded bytes are not valid
@@ -471,6 +486,19 @@ mod tests {
 
     fn rule(text: &str) -> MapRule {
         text.parse().unwrap()
+    }
+
+    #[test]
+    #[cfg(all(feature = "crawl", feature = "seo"))]
+    fn a_prefix_rule_gives_the_old_path_of_a_new_path() {
+        let rule = rule("/de/produkte/=/de/products/");
+        assert_eq!(
+            rule.reverse("/de/products/a.html").as_deref(),
+            Some("/de/produkte/a.html")
+        );
+        assert_eq!(rule.reverse("/de/productsx").as_deref(), None);
+        let regex: MapRule = "^/a/(.*)$=/b/$1".parse().unwrap();
+        assert_eq!(regex.reverse("/b/c"), None);
     }
 
     #[test]

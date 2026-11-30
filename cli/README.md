@@ -232,14 +232,14 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `schema_version` | `1` |
 | `tool` | `name` (`webdiff`) and `version` |
 | `command` | `site` |
-| `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, `other_hosts` (the crawled URLs on other hosts, which the comparison ignores), `limit` (the page limit of its crawl, or `null`), and `limit_reached` (`true` when the crawl stopped at `--limit`), and `robots_disallowed` (the number of URLs that the crawl found and that `robots.txt` of the site disallowed) |
+| `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, `other_hosts` (the crawled URLs on other hosts, which the comparison ignores), `limit` (the page limit of its crawl, or `null`), `limit_reached` (`true` when the crawl stopped at `--limit`), and `robots_disallowed` (the number of links that the crawl found and did not follow, because `robots.txt` of the site disallowed them) |
 | `options` | `rules` (the mapping rules in the form `FROM=TO`, in order), `trailing_slash` (`ignore` or `keep`), and `limit` (the page limit of both crawls, or `null` when there is none or when each site has its own limit) |
 | `summary` | The counts `matched`, `missing`, `new`, `seo`, and `content` (the `changed` pairs, and the pages with mojibake that their old page does not have) |
 | `fail_on` | The classes of `--fail-on`. `--fail-on none` gives `[]` |
 | `failed` | `true` when the exit status is 1 |
 | `results.matched` | `old`, `new` (the URL on the new site that matched the expected URL), and `redirect` (the final URL when `new` redirects, else `null`) |
-| `results.missing` | `old`, `expected` (the expected URL on the new site), `status` (its HTTP status, or `null` when the crawl did not find it), and `robots_disallowed` (`true` when the crawl found the expected URL and `robots.txt` of the new site disallowed it) |
-| `results.new` | `url`, `robots_disallowed` (`true` when the crawl of the old site found the URL that maps to the page and `robots.txt` of the old site disallowed it), and `old` (that URL of the old site, or `null`) |
+| `results.missing` | `old`, `expected` (the expected URL on the new site), `status` (its HTTP status, or `null` when the crawl did not find it), and `robots_disallowed` (`true` when `robots.txt` of the new site disallows the expected URL, so the crawl did not request it) |
+| `results.new` | `url`, `robots_disallowed` (`true` when `robots.txt` of the old site disallows a URL of the old site that maps to the page), and `old` (that URL of the old site, or `null`) |
 | `results.seo` | One list for each field of the SEO metadata (`title`, `description`, `robots`, `canonical`, `hreflang`, `h1`, `og_title`, `og_description`, `og_image`, and `json_ld`), also an empty list. Each entry has `old`, `new`, `change` (`changed`, `missing_on_new`, or `new_on_new`), `old_value`, and `new_value` |
 | `results.content` | `threshold` (the score below which a pair is `changed`), `compared` (the pairs with a text on both sides), and `fallback` (the pairs whose text comes from the whole page) |
 | `results.content.changed`, `results.content.edited` | The pairs whose words differ, by score: `old`, `new`, `score` (from 0 to 1), `old_source` and `new_source` (`main` or `body`), `truncated` (`true` when a text was longer than 512 KiB), and `diff` |
@@ -362,8 +362,12 @@ missing  https://www.old.example/de/ -> https://staging.new.example/de/ (robots.
 new      https://staging.new.example/shop/ (robots.txt of the old site disallows https://www.old.example/shop/)
 ```
 
+The marks come from the links that the crawl did not follow, and from the rules of each `robots.txt`. So a
+page below a disallowed directory gets a mark, also when the crawl found no link to it. For a new page, the
+rules of the old site apply to the same path, and to the old path of each prefix rule that maps to it.
+
 The JSON report has `robots_disallowed` for each missing page and each new page, and the number of
-disallowed URLs of each site. The HTML report has the same marks. A marked page still counts for
+disallowed links of each site. The HTML report has the same marks. A marked page still counts for
 `--fail-on`: the crawl did not request it, so the check cannot say that the page exists. For a site that you
 operate, `--ignore-robots` disables the respect for `robots.txt`, so the crawl requests the page.
 

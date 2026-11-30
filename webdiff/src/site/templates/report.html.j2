@@ -50,8 +50,8 @@ reach shows as missing or new.</p>
 {%- endif %}
 {%- if site.robots_disallowed %}
 <p class="note">robots.txt of the {{ side }} site disallowed {{ site.robots_disallowed }}
-{% if site.robots_disallowed == 1 %}URL{% else %}URLs{% endif %} that the crawl found, so the crawl did not request
-them. A page that only one site disallows shows as missing or new.</p>
+{% if site.robots_disallowed == 1 %}link{% else %}links{% endif %} that the crawl found, so the crawl did not follow
+{% if site.robots_disallowed == 1 %}it{% else %}them{% endif %}. A page that only one site disallows shows as missing or new.</p>
 {%- endif %}
 {%- endfor %}
 </header>

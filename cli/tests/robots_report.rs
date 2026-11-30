@@ -128,7 +128,7 @@ fn the_html_report_names_robots_txt_for_each_concerned_page() {
         "{html}"
     );
     assert!(
-        html.contains("robots.txt of the old site disallowed 1\nURL that the crawl found"),
+        html.contains("robots.txt of the old site disallowed 1\nlink that the crawl found, so the crawl did not follow\nit."),
         "{html}"
     );
 }
@@ -156,4 +156,53 @@ fn a_crawl_that_ignores_robots_txt_marks_no_page() {
     assert_eq!(report["sites"]["new"]["robots_disallowed"], 0);
     assert_eq!(report["summary"]["missing"], 0);
     assert_eq!(report["summary"]["new"], 0);
+}
+
+#[test]
+fn each_page_below_a_disallowed_directory_gets_a_mark() {
+    // The pages below /de/ link only to each other. The new site disallows
+    // /de/, so its crawl finds only the link to /de/.
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, path: &str, body: &str| {
+        let file = dir.path().join(name).join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, body).unwrap();
+    };
+    for (name, robots) in [("old", ""), ("new", "Disallow: /de/\n")] {
+        write(name, "index.html", r#"<a href="/de/">de</a>"#);
+        write(name, "de/index.html", r#"<a href="/de/a.html">a</a>"#);
+        write(name, "de/a.html", r#"<a href="/de/b.html">b</a>"#);
+        write(name, "de/b.html", "b");
+        write(name, "robots.txt", &format!("User-agent: *\n{robots}"));
+    }
+    let start = |name: &str| {
+        let options = Options {
+            sites_dir: dir.path().to_path_buf(),
+            ..Default::default()
+        };
+        FixtureServer::start_with(name, options).unwrap()
+    };
+    let (old, new) = (start("old"), start("new"));
+
+    let output = webdiff(&old, &new, &["--format", "json", "--fail-on", "none"]);
+
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    // The crawl found one disallowed link.
+    assert_eq!(report["sites"]["new"]["robots_disallowed"], 1);
+    let missing = report["results"]["missing"].as_array().unwrap();
+    let marked: Vec<&str> = missing
+        .iter()
+        .filter(|entry| entry["robots_disallowed"] == true)
+        .map(|entry| entry["expected"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        marked,
+        [
+            new.url_for("/de/"),
+            new.url_for("/de/a.html"),
+            new.url_for("/de/b.html")
+        ],
+        "{missing:?}"
+    );
 }

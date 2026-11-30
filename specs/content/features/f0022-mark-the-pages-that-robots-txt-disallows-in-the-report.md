@@ -67,9 +67,15 @@ operates.
   comparison, with the mapping rules and the normalizer of the inventory
   comparison:
   - A missing page whose expected URL the crawl of the new site did not
-    request, and that `robots.txt` of the new site disallowed.
-  - A new page whose URL on the old site `robots.txt` of the old site
-    disallowed. The disallowed URLs of the old site map to the new site.
+    request, and that `robots.txt` of the new site disallows.
+  - A new page with a URL on the old site that `robots.txt` of the old site
+    disallows. The disallowed links of the old site map to the new site.
+- The rules of each `robots.txt` (from f0023) mark a page too, also when
+  the crawl found no link to it, for example a page below a disallowed
+  directory. For a new page, the rules apply to the same path on the old
+  site, and to the old path of each prefix rule (`MapRule::reverse`). The
+  mapper confirms each such candidate. The rules count only for a crawl
+  that respects `robots.txt`.
 - The text report gives the reason "robots.txt of the new site disallows
   it" for a missing page, and "robots.txt of the old site disallows <old
   URL>" for a new page. The HTML report has the same marks, and a note with

@@ -36,8 +36,9 @@ pub struct Crawl {
     /// other origin (b0021).
     pub hint: Option<&'static str>,
     /// The URLs that `robots.txt` disallowed, sorted, each one time, with no
-    /// credentials: the crawl found a link to each one and did not request
-    /// it. It is empty when the crawl ignores `robots.txt`
+    /// credentials: the crawl found a link to each one and did not follow
+    /// the link. A redirect of an other link can still reach such a URL. It
+    /// is empty when the crawl ignores `robots.txt`
     /// ([`Options::respect_robots`](super::Options::respect_robots)). A page
     /// that only one of two sites disallows shows as missing or new in a
     /// comparison (f0022).

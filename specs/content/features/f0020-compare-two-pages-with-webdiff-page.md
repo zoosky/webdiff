@@ -19,7 +19,7 @@ related: [f0009, f0010, b0003, b0007]
 
 # F0020: Compare two pages with webdiff page
 
-**Status:** Done. Step 1 is PR #73, step 2 is PR #74, and step 3 is in review.
+**Status:** Done. Step 1 is PR #73, step 2 is PR #74, and step 3 is PR #75.
 **Priority:** P4
 **Dependencies:** f0006 (the report and the exit status)
 
@@ -134,6 +134,8 @@ PR #74.
   `--content-diff` must name two files.
 
 ## Step 3: the screenshots
+
+PR #75.
 
 - `PageCheck::with_screenshots` takes the `VisualCheck` of `webdiff site`.
   `page/visual.rs` (feature `visual`) launches one Chrome for each page,

@@ -37,6 +37,12 @@ have permission to test.
 ends at the new page with a permanent redirect. The old URLs come from a sitemap, a crawl, or a text file.
 See [`cli/README.md`](cli/README.md#check-the-redirects-of-the-old-urls).
 
+## Write a load test plan
+
+`webdiff plan` crawls the new site and writes a load test plan for [driller](https://github.com/zoosky/driller):
+one request for each page, with no secret in the plan. See
+[`cli/README.md`](cli/README.md#write-a-load-test-plan).
+
 ## Describe a check in a project file
 
 `webdiff init` writes `webdiff.yml`, a YAML file with the sites, the mapping rules, the crawl settings, and

@@ -74,7 +74,7 @@ tokio = { version = "1", optional = true, features = ["macros", "fs", "rt"] }
 futures-util = { version = "0.3", optional = true, default-features = false, features = ["alloc"] }
 
 [features]
-default = ["crawl", "seo", "content", "html"]
+default = ["crawl", "seo", "content", "html", "plan"]
 # The module `webdiff::crawl`: the crawl of a site with the guard against
 # requests to internal services, and the reader of a sitemap. Disable it
 # with `default-features = false` for the inventory comparison only.
@@ -102,6 +102,9 @@ content = ["dep:lol_html", "dep:quick-xml", "dep:similar"]
 # (`site::Report::content_html`, f0010), which marks the changed words of
 # each page pair.
 html = ["crawl", "seo", "content", "dep:minijinja"]
+# The module `webdiff::plan`: a load test plan for driller from the pages of
+# a crawl (f0021). It has no dependency.
+plan = []
 
 # docs.rs builds the API docs with each feature, so they show `webdiff::seo`.
 [package.metadata.docs.rs]

@@ -153,6 +153,9 @@ cargo run -p cli -- page --url1 https://a.example --url2 https://b.example
 # Compare the page inventory of an old site and a new site
 cargo run -p cli -- site https://a.example https://b.example --map /de/produkte/=/de/products/
 
+# Write a load test plan for driller from a crawl of the new site
+cargo run -p cli -- plan https://b.example --output benchmark.yml
+
 # Examples (add --release for speed)
 cargo run --example crawl https://example.com
 cargo run --example site https://a.example https://b.example /de/produkte/=/de/products/

@@ -113,6 +113,31 @@ pub enum Commands {
         #[clap(long, value_enum, value_delimiter = ',', value_name = "RESULTS")]
         fail_on: Option<Vec<RedirectClass>>,
     },
+    /// Write a load test plan for driller (benchmark.yml) from a crawl of the
+    /// new site.
+    ///
+    /// The plan has one request for each page of the crawl with a 2xx
+    /// status, in the order of the crawl. Run it with `driller run
+    /// --benchmark FILE`. For a site behind Basic Auth, set
+    /// WEBDIFF_BASIC_AUTH to the Base64 form of user:password: the plan has
+    /// no secret.
+    Plan {
+        /// The start URL of the new site. The default is `sites.new` of the
+        /// project file.
+        url: Option<Url>,
+        /// Write the plan into this file, not to stdout.
+        #[clap(long, value_name = "FILE")]
+        output: Option<PathBuf>,
+        /// How many times driller runs the plan. The default is 1, or the
+        /// value of --users.
+        #[clap(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        iterations: Option<u32>,
+        /// How many iterations of the plan run at the same time (the
+        /// `concurrency` of driller), at most --iterations. Without it,
+        /// driller runs each iteration at the same time.
+        #[clap(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+        users: Option<u32>,
+    },
     /// Write a commented example of the project file `webdiff.yml`.
     Init {
         /// The file to write. The default is `webdiff.yml`. An existing file

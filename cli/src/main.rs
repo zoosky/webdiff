@@ -2,6 +2,7 @@ mod crawl;
 pub mod options;
 mod output;
 mod page;
+mod plan;
 mod project;
 mod redirects;
 mod site;
@@ -237,6 +238,45 @@ async fn main() -> ExitCode {
                 ..args
             };
             redirects::run(&options[1], &args).await
+        }
+        Commands::Plan {
+            url,
+            output,
+            iterations,
+            users,
+        } => {
+            if !cli.old_headers.is_empty() || !cli.old_cookies.is_empty() {
+                eprintln!(
+                    "--old-header and --old-cookie are for the old site of `webdiff site` and `webdiff redirects`. `webdiff plan` crawls the new site: use --header and --cookie."
+                );
+                return ExitCode::from(2);
+            }
+            if let (Some(iterations), Some(users)) = (iterations, users)
+                && users > iterations
+            {
+                eprintln!(
+                    "--users must not be more than --iterations: driller runs at most one iteration for each user."
+                );
+                return ExitCode::from(2);
+            }
+            let Some(url) = url.clone().or_else(|| project.new.clone()) else {
+                eprintln!(
+                    "webdiff plan needs the URL of the new site: give it, or give sites.new in the project file."
+                );
+                return ExitCode::from(2);
+            };
+            match site_options(&project, &cli, &[(Some(project::Site::New), Some(&url))]) {
+                Ok(options) => {
+                    let args = plan::PlanArgs {
+                        url: &url,
+                        output: output.as_ref(),
+                        iterations: *iterations,
+                        users: *users,
+                    };
+                    plan::run(&options[0], &args).await.map(|()| false)
+                }
+                Err(message) => Err(message),
+            }
         }
         Commands::Init { .. } => Ok(false),
     };

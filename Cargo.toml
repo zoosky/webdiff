@@ -33,6 +33,8 @@ targets = [
     "x86_64-apple-darwin",
     "aarch64-unknown-linux-gnu",
     "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-musl",
 ]
 # The tap of zoosky's tools. The publish job needs the secret
 # HOMEBREW_TAP_TOKEN, a token with write access to it.
@@ -42,7 +44,9 @@ publish-jobs = ["homebrew"]
 install-updater = false
 # The workflow does not run on a pull request. The job `release` of ci.sh
 # checks it. A dry run of the build on a pull request: set "upload".
-pr-run-mode = "skip"
+# DRY RUN of f0025 step 2: "upload" builds the musl targets on the pull
+# request. Set "skip" again before the merge.
+pr-run-mode = "upload"
 
 # The build needs no system package: no crate uses OpenSSL (f0025), and
 # aws-lc-sys, the crypto of rustls, needs only the C compiler of the runner.

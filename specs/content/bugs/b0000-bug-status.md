@@ -12,7 +12,6 @@ under **Closed**. Update this page in the same PR that changes a bug report.
 
 | ID | Title | Affects |
 |----|-------|---------|
-| [b0024](b0024-webdiff-page-requires-an-unused-url2-and-prints-a-debug-list.md) | webdiff page requires an unused --url2 and prints a debug list | the CLI command `webdiff page` |
 | [b0025](b0025-two-crawl-notices-say-1-urls.md) | Two crawl notices say 1 URLs | two notices of the crawl |
 
 ## Closed
@@ -44,3 +43,4 @@ When a PR resolves a bug, move its row here and add the `fixed_in` value.
 | [b0022](b0022-the-library-warns-about-an-unused-serde-with-only-the-seo-feature.md) | The library warns about an unused serde with only the seo feature | [PR #46](https://github.com/zoosky/webdiff/pull/46) |
 | [b0023](b0023-the-sitemap-run-of-from-sitemap-reads-the-start-url-before-its-redirect.md) | The sitemap run of from_sitemap reads the start URL before its redirect | [PR #51](https://github.com/zoosky/webdiff/pull/51) |
 | [b0020](b0020-a-crawl-with-a-concurrency-limit-below-4-loses-pages.md) | A crawl with a concurrency limit below 4 loses pages | [PR #62](https://github.com/zoosky/webdiff/pull/62) |
+| [b0024](b0024-webdiff-page-requires-an-unused-url2-and-prints-a-debug-list.md) | webdiff page requires an unused --url2 and prints a debug list | PR_PENDING |

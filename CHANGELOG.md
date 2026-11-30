@@ -67,6 +67,8 @@
 
 ### Fixed
 
+- `webdiff page` needs no `--url2`, which it does not use yet. It prints one URL on each line, and only the
+  pages as `webdiff site` counts them, with no URL that redirects or gives an error status (b0024).
 - A crawl accepts `--concurrency 1`, so it can send 1 request at a time to a small server (b0020). `spider`
   2.54.3 keeps the links that wait for a free request (spider-rs/spider#461). Before, a crawl refused a value
   below 2, because `spider` 2.54.2 lost pages with 1.

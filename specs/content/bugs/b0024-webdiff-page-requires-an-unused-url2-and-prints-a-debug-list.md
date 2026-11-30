@@ -2,7 +2,7 @@
 title: 'B0024: webdiff page requires an unused --url2 and prints a debug list'
 uid: 01a22df1-a1eb-709b-877a-19bc7f5ee927
 alias: b0024
-state: open
+state: resolved
 priority: p3
 affects: the CLI command webdiff page
 fixed_in: ""
@@ -14,7 +14,7 @@ related: [f0020, b0003]
 
 # B0024: webdiff page requires an unused --url2 and prints a debug list
 
-**Status:** Open
+**Status:** Resolved (2026-11-30)
 **Priority:** P3. The command is a stub until f0020. A workaround exists:
 give any URL as `--url2`, and read the list as text.
 **Affects:** the CLI command `webdiff page` (`webdiff_cli` 0.2.0)
@@ -81,3 +81,19 @@ Until then, a small fix makes the stub agree with its help:
 - Add a CLI test for each point.
 
 If f0020 is done first, it removes the stub. Then set `state: superseded`.
+
+## Resolution
+
+- `--url2` is optional (`Option<Url>`), and its help says that the
+  command does not use it yet (f0020).
+- `cli/src/page.rs` prints one URL on each line, sorted, with no quotes.
+- The list has the pages as `webdiff site` counts them: the URLs with a
+  2xx status on the origin where the crawl landed (`Inventory`), at their
+  final location, each one time after the normal form of the URL. On
+  `site-b`, it lists 8 pages, with no `/news/2023.html` (HTTP 404) and no
+  `/old-contact.html` (a redirect).
+- The status line on stderr says "Crawling URL".
+- A unit test checks the list with a redirect, a 404, and an other host. A
+  CLI test runs the command with no `--url2` on `site-b`, checks each
+  point, and compares the number of lines with the count of `webdiff
+  site`.

@@ -705,16 +705,17 @@ Chrome runs the scripts of the pages, so take screenshots of sites that you trus
 ## List the pages of a site
 
 ```bash
-webdiff page --url1 <URL1> --url2 <URL2>
+webdiff page --url1 <URL1> [--url2 <URL2>]
 ```
 
-`webdiff page` crawls the site of `--url1` and prints the URLs of its pages on stdout, in one line: a list in
-brackets, with each URL in quotes, for example `["https://www.example.com/", "https://www.example.com/about"]`.
-The command does not use `--url2` yet: f0020 describes the comparison of two pages.
+`webdiff page` crawls the site of `--url1` and prints the URLs of its pages on stdout, one on each line, sorted.
+A page is as `webdiff site` counts it: a URL with a 2xx status on the origin where the crawl landed, at its
+final location, one time. So a URL that redirects, or that gives an error status, is not in the list. The
+command does not use `--url2` yet: f0020 describes the comparison of two pages.
 
 The global options of the crawl apply, for example `--limit`, `--header`, and `--cookie`. Put them before `page`,
-for example `webdiff --limit 50 page --url1 <URL1> --url2 <URL2>`. A crawl that finds no page with a 2xx status
-gives exit status 2.
+for example `webdiff --limit 50 page --url1 <URL1>`. A crawl that finds no page with a 2xx status gives exit
+status 2.
 
 ## Project file
 

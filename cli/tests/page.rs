@@ -289,3 +289,43 @@ fn the_help_of_the_crawl_options_has_no_typo() {
     let help = lines.get(option + 1).copied().unwrap_or_default();
     assert!(help.trim_end().ends_with("in milliseconds"), "{help}");
 }
+
+#[test]
+fn page_needs_no_url2_and_lists_the_pages_one_on_each_line() {
+    // site-b has a page with HTTP 404 (`/news/2023.html`) and a URL that
+    // redirects (`/old-contact.html` to `/contact.html`), b0024.
+    let server = FixtureServer::start("site-b").expect("start site-b");
+
+    let output = webdiff(&["page", "-u", &server.url()]);
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(&format!("Crawling {}", server.url())),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("Comparing"), "{stderr}");
+    let lines: Vec<&str> = stdout.lines().collect();
+    for line in &lines {
+        assert!(line.starts_with("http://"), "{line}");
+        assert!(!line.contains(['"', '[', ']', ',']), "{line}");
+    }
+    assert!(lines.iter().any(|line| line.ends_with("/contact.html")));
+    assert!(!stdout.contains("/news/2023.html"), "{stdout}");
+    assert!(!stdout.contains("/old-contact.html"), "{stdout}");
+    let mut sorted = lines.clone();
+    sorted.sort_unstable();
+    assert_eq!(lines, sorted);
+
+    // `webdiff site` counts the same pages.
+    let site = webdiff(&["site", &server.url(), &server.url(), "--fail-on", "none"]);
+    let summary = String::from_utf8_lossy(&site.stdout);
+    let expected = format!("Compared {} pages of", lines.len());
+    assert!(summary.contains(&expected), "{expected}: {summary}");
+}

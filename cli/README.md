@@ -568,6 +568,7 @@ webdiff site snapshot:old-2026-11-30 https://www.new.example/ --map /de/produkte
 |--------|--------|
 | `--output <DIR>` | The directory of the snapshot: a new or empty directory, or a snapshot, which the new one replaces. webdiff checks it before the crawl |
 | `--site <old\|new>` | The site of the project file: the default URL, the crawl settings, and the content selectors. The default is `old` |
+| `--screenshots` | Also take a full-page screenshot of each HTML page with a 2xx status, in headless Chrome (f0012). See [Screenshots](#screenshots) |
 
 The crawl options apply, as for `webdiff site`. `--header` and `--cookie` are for the saved site, also with
 `--site old`. The snapshot has the same crawl as a comparison:
@@ -587,6 +588,8 @@ The directory has these files. git and a diff tool show the changes between two 
   requested URL. The slug comes from the path. The 64-bit hash of the URL keeps two URLs apart that give one
   slug, for example two queries of one path.
 - `robots.txt` and `sitemap.json`, when the site has them.
+- `screenshots/<slug>_<hash>_<width>.png`, with `--screenshots`: the screenshot of a page at a width. Its name
+  is the name of the page file, with the width.
 
 Two snapshots of the same content are the same, byte for byte, except for `created`. A snapshot keeps no
 credentials: no password of a URL, no header, and no cookie.
@@ -600,6 +603,42 @@ snapshot as it was. A symbolic link in a snapshot is an error, also on a read.
 directory, and each character of it counts, also `#`, `?`, and `%`. With a snapshot of the new site, the link check sends no request, because the site can be gone. Its
 assets then count as `unchecked`. The text, the crawl settings, and the selectors of a snapshot are those of the
 time of the snapshot.
+
+### Screenshots
+
+`--screenshots` takes a full-page screenshot of the pages of the snapshot, at each viewport width (f0012).
+Chrome or Chromium must be installed. A later step compares the screenshots of the new site with them.
+
+```bash
+webdiff snapshot https://www.example.com/ --output before-redesign --screenshots --hide '#cookie-banner'
+```
+
+| Option | Effect |
+|--------|--------|
+| `--widths <PX,...>` | The viewport widths, in CSS pixels, from 1 to 3840. The default is `375,768,1280`: a phone, a tablet, and a desktop |
+| `--hide <SELECTOR>` | A CSS selector of the elements to hide, for example a cookie banner or a carousel. They keep their place. Give the option one time for each selector |
+| `--screenshot-limit <N>` | The most pages with screenshots: the first HTML pages with a 2xx status, sorted by URL. The default is 100 |
+| `--chrome <PATH>` | The Chrome executable. The default is a search in the usual places |
+| `--no-chrome-sandbox` | Start Chrome with no sandbox, for example in a container with no user namespaces |
+
+Each flag needs `--screenshots`. Chrome starts before the crawl, so a missing Chrome stops the command before
+it sends a request. For each page, at each width, webdiff:
+
+1. Opens the page in a new browser context, with no cookie or cache of an earlier page.
+2. Loads the lazy images at once, and scrolls through the page once, for the content that a script loads.
+3. Waits until no request is open for 500 ms (at most 10 s), and until the fonts are ready.
+4. Shows each animation at its end state, and hides the elements of `--hide`.
+5. Takes a screenshot of the whole page, at most 16,384 px high.
+
+Four pages get their screenshots at the same time. A screenshot takes about 1 to 3 s, so a line on stderr
+gives the progress after each 10 pages. A failed screenshot, for example of a page with HTTP 404 or a page that
+does not load in 30 s, gives a line on stderr, and the manifest keeps its reason. The other screenshots go on.
+
+Chrome gets the access of the site: `--header`, `--cookie`, the credentials of the URL, `--resolve`, and
+`--accept-invalid-certs`. As in the crawl, a credential header goes only to the origin of the page. A page
+that redirects to an other origin while a credential header is set has no screenshot. Chrome loads each
+resource of a page with no guard of the crawl, also from an other host, so take screenshots only of sites
+that you trust.
 
 ## Project file
 

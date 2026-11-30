@@ -8,6 +8,10 @@ dependencies: [f0004]
 acceptance: []
 file_refs:
   - cli/src/options/sub_command.rs
+  - cli/src/options/screenshots.rs
+  - cli/src/snapshot.rs
+  - cli/tests/screenshots.rs
+  - webdiff/src/site/snapshot/shots.rs
   - webdiff/src/visual/
   - webdiff/tests/visual.rs
 related: [f0013, f0014]
@@ -16,7 +20,8 @@ uid: 01a21f0e-67c0-72d2-9f51-79f74fbe1fe6
 
 # F0012: Compare screenshots of matched pages
 
-**Status:** In Progress. Step 1 (the library module `webdiff::visual`) is done (PR #61).
+**Status:** In Progress. Step 1 (the library module `webdiff::visual`) is done
+(PR #61). Step 1b-1 (`webdiff snapshot --screenshots`) is in review.
 **Priority:** P3
 **Dependencies:** f0004
 
@@ -59,6 +64,19 @@ The user decided on 2026-11-30:
   against the new site. Old against new live comes later.
 - **CI.** The tests with Chrome run in CI, with the Chrome of the GitHub
   runner. On a machine with no Chrome they skip; in CI they fail.
+
+For step 1b, the user decided on 2026-11-30:
+
+- **CLI build.** The CLI turns on the feature `visual`. So each binary of
+  the release can take screenshots when Chrome is installed. Chrome is
+  necessary only with `--screenshots`.
+- **Pages.** The HTML pages of the crawl with a 2xx status, sorted by URL,
+  at most `--screenshot-limit` pages (default 100), 4 pages at the same
+  time. `--widths` and `--hide` set the rest.
+- **Changed.** A page counts as visually changed above a share of
+  different pixels, 0.1 % by default, set with `--visual-threshold`. The
+  diff images of the changed pages go into a directory, and the HTML report
+  links to them.
 
 ## Step 1: the library module
 
@@ -106,11 +124,45 @@ The user decided on 2026-11-30:
   the doc tests of the module. The feature loops of `clippy`, the check, and
   `doc` have `visual`.
 
+## Step 1b-1: the screenshots of a snapshot
+
+- `webdiff snapshot --screenshots` takes a full-page screenshot of each
+  HTML page with a 2xx status, sorted by URL, at most `--screenshot-limit`
+  pages (default 100), at each width of `--widths` (default 375, 768,
+  1280). `--hide`, `--chrome`, and `--no-chrome-sandbox` set the rest. Each
+  flag needs `--screenshots`.
+- Chrome starts before the crawl, so a missing Chrome stops the command
+  before it sends a request.
+- Chrome gets the access of the site from its crawl options: the headers,
+  the cookies, the credentials of the start URL as an `Authorization`
+  header, the mappings of `--resolve` as `--host-resolver-rules`, and
+  `--accept-invalid-certs`. The option `resolve` of `visual::Options` is
+  new for this.
+- Four pages get their screenshots at the same time, each in its own
+  browser context. A failed screenshot gives a notice, and the manifest
+  keeps its reason. A notice gives the progress after each 10 pages.
+- The snapshot keeps the files in `screenshots/`, named as the page file
+  with the width: `de-produkte_9e2b5f4a3c1d7e60_375.png`. The manifest has
+  the new optional field `screenshots`, with the widths, the hidden
+  selectors, and each screenshot. A snapshot with no screenshots has the
+  same manifest as before, so the schema version stays 1.
+- The library has `Take::with_screenshots`, `Snapshot::screenshots`,
+  `Snapshot::screenshot` (which reads the file of a read snapshot only
+  then), and `Snapshot::screenshot_settings`.
+- The file helpers of the snapshot moved into `snapshot/disk.rs`, so
+  `convert.rs` stays below 500 lines.
+- The CLI turns on the feature `visual`, so the workspace build of the
+  gate has it. The separate visual runs of the `test` job are gone.
+
 ## Next steps
 
-1. `webdiff snapshot --screenshots` saves the screenshots of each page in
-   the snapshot, and `webdiff site snapshot:DIR NEW --screenshots` compares
-   the new site with them, with the diff images in a directory.
+1. Step 1b-2: `webdiff site snapshot:DIR NEW --screenshots` takes the
+   screenshots of the new site with the widths and the selectors of the
+   snapshot, and compares them. A page counts as changed above
+   `--visual-threshold` (default 0.1 %). The report gives the changed
+   pages, the diff images go into a directory, and `--fail-on visual` can
+   give exit status 1. The `screenshots` section of the project file sets
+   the flags.
 2. Old against new live, for the matched pairs.
 
 ## Acceptance criteria

@@ -6,6 +6,7 @@ use std::path::Path;
 
 use url::Url;
 
+use super::disk::{Entry, entry, plain_name, read_json, read_text, write_json, write_new};
 use super::record::{
     HreflangRecord, Manifest, MetadataRecord, Owner, PageEntry, PageRecord, ReferenceRecord,
     RobotsRecord, SitemapRecord, TextRecord, Tool, Version,
@@ -26,6 +27,9 @@ const PAGES: &str = "pages";
 const ROBOTS: &str = "robots.txt";
 /// The file of the URLs of the sitemap.
 const SITEMAP: &str = "sitemap.json";
+/// The directory of the screenshots (f0012). A build with no feature
+/// `visual` neither writes nor reads it, but accepts it in a snapshot.
+pub(super) const SCREENSHOTS: &str = "screenshots";
 
 /// Writes `snapshot` into `dir`, or gives the reason why it cannot.
 ///
@@ -97,6 +101,8 @@ fn write_into(snapshot: &Snapshot, dir: &Path) -> Result<(), String> {
     fs::create_dir_all(&pages_dir).map_err(|error| error.to_string())?;
     let mut entries = Vec::new();
     let mut names_used: HashSet<String> = HashSet::new();
+    #[cfg(feature = "visual")]
+    let mut page_files: HashMap<String, String> = HashMap::new();
     for (index, page) in pages.iter().enumerate() {
         let location = page.location();
         let holds = holder.get(location) == Some(&index);
@@ -125,6 +131,8 @@ fn write_into(snapshot: &Snapshot, dir: &Path) -> Result<(), String> {
             number += 1;
         }
         write_json(&pages_dir.join(&file), &record)?;
+        #[cfg(feature = "visual")]
+        page_files.insert(bare(&page.url), file.clone());
         entries.push(PageEntry {
             url: bare(&page.url),
             file,
@@ -171,6 +179,14 @@ fn write_into(snapshot: &Snapshot, dir: &Path) -> Result<(), String> {
         sitemap_url: snapshot.files.sitemap_url.as_ref().map(bare),
         sitemap,
         pages: entries,
+        #[cfg(feature = "visual")]
+        screenshots: snapshot
+            .screenshots
+            .as_ref()
+            .map(|taken| taken.write(dir, &page_files))
+            .transpose()?,
+        #[cfg(not(feature = "visual"))]
+        screenshots: None,
     };
     write_json(&dir.join(MANIFEST), &manifest)
 }
@@ -223,7 +239,7 @@ pub(super) fn check(dir: &Path) -> Result<(), String> {
     };
     if let Some(other) = names
         .iter()
-        .find(|name| ![MANIFEST, ROBOTS, SITEMAP, PAGES].contains(&name.as_str()))
+        .find(|name| ![MANIFEST, ROBOTS, SITEMAP, PAGES, SCREENSHOTS].contains(&name.as_str()))
     {
         return refuse(format!("the directory has the entry {other}"));
     }
@@ -232,10 +248,12 @@ pub(super) fn check(dir: &Path) -> Result<(), String> {
             return refuse(format!("{file} is not a regular file"));
         }
     }
-    if let Ok(meta) = fs::symlink_metadata(dir.join(PAGES))
-        && !meta.is_dir()
-    {
-        return refuse(format!("{PAGES} is not a directory"));
+    for directory in [PAGES, SCREENSHOTS] {
+        if let Ok(meta) = fs::symlink_metadata(dir.join(directory))
+            && !meta.is_dir()
+        {
+            return refuse(format!("{directory} is not a directory"));
+        }
     }
     let owner: Owner = read_json(&dir.join(MANIFEST))
         .map_err(|_| "manifest.json is not the manifest of a webdiff snapshot".to_owned())?;
@@ -243,48 +261,6 @@ pub(super) fn check(dir: &Path) -> Result<(), String> {
         return refuse(format!("manifest.json comes from {}", owner.tool.name));
     }
     Ok(())
-}
-
-/// The kind of the entry at `path`, with no link followed.
-#[derive(Debug, PartialEq, Eq)]
-enum Entry {
-    /// No entry.
-    None,
-    /// A regular file.
-    File,
-    /// A directory, a symbolic link, or an other entry.
-    Other,
-}
-
-/// The kind of the entry at `path`, with no link followed.
-fn entry(path: &Path) -> Result<Entry, String> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_file() => Ok(Entry::File),
-        Ok(_) => Ok(Entry::Other),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Entry::None),
-        Err(error) => Err(format!("{}: {error}", path.display())),
-    }
-}
-
-/// Writes `bytes` into the new file `path`. The write fails when an entry
-/// is at `path`, also a symbolic link, so it never writes through a link.
-fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    use std::io::Write as _;
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|error| format!("{}: {error}", path.display()))?;
-    file.write_all(bytes)
-        .map_err(|error| format!("{}: {error}", path.display()))
-}
-
-/// Writes `value` into the new file `path` as pretty JSON, with a final
-/// newline.
-fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    let mut json = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
-    json.push('\n');
-    write_new(path, json.as_bytes())
 }
 
 /// The start URL, the time, and the number of pages of the snapshot in
@@ -376,6 +352,11 @@ pub(super) fn read(dir: &Path) -> Result<Snapshot, String> {
         SitemapRecord::Unknown => Sitemap::Unknown,
     };
     let sitemap_url = manifest.sitemap_url.as_deref().map(parse_url).transpose()?;
+    #[cfg(feature = "visual")]
+    let screenshots = manifest
+        .screenshots
+        .map(|record| super::shots::Taken::read(dir, record))
+        .transpose()?;
     Ok(Snapshot {
         start,
         created: manifest.created,
@@ -384,41 +365,9 @@ pub(super) fn read(dir: &Path) -> Result<Snapshot, String> {
         limit: manifest.limit,
         crawl,
         files: Files::new(robots, sitemap, sitemap_url),
+        #[cfg(feature = "visual")]
+        screenshots,
     })
-}
-
-/// The JSON value in `path`.
-fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
-    let text = read_text(path)?;
-    serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
-}
-
-/// The text of the regular file `path`. A symbolic link is an error, so a
-/// snapshot from an other person cannot read a file outside it.
-fn read_text(path: &Path) -> Result<String, String> {
-    match entry(path)? {
-        Entry::File => {
-            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
-        }
-        Entry::None => Err(format!("{}: no such file", path.display())),
-        Entry::Other => Err(format!("{} is not a regular file", path.display())),
-    }
-}
-
-/// `name` when it is a plain file name, so a manifest cannot name a file
-/// outside the snapshot.
-fn plain_name(name: &str) -> Result<&str, String> {
-    let plain = !name.is_empty()
-        && !name.starts_with('.')
-        && !name.contains(['/', '\\', ':'])
-        && name != "..";
-    if plain {
-        Ok(name)
-    } else {
-        Err(format!(
-            "the manifest names the file `{name}`, which is not a plain file name"
-        ))
-    }
 }
 
 /// `text` as a URL.

@@ -173,6 +173,9 @@ pub enum Commands {
         /// its content selectors.
         #[clap(long, value_enum, default_value = "old")]
         site: SnapshotSite,
+        /// The screenshots of the pages (f0012).
+        #[clap(flatten)]
+        screenshots: super::screenshots::ScreenshotArgs,
     },
     /// Write a commented example of the project file `webdiff.yml`.
     Init {

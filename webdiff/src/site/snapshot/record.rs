@@ -36,6 +36,38 @@ pub(super) struct Manifest {
     pub sitemap: SitemapRecord,
     /// Each page of the crawl, sorted by URL, and its file.
     pub pages: Vec<PageEntry>,
+    /// The screenshots of the pages (f0012), or no field for a snapshot
+    /// with no screenshots. So a snapshot with no screenshots has the same
+    /// manifest as before, and an older webdiff reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screenshots: Option<ScreenshotsRecord>,
+}
+
+/// The screenshots of a snapshot (f0012).
+#[derive(Debug, Serialize, Deserialize)]
+pub(super) struct ScreenshotsRecord {
+    /// The viewport widths, in CSS pixels.
+    pub widths: Vec<u32>,
+    /// The CSS selectors of the hidden elements.
+    pub hide: Vec<String>,
+    /// Each screenshot, sorted by URL and width.
+    pub shots: Vec<ShotRecord>,
+}
+
+/// One screenshot of a snapshot: its file in the directory `screenshots`,
+/// or the reason why it failed.
+#[derive(Debug, Serialize, Deserialize)]
+pub(super) struct ShotRecord {
+    /// The URL of the page, with no credentials.
+    pub url: String,
+    /// The viewport width, in CSS pixels.
+    pub width: u32,
+    /// The name of the PNG file, or no field for a failed screenshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// The reason of a failed screenshot, or no field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// The schema version of a manifest, read first: a manifest of an other

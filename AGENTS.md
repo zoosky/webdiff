@@ -136,8 +136,9 @@ The `webdiff` crate has these Cargo features. All but `visual` are on by default
 - `content`: the module `webdiff::content`.
 - `html`: the HTML pages of `webdiff::site`.
 - `plan`: the module `webdiff::plan`, the load test plan for driller (f0021).
-- `visual`: the module `webdiff::visual`, the screenshots in headless Chrome (f0012). It is off by default,
-  because it needs Chrome at run time. Its tests need Chrome too: with no Chrome they skip, but in CI they
+- `visual`: the module `webdiff::visual`, the screenshots in headless Chrome (f0012). It is off by default
+  in the library, because it needs Chrome at run time. The CLI turns it on for `--screenshots`, so the
+  workspace build of the quality gate has it. Its tests need Chrome: with no Chrome they skip, but in CI they
   fail, so CI always runs them.
 
 With `crawl` and `seo`, it also has the module `webdiff::site`. Put a new optional

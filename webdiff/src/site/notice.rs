@@ -64,6 +64,28 @@ pub enum Notice {
         /// The origin of the crawl.
         origin: String,
     },
+    /// A screenshot of a page failed (f0012). The other screenshots go on.
+    #[cfg(feature = "visual")]
+    #[error("no screenshot of {url} at {width} px: {reason}")]
+    ScreenshotFailed {
+        /// The URL of the page, with its password hidden.
+        url: String,
+        /// The viewport width, in CSS pixels.
+        width: u32,
+        /// The reason.
+        reason: String,
+    },
+    /// The screenshots go on: `done` of `total` pages have their
+    /// screenshots (f0012). It comes after each 10 pages, and after the
+    /// last page.
+    #[cfg(feature = "visual")]
+    #[error("screenshots of {done} of {total} pages")]
+    ScreenshotProgress {
+        /// The pages with their screenshots.
+        done: usize,
+        /// The pages to take.
+        total: usize,
+    },
     /// No element matched the main selector on one site or both, for some
     /// compared page pairs. Their text comes from the whole page, with no
     /// `header`, `nav`, `footer`, and `aside` (f0010).

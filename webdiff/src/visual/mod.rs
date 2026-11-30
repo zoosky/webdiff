@@ -40,6 +40,7 @@ mod diff;
 mod headers;
 mod page;
 
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -92,6 +93,10 @@ pub struct Options {
     /// cookies that the site sets. An other header goes with each request,
     /// also to an other host.
     pub headers: Vec<(String, String)>,
+    /// Host names that Chrome maps to an address, in place of a DNS answer,
+    /// as the option `resolve` of the crawl: for example a staging site
+    /// before its DNS change. A mapping applies to each port of the host.
+    pub resolve: Vec<(String, IpAddr)>,
     /// True to accept an invalid TLS certificate, for example the
     /// self-signed certificate of a staging site, as the option
     /// `accept_invalid_certs` of the crawl. The default is false.
@@ -113,6 +118,7 @@ impl Default for Options {
             widths: DEFAULT_WIDTHS.to_vec(),
             hide: Vec::new(),
             headers: Vec::new(),
+            resolve: Vec::new(),
             accept_invalid_certs: false,
             chrome: None,
             sandbox: true,
@@ -139,9 +145,9 @@ impl Browser {
     /// # Errors
     ///
     /// Returns [`Error::Visual`] for a width of 0 or above [`MAX_WIDTH`], for
-    /// a header that is not valid, for a selector of [`Options::hide`] that
-    /// is not a valid CSS selector, and when Chrome is not found or does not
-    /// start.
+    /// a header that is not valid, for a host name of [`Options::resolve`]
+    /// that is not valid, for a selector of [`Options::hide`] that is not a
+    /// valid CSS selector, and when Chrome is not found or does not start.
     ///
     /// # Panics
     ///
@@ -153,6 +159,7 @@ impl Browser {
             check_width(*width).map_err(fail)?;
         }
         headers::check(&options.headers).map_err(fail)?;
+        let rules = resolver_rules(&options.resolve).map_err(fail)?;
         let profile = tempfile::Builder::new()
             .prefix("webdiff-chrome-")
             .tempdir()
@@ -165,6 +172,10 @@ impl Browser {
         // chromiumoxide accepts each certificate by default.
         if !options.accept_invalid_certs {
             config = config.respect_https_errors();
+        }
+        if !rules.is_empty() {
+            // chromiumoxide writes the argument as `--host-resolver-rules=...`.
+            config = config.arg(format!("host-resolver-rules={}", rules.join(",")));
         }
         if !options.sandbox {
             config = config.no_sandbox();
@@ -316,6 +327,32 @@ impl Browser {
     }
 }
 
+/// The rules of the Chrome option `--host-resolver-rules` for `resolve`,
+/// for example `MAP staging.example 192.0.2.10`.
+///
+/// # Errors
+///
+/// Returns the reason for a host name with an other character than an
+/// ASCII letter, a digit, `-`, or `.`, so that it cannot add a rule.
+fn resolver_rules(resolve: &[(String, IpAddr)]) -> Result<Vec<String>, String> {
+    resolve
+        .iter()
+        .map(|(host, address)| {
+            if host.is_empty()
+                || !host
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+            {
+                return Err(format!("the host name {host:?} to resolve is not valid"));
+            }
+            Ok(match address {
+                IpAddr::V4(address) => format!("MAP {host} {address}"),
+                IpAddr::V6(address) => format!("MAP {host} [{address}]"),
+            })
+        })
+        .collect()
+}
+
 /// Checks a viewport width: from 1 to [`MAX_WIDTH`]. Chrome takes a width of
 /// 0 as no width, and uses its own.
 fn check_width(width: u32) -> Result<(), String> {
@@ -348,6 +385,23 @@ mod tests {
         assert!(check_width(MAX_WIDTH).is_ok());
         assert!(check_width(0).unwrap_err().contains("width 0"));
         assert!(check_width(MAX_WIDTH + 1).is_err());
+    }
+
+    #[test]
+    fn a_mapping_of_a_host_is_a_resolver_rule() {
+        let resolve = vec![
+            ("staging.example".to_owned(), IpAddr::from([192, 0, 2, 10])),
+            ("v6.example".to_owned(), "2001:db8::1".parse().unwrap()),
+        ];
+        assert_eq!(
+            resolver_rules(&resolve).unwrap(),
+            [
+                "MAP staging.example 192.0.2.10",
+                "MAP v6.example [2001:db8::1]"
+            ]
+        );
+        let bad = vec![("a.example,MAP b".to_owned(), IpAddr::from([127, 0, 0, 1]))];
+        assert!(resolver_rules(&bad).unwrap_err().contains("not valid"));
     }
 
     #[tokio::test]

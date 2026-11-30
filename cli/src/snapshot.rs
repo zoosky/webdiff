@@ -11,6 +11,7 @@ use webdiff::url::Url;
 
 use crate::crawl::{self, shown};
 use crate::options::Cli;
+use crate::options::screenshots::ScreenshotArgs;
 use crate::options::sub_command::SnapshotSite;
 use crate::site::entries;
 
@@ -22,6 +23,8 @@ pub struct SnapshotArgs<'a> {
     pub output: &'a Path,
     /// The selectors of the main text.
     pub selectors: Selectors,
+    /// The flags of the screenshots.
+    pub screenshots: &'a ScreenshotArgs,
 }
 
 /// The `snapshot` command with the arguments of the command line and the
@@ -38,6 +41,7 @@ pub async fn dispatch(
     url: Option<&Url>,
     output: &Path,
     site: SnapshotSite,
+    screenshots: &ScreenshotArgs,
 ) -> Result<bool, String> {
     let (default, which, selectors) = match site {
         SnapshotSite::Old => (
@@ -91,12 +95,15 @@ pub async fn dispatch(
         url: &url,
         output,
         selectors: selectors.unwrap_or_default(),
+        screenshots,
     };
     run(&options[0], &args).await.map(|()| false)
 }
 
-/// Crawls the site with the options of `cli`, and writes the snapshot. A
-/// line on stderr names the directory, the number of pages, and the time.
+/// Crawls the site with the options of `cli`, takes the screenshots of
+/// `--screenshots`, and writes the snapshot. A line on stderr names the
+/// directory, the number of pages, and the time, and one more line the
+/// number of screenshots.
 ///
 /// # Errors
 ///
@@ -109,9 +116,13 @@ pub async fn run(cli: &Cli, args: &SnapshotArgs<'_>) -> Result<(), String> {
         start: args.url.clone(),
         options: crawl::options(cli),
     };
-    let snapshot = Snapshot::take(site)
+    let mut take = Snapshot::take(site)
         .with_selectors(args.selectors.clone())
-        .on_notice(crawl::print_site_notice)
+        .on_notice(crawl::print_site_notice);
+    if let Some(settings) = args.screenshots.settings() {
+        take = take.with_screenshots(settings);
+    }
+    let snapshot = take
         .run()
         .await
         .map_err(|error| crawl::error_message(&error))?;
@@ -125,6 +136,11 @@ pub async fn run(cli: &Cli, args: &SnapshotArgs<'_>) -> Result<(), String> {
         shown(snapshot.start()),
         snapshot.created()
     );
+    if args.screenshots.screenshots {
+        let shots = snapshot.screenshots();
+        let taken = shots.iter().filter(|shot| shot.error.is_none()).count();
+        eprintln!("webdiff: it has {taken} of {} screenshots.", shots.len());
+    }
     Ok(())
 }
 

@@ -216,12 +216,12 @@ job_test() {
         return 1
     fi
     echo "cargo-nextest: $have"
+    # The CLI turns on the feature `visual` of the library (f0012), so the
+    # workspace build has it, and these runs include the visual tests. They
+    # need Chrome: they skip with no Chrome, but fail in CI, where the
+    # runner has Chrome.
     cargo nextest run --workspace || return 1
-    # The visual check (f0012) is off by default. Its tests need Chrome: they
-    # skip with no Chrome, but fail in CI, where the runner has Chrome.
-    cargo nextest run -p webdiff --features visual -E 'binary(visual) | test(/^visual::/)' || return 1
-    cargo test --workspace --doc || return 1
-    cargo test -p webdiff --features visual --doc visual
+    cargo test --workspace --doc
 }
 
 job_doc() {

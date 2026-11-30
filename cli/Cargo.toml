@@ -27,8 +27,10 @@ clap = { version = "4", features = ["derive"] }
 env_logger = "0.11"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # The crawl, the site comparison, and the redirect check. The default
-# features `crawl` and `seo` give the module `webdiff::site`.
-webdiff = { path = "../webdiff", version = "0.2.0" }
+# features `crawl` and `seo` give the module `webdiff::site`. The feature
+# `visual` gives the screenshots of `--screenshots` (f0012). It needs Chrome
+# only when a command takes screenshots.
+webdiff = { path = "../webdiff", version = "0.2.0", features = ["visual"] }
 # The patterns of --exclude for the redirect check and the sitemap reader.
 regex = "1"
 # The decoded user name and password of a URL of the project file.

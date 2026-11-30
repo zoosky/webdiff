@@ -62,7 +62,7 @@ Checks on each matched page pair.
 | [f0010](f0010-compare-the-content-of-matched-pages.md) | Compare the content of matched pages | Done | P3 |
 | [f0011](f0011-check-the-links-and-assets-of-the-new-site.md) | Check the links and assets of the new site | Done | P3 |
 | [f0023](f0023-compare-robots-txt-and-the-sitemaps-of-two-sites.md) | Compare robots.txt and the sitemaps of two sites | Done | P2 |
-| [f0020](f0020-compare-two-pages-with-webdiff-page.md) | Compare two pages with webdiff page | Proposed | P4 |
+| [f0020](f0020-compare-two-pages-with-webdiff-page.md) | Compare two pages with webdiff page | In Progress | P4 |
 | [f0024](f0024-parse-each-page-one-time-and-compare-the-page-pairs-in-parallel.md) | Parse each page one time and compare the page pairs in parallel | Done | P3 |
 
 **Progress: 5/6 done**
@@ -108,7 +108,7 @@ A public API, releases, user documentation, and the performance record across re
 |-------|------|-------------|------------------|
 | Foundation | 4 | 0 | 0 |
 | Migration check | 7 | 0 | 0 |
-| Page comparison | 5 | 0 | 1 |
+| Page comparison | 5 | 1 | 0 |
 | Visual and regression | 3 | 0 | 1 |
 | Library and distribution | 5 | 0 | 2 |
-| **Total** | **24** | **0** | **4** |
+| **Total** | **24** | **1** | **3** |

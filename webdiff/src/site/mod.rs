@@ -44,7 +44,7 @@ mod fail;
 mod files;
 #[cfg(feature = "html")]
 mod html;
-mod json;
+pub(crate) mod json;
 pub mod links;
 mod notice;
 mod options;

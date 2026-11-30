@@ -106,6 +106,36 @@ pub struct ContentFinding {
 }
 
 /// The content section of the report.
+/// The JSON form of the diff `diff` of two texts. The page comparison
+/// (`webdiff::page`, f0020) gives it too.
+pub(crate) fn content_diff(diff: &crate::content::Diff) -> ContentDiff {
+    ContentDiff {
+        truncated: diff.truncated,
+        hunks: diff
+            .hunks
+            .iter()
+            .map(|hunk| {
+                hunk.lines
+                    .iter()
+                    .map(|line| ContentLine {
+                        kind: line.kind.name(),
+                        old_line: line.old_line,
+                        new_line: line.new_line,
+                        spans: line
+                            .spans
+                            .iter()
+                            .map(|span| ContentSpan {
+                                text: span.text.clone(),
+                                changed: span.changed,
+                            })
+                            .collect(),
+                    })
+                    .collect()
+            })
+            .collect(),
+    }
+}
+
 pub(super) fn content_section(content: &crate::site::content::Results) -> Content {
     let pair = |change: &crate::site::content::PairChange| ContentPair {
         old: shown(&change.old),
@@ -114,33 +144,7 @@ pub(super) fn content_section(content: &crate::site::content::Results) -> Conten
         old_source: change.old_source.name(),
         new_source: change.new_source.name(),
         truncated: change.truncated,
-        diff: ContentDiff {
-            truncated: change.comparison.diff.truncated,
-            hunks: change
-                .comparison
-                .diff
-                .hunks
-                .iter()
-                .map(|hunk| {
-                    hunk.lines
-                        .iter()
-                        .map(|line| ContentLine {
-                            kind: line.kind.name(),
-                            old_line: line.old_line,
-                            new_line: line.new_line,
-                            spans: line
-                                .spans
-                                .iter()
-                                .map(|span| ContentSpan {
-                                    text: span.text.clone(),
-                                    changed: span.changed,
-                                })
-                                .collect(),
-                        })
-                        .collect()
-                })
-                .collect(),
-        },
+        diff: content_diff(&change.comparison.diff),
     };
     Content {
         threshold: content.threshold,

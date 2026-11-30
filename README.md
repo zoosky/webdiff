@@ -115,9 +115,14 @@ widths of a phone, a tablet, and a desktop. It takes at most 100 pages by defaul
 Later, `webdiff site snapshot:DIR NEW --screenshots` takes the screenshots again, and finds the pages that look
 different. Chrome or Chromium must be installed. See [`cli/README.md`](cli/README.md#visual-check).
 
+## Compare two pages
+
+`webdiff page <OLD> <NEW>` fetches two single pages, with no crawl, and compares their status, their redirect,
+their SEO metadata, and their text. See [`cli/README.md`](cli/README.md#compare-two-pages).
+
 ## List the pages of a site
 
-`webdiff page` crawls a site and prints the URLs of its pages. See
+`webdiff crawl <URL>` crawls a site and prints the URLs of its pages, one on each line. See
 [`cli/README.md`](cli/README.md#list-the-pages-of-a-site).
 
 ## Describe a check in a project file

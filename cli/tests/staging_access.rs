@@ -44,7 +44,7 @@ fn site(dir: &Path, name: &str, files: &[(&str, &str)]) -> FixtureServer {
 fn page(server: &FixtureServer, global: &[&str]) -> Output {
     let url = format!("{}/", server.url());
     let mut args = global.to_vec();
-    args.extend(["page", "--url1", &url, "--url2", &url]);
+    args.extend(["crawl", &url]);
     webdiff(&args)
 }
 
@@ -103,7 +103,7 @@ fn resolve_reaches_a_host_name_with_no_dns_entry() {
     let url = format!("http://staging.invalid:{port}/");
     let entry = format!("staging.invalid:{port}:127.0.0.1");
 
-    let output = webdiff(&["--resolve", &entry, "page", "--url1", &url, "--url2", &url]);
+    let output = webdiff(&["--resolve", &entry, "crawl", &url]);
 
     assert!(output.status.success(), "{}", stderr(&output));
     let requests = server.requests();
@@ -120,13 +120,7 @@ fn resolve_reaches_a_host_name_with_no_dns_entry() {
 
 #[test]
 fn without_resolve_a_host_name_with_no_dns_entry_is_an_error() {
-    let output = webdiff(&[
-        "page",
-        "--url1",
-        "http://staging.invalid:9/",
-        "--url2",
-        "http://staging.invalid:9/",
-    ]);
+    let output = webdiff(&["crawl", "http://staging.invalid:9/"]);
 
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }
@@ -136,11 +130,8 @@ fn credentials_in_the_url_and_in_a_header_are_an_error() {
     let output = webdiff(&[
         "-H",
         "Authorization: Bearer token",
-        "page",
-        "--url1",
+        "crawl",
         "http://review:secret@127.0.0.1:9/",
-        "--url2",
-        "http://127.0.0.1:9/",
     ]);
     assert_eq!(output.status.code(), Some(2));
     assert!(
@@ -154,10 +145,7 @@ fn credentials_in_the_url_and_in_a_header_are_an_error() {
         "Cookie: a=1",
         "--cookie",
         "b=2",
-        "page",
-        "--url1",
-        "http://127.0.0.1:9/",
-        "--url2",
+        "crawl",
         "http://127.0.0.1:9/",
     ]);
     assert_eq!(output.status.code(), Some(2));
@@ -166,15 +154,7 @@ fn credentials_in_the_url_and_in_a_header_are_an_error() {
 
 #[test]
 fn a_header_that_is_not_permitted_is_a_usage_error() {
-    let output = webdiff(&[
-        "-H",
-        "Host: other.example",
-        "page",
-        "--url1",
-        "http://127.0.0.1:9/",
-        "--url2",
-        "http://127.0.0.1:9/",
-    ]);
+    let output = webdiff(&["-H", "Host: other.example", "crawl", "http://127.0.0.1:9/"]);
 
     assert_eq!(output.status.code(), Some(2));
     assert!(stderr(&output).contains("--resolve"), "{}", stderr(&output));
@@ -395,15 +375,7 @@ fn an_option_value_that_is_not_valid_is_not_in_the_error() {
         ("--cookie", "session=top-secret-value\u{1}"),
         ("-H", "Authorization: Bearer top-secret-value\u{1}"),
     ] {
-        let output = webdiff(&[
-            option,
-            value,
-            "page",
-            "--url1",
-            "http://127.0.0.1:9/",
-            "--url2",
-            "http://127.0.0.1:9/",
-        ]);
+        let output = webdiff(&[option, value, "crawl", "http://127.0.0.1:9/"]);
         assert_eq!(output.status.code(), Some(2), "{option}");
         assert!(
             stderr(&output).contains("is not valid"),
@@ -435,10 +407,7 @@ fn a_header_or_a_resolve_host_two_times_is_an_error() {
         "X-A: 1",
         "-H",
         "x-a: 2",
-        "page",
-        "--url1",
-        "http://127.0.0.1:9/",
-        "--url2",
+        "crawl",
         "http://127.0.0.1:9/",
     ]);
     assert_eq!(output.status.code(), Some(2));
@@ -453,10 +422,7 @@ fn a_header_or_a_resolve_host_two_times_is_an_error() {
         "staging.invalid:80:127.0.0.1",
         "--resolve",
         "Staging.invalid:443:127.0.0.2",
-        "page",
-        "--url1",
-        "http://127.0.0.1:9/",
-        "--url2",
+        "crawl",
         "http://127.0.0.1:9/",
     ]);
     assert_eq!(output.status.code(), Some(2));
@@ -502,10 +468,7 @@ fn a_cookie_of_the_command_line_replaces_the_cookie_of_the_file() {
     let output = webdiff(&[
         "-H",
         "Cookie: from=command-line",
-        "page",
-        "--url1",
-        &url,
-        "--url2",
+        "crawl",
         &url,
         "--config",
         file.to_str().unwrap(),

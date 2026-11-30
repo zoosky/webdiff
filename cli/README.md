@@ -407,7 +407,7 @@ different credentials:
   the same name.
 - The credentials in the URL of a site go to that site.
 
-`webdiff page` has one site, so it refuses `--old-header` and `--old-cookie`. In `webdiff redirects`, the
+`webdiff crawl` has one site, so it refuses `--old-header` and `--old-cookie`. In `webdiff redirects`, the
 source of the old URLs gets the options of the old site, and the check gets those of the new site.
 
 | Option | Effect |
@@ -702,20 +702,59 @@ Chrome loads each resource of a page, also from an other host. So the guard of t
 
 Chrome runs the scripts of the pages, so take screenshots of sites that you trust.
 
+## Compare two pages
+
+```bash
+webdiff page <OLD> <NEW> [--format text|json] [--output <FILE>]
+```
+
+`webdiff page` fetches two single pages, with no crawl of their sites, and compares them (f0020):
+
+| Difference | When |
+|------------|------|
+| `status` | The two pages give different HTTP statuses, for example 200 and 404 |
+| `redirect` | Only one of the two pages redirects. The report gives the final URL of each page |
+| `seo` | A field of the SEO metadata differs, as in `webdiff site` (see [SEO metadata](#seo-metadata)). The canonical link of a page to itself is no difference |
+| `content` | The main text changed below the threshold of the project file (default 0.95), as in `webdiff site` (see [Page content](#page-content)) |
+
+The metadata and the text are compared only when both pages give a 2xx status. A difference gives exit status
+1, and two equal pages give exit status 0. A page that cannot be fetched gives exit status 2.
+
+```console
+$ webdiff page https://www.old.example/about.html https://www.new.example/about.html
+Compared https://www.old.example/about.html (HTTP 200) with https://www.new.example/about.html (HTTP 200).
+seo      title changed from "About us" to "About Example Shop"
+seo      description changed from "About us" to "About Example Shop"
+content  the text changed, score 0.8108 (1 removed line)
+Differences: 3.
+```
+
+`--format json` writes the JSON report. `pages` has the URL, the final URL (`location`), and the status of each
+page. `differences` has one entry for each difference, with its `kind` (`status`, `redirect`, `seo`, or
+`content`). An `seo` entry has `field`, `change`, `old_value`, and `new_value`. A `content` entry has `score`,
+`threshold`, and the `diff` of the texts, as in the JSON report of `webdiff site`. Two equal pages give an empty
+list.
+
+The old page gets the settings of `sites.old` of the project file, and `--old-header` and `--old-cookie`. The
+new page gets those of `sites.new`, and `--header` and `--cookie`, as in `webdiff site`. The credentials in the
+URL of a page go to that page, and the guard of the crawl applies to each fetch.
+
+Before f0020, `webdiff page --url1 <URL1>` listed the pages of a site. That list is now `webdiff crawl`, and
+`--url1` and `--url2` are gone.
+
 ## List the pages of a site
 
 ```bash
-webdiff page --url1 <URL1> [--url2 <URL2>]
+webdiff crawl <URL>
 ```
 
-`webdiff page` crawls the site of `--url1` and prints the URLs of its pages on stdout, one on each line, sorted.
+`webdiff crawl` crawls the site of `URL` and prints the URLs of its pages on stdout, one on each line, sorted.
 A page is as `webdiff site` counts it, with the default rule for a trailing slash: a URL with a 2xx status on
 the origin where the crawl landed, at its final location, one time. So a URL that redirects, that gives an
-error status, or that is on an other origin is not in the list, also with `--tld`. The command does not use
-`--url2` yet: f0020 describes the comparison of two pages. A note on stderr says so when you give it.
+error status, or that is on an other origin is not in the list, also with `--tld`.
 
-The global options of the crawl apply, for example `--limit`, `--header`, and `--cookie`. Put them before `page`,
-for example `webdiff --limit 50 page --url1 <URL1>`. A crawl that finds no page with a 2xx status gives exit
+The global options of the crawl apply, for example `--limit`, `--header`, and `--cookie`. Put them before
+`crawl`, for example `webdiff --limit 50 crawl <URL>`. A crawl that finds no page with a 2xx status gives exit
 status 2.
 
 ## Project file

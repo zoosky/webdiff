@@ -170,37 +170,43 @@ fn problems(url: &Url, new: &Metadata, old: Option<&Metadata>) -> Vec<SiteProble
 
 /// Writes one line for each of the first [`TEXT_LIST_LIMIT`] results into
 /// `out`.
+/// The text of the SEO difference `difference`, for example `title changed
+/// from "About us" to "About Example Shop"`. The page comparison
+/// (`webdiff::page`, f0020) gives it too.
+pub(crate) fn describe(difference: &seo::Difference) -> String {
+    let value = |value: &Option<String>| value.as_deref().map_or_else(String::new, quoted);
+    match difference.change {
+        seo::Change::Changed => {
+            let (mut old, mut new) = (value(&difference.old), value(&difference.new));
+            // Two long values can be the same in their first 80 characters.
+            // Then the line shows them in full.
+            if old == new {
+                let full = |value: &Option<String>| {
+                    value
+                        .as_deref()
+                        .map_or_else(String::new, |text| quoted_with(text, None))
+                };
+                (old, new) = (full(&difference.old), full(&difference.new));
+            }
+            format!("{} changed from {old} to {new}", difference.field.name())
+        }
+        seo::Change::MissingOnNew => format!(
+            "{} is missing on the new page (old: {})",
+            difference.field.name(),
+            value(&difference.old)
+        ),
+        seo::Change::NewOnNew => format!(
+            "{} is new on the new page: {}",
+            difference.field.name(),
+            value(&difference.new)
+        ),
+    }
+}
+
 pub(super) fn text(out: &mut String, results: &Results) {
     let mut lines = Vec::new();
     for entry in &results.differences {
-        let difference = &entry.difference;
-        let value = |value: &Option<String>| value.as_deref().map_or_else(String::new, quoted);
-        let what = match difference.change {
-            seo::Change::Changed => {
-                let (mut old, mut new) = (value(&difference.old), value(&difference.new));
-                // Two long values can be the same in their first 80
-                // characters. Then the line shows them in full.
-                if old == new {
-                    let full = |value: &Option<String>| {
-                        value
-                            .as_deref()
-                            .map_or_else(String::new, |text| quoted_with(text, None))
-                    };
-                    (old, new) = (full(&difference.old), full(&difference.new));
-                }
-                format!("{} changed from {old} to {new}", difference.field.name())
-            }
-            seo::Change::MissingOnNew => format!(
-                "{} is missing on the new page (old: {})",
-                difference.field.name(),
-                value(&difference.old)
-            ),
-            seo::Change::NewOnNew => format!(
-                "{} is new on the new page: {}",
-                difference.field.name(),
-                value(&difference.new)
-            ),
-        };
+        let what = describe(&entry.difference);
         lines.push(format!(
             "seo      {} -> {}: {what}",
             shown(&entry.old),

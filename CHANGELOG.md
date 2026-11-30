@@ -4,6 +4,11 @@
 
 ### Added
 
+- `webdiff page <OLD> <NEW>` compares two single pages, with no crawl (f0020, step 1). It reports a different
+  HTTP status, a redirect of only one page, each difference of the SEO metadata, and a changed text. A
+  difference gives exit status 1. `--format json` writes the JSON report, with one entry for each difference.
+  The library has the module `page` (`PageCheck`, `PageReport`).
+- `webdiff crawl <URL>` lists the pages of a site, one URL on each line, as `webdiff page` did before.
 - Each release has static Linux binaries (musl) for x86_64 and ARM, which need no glibc (f0025).
 - `webdiff site snapshot:DIR NEW --screenshots` compares the screenshots of the matched pages of the new site
   with the screenshots of the snapshot (f0012, step 1b-2).
@@ -62,6 +67,8 @@
 
 ### Changed
 
+- `webdiff page` compares two pages now (f0020), so its arguments changed. `--url1` and `--url2` are gone: give
+  the two URLs as `webdiff page <OLD> <NEW>`. The list of the pages of a site is now `webdiff crawl <URL>`.
 - The build needs no OpenSSL, also on Linux (f0025). The library turns off the default features of `spider`, and
   turns on each of them but `disk_native_tls`. That feature built the sqlite store of `spider` with OpenSSL.
   - A crawl gives the same pages as before, and keeps its visited URLs in memory, with no sqlite file. This set

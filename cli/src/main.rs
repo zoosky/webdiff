@@ -1,4 +1,5 @@
 mod crawl;
+mod listing;
 pub mod options;
 mod output;
 mod page;
@@ -47,21 +48,13 @@ async fn main() -> ExitCode {
     // The exit status of f0006: 0 for no result over the thresholds, 1 for
     // a result over them, 2 for a failed run.
     let result = match &command {
-        // f0020 uses --url2. Until then, the command does not need it (b0024).
-        Commands::Page { url1, url2 } => {
-            if !cli.old_headers.is_empty() || !cli.old_cookies.is_empty() {
-                eprintln!(
-                    "--old-header and --old-cookie are for the old site of `webdiff site` and `webdiff redirects`. `webdiff page` has one site: use --header and --cookie."
-                );
-                return ExitCode::from(2);
-            }
-            match site_options(&project, &cli, &[(None, None)]) {
-                Ok(options) => page::run(&options[0], url1, url2.as_ref())
-                    .await
-                    .map(|()| false),
-                Err(message) => Err(message),
-            }
-        }
+        Commands::Page {
+            old,
+            new,
+            format,
+            output,
+        } => page::dispatch(&project, &cli, old, new, *format, output.as_ref()).await,
+        Commands::Crawl { url } => listing::dispatch(&project, &cli, url).await,
         Commands::Site {
             old,
             new,

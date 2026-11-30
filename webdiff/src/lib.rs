@@ -53,6 +53,9 @@ pub mod seo;
 #[cfg(all(feature = "crawl", feature = "seo"))]
 pub mod site;
 
+#[cfg(all(feature = "crawl", feature = "seo"))]
+pub mod page;
+
 /// The HTTP client crate. The public API uses its types: [`Client`],
 /// [`ClientBuilder`], the `StatusCode` of [`utils::PageResponse`], and the
 /// `Error` in the source of [`Error`]. With this re-export, a user

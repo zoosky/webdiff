@@ -115,7 +115,8 @@ impl Notify {
     }
 }
 
-#[cfg(test)]
+// Each test needs the notice of a feature.
+#[cfg(all(test, any(feature = "content", feature = "visual")))]
 mod tests {
     use super::*;
 

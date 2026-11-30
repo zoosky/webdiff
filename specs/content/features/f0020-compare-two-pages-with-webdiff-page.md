@@ -2,20 +2,23 @@
 title: 'F0020: Compare two pages with webdiff page'
 uid: 01a221ce-0edf-7042-b9ae-36e6ec9fdb05
 alias: f0020
-state: proposed
+state: in_progress
 priority: p4
 complexity: medium
 dependencies: [f0006]
 acceptance: []
 file_refs:
+  - webdiff/src/page/
   - cli/src/page.rs
+  - cli/src/listing.rs
   - cli/src/options/sub_command.rs
+  - cli/tests/page.rs
 related: [f0009, f0010, b0003, b0007]
 ---
 
 # F0020: Compare two pages with webdiff page
 
-**Status:** Proposed
+**Status:** In Progress. Step 1 is in review.
 **Priority:** P4
 **Dependencies:** f0006 (the report and the exit status)
 
@@ -41,9 +44,77 @@ command of its own, for one page pair at a time.
 - It writes a text summary or the JSON report of f0006, with an entry for
   each difference. A difference gives exit status 1.
 
+## Decisions
+
+The user decided on 2026-11-30:
+
+- **The listing of a site.** The listing of `webdiff page` (b0024) moves
+  to a new command `webdiff crawl <URL>`, one URL on each line, for
+  scripts. `webdiff page` only compares.
+- **The checks.** The HTTP status, the final URL after the redirects, the
+  SEO metadata of f0009, the text of f0010 with its score, and with
+  `--screenshots` the screenshots of f0012.
+- **The output.** A text summary by default, the JSON report with
+  `--format json`, the HTML report with `--format html`, and the word diff
+  page of the text with `--content-diff FILE`, as `webdiff site` has.
+- **The arguments.** `webdiff page <A> <B>`, with two positional URLs.
+  `--url1` and `--url2` are gone: the version is 0.x, so a breaking change
+  of the CLI is allowed, and the changelog says so.
+
+## Steps
+
+1. `webdiff crawl <URL>` with the listing, and `webdiff page <A> <B>` with
+   the status, the final URL, the SEO metadata, and the text, in the text
+   summary and the JSON report. A difference gives exit status 1.
+2. The HTML report and `--content-diff FILE`.
+3. `--screenshots`.
+
+## Step 1: the comparison, and webdiff crawl
+
+- `webdiff::page` (`webdiff/src/page/`, features `crawl` and `seo`):
+  `PageCheck::new(old, new)` fetches the two start URLs at the same time,
+  with no crawl. Each page gets the access of its `Site`: the headers, the
+  cookies, the credentials of its URL, `resolve`, and the guard of the
+  crawl (`crawl::sitemap::client`). The client follows the redirects.
+- A body that is not UTF-8 is decoded with `auto_encoder` of spider, as
+  the crawl decodes it.
+- The differences:
+  - `status`: the two final statuses differ.
+  - `redirect`: only one of the two pages redirects.
+  - `seo`: `seo::compare`, with a mapping of the old URLs: the old page
+    itself maps to the new page, so a canonical link to itself is no
+    difference. An other URL of the old origin keeps its path on the new
+    origin.
+  - `content` (feature `content`): `content::compare` of the main texts,
+    with the selectors and the threshold (default 0.95) of the project
+    file. A text above the threshold but not the same gives a line, and is
+    no difference.
+- `PageReport::text` and `PageReport::to_json` give the report. The JSON
+  report has one entry for each difference, with its `kind`. A `content`
+  entry has the diff in the form of the JSON report of `webdiff site`
+  (`site::json::content::content_diff`). The text of an SEO difference is
+  the same as in `webdiff site` (`site::seo::describe`).
+- The CLI: `webdiff page <OLD> <NEW> [--format text|json] [--output
+  FILE]`. The old page gets the settings of `sites.old`, `--old-header`,
+  and `--old-cookie`. A difference gives exit status 1.
+- `webdiff crawl <URL>` has the listing of b0024 (`cli/src/listing.rs`).
+  The tests of the listing moved to `cli/tests/listing.rs`.
+- The gate also lints the library with `crawl,seo`: a test module of
+  b0025 did not compile with no `content` and no `visual`.
+
 ## Acceptance criteria
 
-- [ ] `webdiff page` on `/about.html` of site-a and site-b reports the
-      changed title, and no other difference.
-- [ ] `webdiff page` on `/contact.html` reports the changed paragraph.
-- [ ] Two equal pages give exit status 0, and the JSON report has no entry.
+The fixture sites have more differences on these pages than when the spec
+was written (see `fixture-server/sites/README.md`):
+
+- [x] `webdiff page` on `/about.html` of site-a and site-b reports the
+      changed title, the changed description, and the changed text (the
+      removed paragraph), and no other difference (`cli/tests/page.rs`).
+- [x] `webdiff page` on `/contact.html` reports the changed paragraph and
+      the missing description.
+- [x] `webdiff page` on `/team.html` reports the status 200 and 404.
+- [x] Two equal pages give exit status 0, and the JSON report has no entry.
+- [x] `webdiff crawl <URL>` lists the pages of a site, as `webdiff page`
+      did after b0024 (`cli/tests/listing.rs`).
+- [ ] The HTML report and `--content-diff` show the differences (step 2).
+- [ ] `--screenshots` reports a changed look of the page (step 3).

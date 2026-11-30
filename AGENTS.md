@@ -123,7 +123,7 @@ crates:
 
 | Directory   | Package            | Purpose                                                              |
 |-------------|--------------------|----------------------------------------------------------------------|
-| `webdiff/`  | `webdiff`          | The library: the crawl and its guard (`crawl/`, feature `crawl`), the inventory comparison (`inventory/`), the redirect check and its report (`redirects/`, the list check with feature `crawl`), the SEO metadata (`seo/`, feature `seo`), the main text of a page and its comparison (`content/`, feature `content`), the site comparison and its report (`site/`, features `crawl` and `seo`, and its HTML templates in `site/templates/`, feature `html`), HTTP utilities (`utils/`), and the error type (`error.rs`) |
+| `webdiff/`  | `webdiff`          | The library: the crawl and its guard (`crawl/`, feature `crawl`), the inventory comparison (`inventory/`), the redirect check and its report (`redirects/`, the list check with feature `crawl`), the SEO metadata (`seo/`, feature `seo`), the main text of a page and its comparison (`content/`, feature `content`), the site comparison and its report (`site/`, features `crawl` and `seo`, and its HTML templates in `site/templates/`, feature `html`), the comparison of two single pages (`page/`, features `crawl` and `seo`), HTTP utilities (`utils/`), and the error type (`error.rs`) |
 | `cli/`      | `webdiff_cli`      | The command-line program. The binary name is `webdiff`. It reads the arguments and the project file, crawls and compares with the library, and writes the output |
 | `examples/` | `webdiff_examples` | Internal examples of the library (`crawl`, `site`), `publish = false` |
 | `fixture-server/` | `webdiff-fixture-server` | Test support: serves the fixture sites on loopback, `publish = false` |
@@ -152,8 +152,11 @@ feature alone.
 # CLI help
 cargo run -p webdiff_cli -- --help
 
+# Compare two pages
+cargo run -p webdiff_cli -- page https://a.example/about.html https://b.example/about.html
+
 # List the pages of a site
-cargo run -p webdiff_cli -- page --url1 https://a.example
+cargo run -p webdiff_cli -- crawl https://a.example
 
 # Compare the page inventory of an old site and a new site
 cargo run -p webdiff_cli -- site https://a.example https://b.example --map /de/produkte/=/de/products/

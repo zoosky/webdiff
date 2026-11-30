@@ -2,7 +2,7 @@
 # The binary is `webdiff` ([[bin]] below). The package has the name of the
 # crate on crates.io, and dist names the release archives after it (f0016).
 name = "webdiff_cli"
-version = "0.1.0"
+version = "0.2.0"
 authors = [
     "Zoo Sky <zoosky@gmail.com>"
 ]
@@ -10,6 +10,9 @@ description = "The Swiss Army knife for website quality."
 # The SPDX name, as for the library. dist then takes the LICENSE of the
 # workspace root: with `license-file = "../LICENSE"`, it cannot copy it.
 license = "MIT"
+# The tests need the fixture server, which is not on crates.io. So the
+# package has no tests (f0016). LICENSE is a link to the file of the root.
+exclude = ["tests/"]
 repository = "https://github.com/zoosky/webdiff"
 homepage = "https://github.com/zoosky/webdiff#readme"
 readme = "README.md"
@@ -25,7 +28,7 @@ env_logger = "0.11"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # The crawl, the site comparison, and the redirect check. The default
 # features `crawl` and `seo` give the module `webdiff::site`.
-webdiff = { path = "../webdiff", version = "0.1.0" }
+webdiff = { path = "../webdiff", version = "0.2.0" }
 # The patterns of --exclude for the redirect check and the sitemap reader.
 regex = "1"
 # The decoded user name and password of a URL of the project file.

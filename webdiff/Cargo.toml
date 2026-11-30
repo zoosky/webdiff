@@ -1,6 +1,6 @@
 [package]
 name = "webdiff"
-version = "0.1.0"
+version = "0.2.0"
 authors = [
     "Zoo Sky <zoosky@gmail.com>"
 ]
@@ -11,6 +11,9 @@ keywords = ["crawler", "website", "migration", "seo", "redirect"]
 # The library has no command. The `webdiff` command is in the package `cli`.
 categories = ["web-programming"]
 license = "MIT"
+# The tests need the fixture server, which is not on crates.io. So the
+# package has no tests (f0016). LICENSE is a link to the file of the root.
+exclude = ["tests/"]
 documentation = "https://docs.rs/webdiff"
 edition = "2024"
 rust-version = "1.100.1"

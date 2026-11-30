@@ -79,7 +79,8 @@ Delivered in PR #13 on 2026-11-28.
 - `.github/workflows/benchmark.yml` runs on `v*` tags and on demand, on
   `ubuntu-24.04`. It caches the hyperfine build and uploads the result
   file as an artifact. A workflow of this repository cannot open a pull
-  request, so release step 6 in AGENTS.md commits the file.
+  request, so the Benchmark step of the release steps in AGENTS.md commits
+  the file.
 - The first local run (macOS, 28 CPUs): `site/100` 28 ms, `site/1000`
   195 ms ± 2 ms with 25 MB of peak memory, and `inventory/compare/10000`
   13 ms. A full run takes about one minute.

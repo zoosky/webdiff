@@ -412,18 +412,22 @@ webdiff follows [SemVer 2.0.0](https://semver.org/). To prepare a release:
 2. Bump `version` in `webdiff/Cargo.toml`, `cli/Cargo.toml` (the package `webdiff_cli`), and
    `examples/Cargo.toml`. Bump the version of the `webdiff` dependency in `cli/Cargo.toml` too.
 3. Run `cargo check` to update `Cargo.lock`.
-4. Commit with the message `chore: release vX.Y.Z` on a release branch, and merge it through a pull request.
-5. Check that `zoosky/webdiff` has the secret `HOMEBREW_TAP_TOKEN`: `gh secret list --repo zoosky/webdiff`.
+4. Run `cargo publish --dry-run -p webdiff -p webdiff_cli`. It packages and builds both crates, and uploads
+   nothing. Fix each error before the merge: a publish is final.
+5. Commit with the message `chore: release vX.Y.Z` on a release branch, and merge it through a pull request.
+6. Check that `zoosky/webdiff` has the secret `HOMEBREW_TAP_TOKEN`: `gh secret list --repo zoosky/webdiff`.
    It is a fine-grained token with "Contents: Read and write" on `zoosky/homebrew-tap` only. With no
    secret, the release has no formula.
-6. Tag the merge commit: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, then `git push origin vX.Y.Z`. The tag
+7. Tag the merge commit: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`, then `git push origin vX.Y.Z`. The tag
    starts the Release workflow (`.github/workflows/release.yml`, f0016):
    - It builds the binaries of `webdiff_cli` with dist for macOS (ARM, Intel) and Linux (x86_64, ARM,
      glibc), with a checksum each, and a shell installer.
    - It makes the GitHub release, and pushes `Formula/webdiff.rb` to the tap `zoosky/homebrew-tap`.
    - It needs a public repository, because Homebrew downloads the binaries with no login, and the secret
      `HOMEBREW_TAP_TOKEN`, a token with write access to the tap.
-7. The tag starts the Benchmark workflow. When it passes, commit its result file on a branch, and merge it
+8. Wait for the Release workflow to pass. Then publish the crates from the tagged commit:
+   `cargo publish -p webdiff`, then `cargo publish -p webdiff_cli`.
+9. The tag starts the Benchmark workflow. When it passes, commit its result file on a branch, and merge it
    through a pull request:
 
    ```bash

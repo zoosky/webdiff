@@ -51,6 +51,11 @@ crates.io on 2024-06-29. Since then:
 
 ## Decisions
 
+The workflow does not publish the crates, as the Proposal says. After the
+Release workflow, a person publishes them by hand: `cargo publish -p
+webdiff`, then `cargo publish -p webdiff_cli` (release step 8 of
+AGENTS.md).
+
 The user decided on 2026-11-30:
 
 - **Homebrew.** webdiff gets a formula in the tap `zoosky/homebrew-tap`,
@@ -119,7 +124,7 @@ The user decided on 2026-11-30:
 - After the merge: the tag `v0.2.0` starts the Release workflow. Then
   `cargo publish -p webdiff`, and `cargo publish -p webdiff_cli`.
 - The yank of 0.1.0 stays open: the owner decides. It is not a criterion
-  of this spec.
+  of this spec, and f0029 tracks it.
 
 ## The release of 0.2.0 (2026-11-30)
 

@@ -500,7 +500,7 @@ fn robots_txt_gives_the_number_of_the_disallowed_urls() {
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(
         stderr(&output).contains(&format!(
-            "robots.txt of {} disallows 1 URLs that the crawl found",
+            "robots.txt of {} disallows 1 URL that the crawl found, so the crawl did not request it",
             server.url()
         )),
         "{}",

@@ -67,6 +67,14 @@
 
 ### Fixed
 
+- The notices with a count give the singular for 1 (b0025).
+  - The robots notice says "robots.txt of ORIGIN disallows 1 URL that the crawl found, so the crawl did not
+    request it".
+  - The sitemap notice has a new text for each count: "the crawl read 3 URLs from the sitemap SITEMAP, but none
+    on ORIGIN, so it does not use them". Before, it said "lists no URL on ORIGIN, so the crawl uses none of its
+    3 URLs".
+  - The note of the content pairs with no main element, in the text, the HTML report, and the content diff
+    page, and the progress notice of the screenshots.
 - `webdiff page` needs no `--url2`, which it does not use yet (b0024).
   - It prints one URL on each line, sorted. Before, it printed one line with a list in brackets.
   - It prints only the pages as `webdiff site` counts them. A URL that redirects, that gives an error status, or

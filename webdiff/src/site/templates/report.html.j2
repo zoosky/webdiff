@@ -220,9 +220,10 @@ texts, from 0 to 1. A pair with a score below {{ results.content.threshold }} is
 {{ results.content.threshold }} to 1 is edited. In a changed line, a removed word is <del>struck through</del>, and an
 added word is <ins>underlined</ins>.</p>
 {%- if results.content.fallback %}
-<p class="note class-content">In {{ results.content.fallback }} of {{ results.content.compared }} compared page pairs, no
-element matched the main selector on a site. Their text comes from the whole page, with no header, nav, footer, and
-aside.</p>
+<p class="note class-content">In {{ results.content.fallback }} of {{ results.content.compared }} compared
+{% if results.content.compared == 1 %}page pair{% else %}page pairs{% endif %}, no element matched the main selector on a
+site. {% if results.content.fallback == 1 %}Its{% else %}Their{% endif %} text comes from the whole page, with no header,
+nav, footer, and aside.</p>
 {%- endif %}
 {%- include "_content.html.j2" %}
 {#- `page.visual` is not defined in a build with no feature `visual`. #}

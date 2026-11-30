@@ -108,7 +108,10 @@ and it compares:
   `Check::with_external_check`, also the broken URLs on other hosts.
 
 `site::snapshot::Snapshot` saves the crawl of a site into a directory (`Snapshot::take`, `Snapshot::write`).
-`Check::with_old_snapshot` and `Check::with_new_snapshot` compare a snapshot in place of a live site.
+`Check::with_old_snapshot` and `Check::with_new_snapshot` compare a snapshot in place of a live site. With the
+feature `visual`, `Take::with_screenshots` also takes a full-page screenshot of the HTML pages in headless
+Chrome (f0012). `Snapshot::screenshots` lists them, `Snapshot::screenshot` gives the PNG of a page at a width,
+and `Snapshot::screenshot_settings` gives the widths and the hidden selectors.
 
 `Report::robots_disallowed` marks each missing page and each new page that a `robots.txt` explains: the crawl
 found its URL, and `robots.txt` of one site disallowed it. The report gives JSON or text, as `webdiff site` writes them. `Check::with_selectors` gives the selectors of

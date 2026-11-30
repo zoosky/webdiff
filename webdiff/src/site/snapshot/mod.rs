@@ -183,12 +183,18 @@ impl Take {
                 url: crate::utils::shown_text(site.start.as_str()),
             });
         }
+        // Chrome, its temporary directory, and the pace of the screenshots
+        // come before the crawl, so a missing Chrome or a full disk does not
+        // lose a crawl.
         #[cfg(feature = "visual")]
-        let browser = match &screenshots {
-            Some(settings) => Some(
-                crate::visual::Browser::launch(shots::browser_options(&site, &settings.options))
-                    .await?,
-            ),
+        let browser = match screenshots {
+            Some(settings) => {
+                let temp = shots::temp_dir()?;
+                let pace = shots::Pace::of(&settings, &site);
+                let options = shots::browser_options(&site, &settings.options);
+                let browser = crate::visual::Browser::launch(options).await?;
+                Some((browser, temp, pace, settings))
+            }
             None => None,
         };
         #[cfg(feature = "content")]
@@ -196,25 +202,22 @@ impl Take {
         #[cfg(not(feature = "content"))]
         let crawled = Self::crawl(site, &notify).await;
         #[cfg(feature = "visual")]
-        let crawled = match (browser, screenshots) {
-            (Some(browser), Some(settings)) => {
-                let result = match crawled {
+        let crawled = match browser {
+            Some((browser, temp, pace, settings)) => {
+                let crawled = match crawled {
                     Ok(mut snapshot) => {
                         let pages = snapshot.html_pages();
-                        match shots::take(&browser, pages, &settings, &notify).await {
-                            Ok(taken) => {
-                                snapshot.screenshots = Some(taken);
-                                Ok(snapshot)
-                            }
-                            Err(error) => Err(error),
-                        }
+                        let taken =
+                            shots::take(&browser, temp, pages, &settings, pace, &notify).await;
+                        snapshot.screenshots = Some(taken);
+                        Ok(snapshot)
                     }
                     Err(error) => Err(error),
                 };
                 browser.close().await;
-                result
+                crawled
             }
-            _ => crawled,
+            None => crawled,
         };
         crawled
     }
@@ -319,7 +322,11 @@ impl Snapshot {
         let mut pages: Vec<&CrawledPage> = inventory
             .pages()
             .iter()
-            .filter(|page| page.is_success() && shots::is_html(page))
+            // A URL that redirects shows the page of its target, which has
+            // its own entry, so it gets no screenshot of its own.
+            .filter(|page| {
+                page.is_success() && page.redirect.is_none() && crate::crawl::is_html(page)
+            })
             .collect();
         pages.sort_by(|a, b| a.url.as_str().cmp(b.url.as_str()));
         pages.into_iter().map(|page| page.url.clone()).collect()

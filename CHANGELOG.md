@@ -14,7 +14,10 @@
     `--accept-invalid-certs` of the site. A missing Chrome stops the command before the crawl.
   - The guard of the crawl applies to Chrome: each connection of Chrome goes through a SOCKS5 proxy of
     webdiff, and only the host of the page can be internal. A frame or an image of an other internal service
-    does not load.
+    does not load. Each screenshot has its own listener of the proxy, and the host of a page keeps the internal
+    addresses of its first DNS answer.
+  - The screenshots respect `--concurrency`, `--delay`, and `--user-agent`. A URL that redirects gets no
+    screenshot of its own.
   - The CLI turns on the feature `visual` of the library. Chrome is necessary only with `--screenshots`.
   - The library has `Take::with_screenshots`, `Snapshot::screenshots`, `Snapshot::screenshot`, and
     `Snapshot::screenshot_settings`, and the option `resolve` of `visual::Options`.

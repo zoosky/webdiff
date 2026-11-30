@@ -64,7 +64,7 @@ pub enum Notice {
         /// The origin of the crawl.
         origin: String,
     },
-    /// A screenshot of a page failed (f0012). The other screenshots go on.
+    /// A screenshot of a page failed (f0012). The other screenshots continue.
     #[cfg(feature = "visual")]
     #[error("no screenshot of {url} at {width} px: {reason}")]
     ScreenshotFailed {
@@ -75,7 +75,7 @@ pub enum Notice {
         /// The reason.
         reason: String,
     },
-    /// The screenshots go on: `done` of `total` pages have their
+    /// The screenshots continue: `done` of `total` pages have their
     /// screenshots (f0012). It comes after each 10 pages, and after the
     /// last page.
     #[cfg(feature = "visual")]

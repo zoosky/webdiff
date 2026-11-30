@@ -2,10 +2,11 @@
 //! found page at each width, in headless Chrome. A later check of the site
 //! compares its screenshots with them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use futures_util::StreamExt;
 use url::Url;
@@ -14,8 +15,7 @@ use super::convert::SCREENSHOTS;
 use super::disk;
 use super::record::{ScreenshotsRecord, ShotRecord};
 use crate::Error;
-use crate::crawl::credentials;
-use crate::inventory::CrawledPage;
+use crate::crawl::{USER_AGENT, credentials};
 use crate::site::{Notice, Notify, Site};
 use crate::utils::shown;
 use crate::visual::{self, Browser};
@@ -40,9 +40,37 @@ pub struct Screenshots {
     /// The most pages with screenshots: the first HTML pages with a 2xx
     /// status, sorted by URL. The default is [`DEFAULT_LIMIT`].
     pub limit: usize,
-    /// The pages that get their screenshots at the same time. The default
-    /// is [`DEFAULT_PARALLEL`].
+    /// The pages that get their screenshots at the same time, at most the
+    /// concurrency of the crawl. With a delay of the crawl, the pages come
+    /// one after the other, with the delay between them. The default is
+    /// [`DEFAULT_PARALLEL`].
     pub parallel: usize,
+}
+
+/// The pace of the screenshots of a site, from its crawl options: the pages
+/// at the same time, and the wait between two pages.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Pace {
+    parallel: usize,
+    delay: Option<Duration>,
+}
+
+impl Pace {
+    /// The pace of `settings` for `site`: at most the concurrency of the
+    /// crawl, and one page at a time with a delay of the crawl.
+    pub(super) fn of(settings: &Screenshots, site: &Site) -> Self {
+        let delay = site
+            .options
+            .delay
+            .filter(|ms| *ms > 0)
+            .map(Duration::from_millis);
+        let parallel = if delay.is_some() {
+            1
+        } else {
+            settings.parallel.min(site.options.concurrency).max(1)
+        };
+        Self { parallel, delay }
+    }
 }
 
 impl Default for Screenshots {
@@ -109,14 +137,18 @@ impl Taken {
     /// The screenshots of the snapshot in `dir`, from `record`.
     pub(super) fn read(dir: &Path, record: ScreenshotsRecord) -> Result<Self, String> {
         let shots_dir = dir.join(SCREENSHOTS);
-        if record.shots.iter().any(|shot| shot.file.is_some()) {
-            // A link in place of the directory would read files outside the
-            // snapshot.
-            match fs::symlink_metadata(&shots_dir) {
-                Ok(meta) if meta.is_dir() => {}
-                Ok(_) => return Err(format!("{SCREENSHOTS} is not a directory")),
-                Err(error) => return Err(format!("{SCREENSHOTS}: {error}")),
+        // A link in place of the directory would read files outside the
+        // snapshot. With no directory, for example in a clone of a git
+        // repository that ignores the PNG files, the rest of the snapshot
+        // stays readable, and each screenshot is an error on its read.
+        match fs::symlink_metadata(&shots_dir) {
+            Ok(meta) if !meta.is_dir() => {
+                return Err(format!("{SCREENSHOTS} is not a directory"));
             }
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{SCREENSHOTS}: {error}"));
+            }
+            _ => {}
         }
         let mut files = HashMap::new();
         let mut shots = Vec::new();
@@ -165,7 +197,8 @@ impl Taken {
         let mut records = Vec::new();
         for (index, shot) in self.shots.iter().enumerate() {
             let key = (shot.url.to_string(), shot.width);
-            let Some(source) = self.files.get(&key) else {
+            let source = self.files.get(&key).filter(|_| shot.error.is_none());
+            let Some(source) = source else {
                 records.push(ShotRecord {
                     url: key.0,
                     width: shot.width,
@@ -214,8 +247,10 @@ pub(super) fn browser_options(site: &Site, options: &visual::Options) -> visual:
             .headers
             .push(("Authorization".to_owned(), value.to_owned()));
     }
+    // The headers of Chrome are text. A value with bytes that are not UTF-8
+    // cannot go to Chrome.
     for header in &site.options.headers {
-        if let Ok(value) = header.value.to_str() {
+        if let Ok(value) = std::str::from_utf8(header.value.as_bytes()) {
             options
                 .headers
                 .push((header.name.as_str().to_owned(), value.to_owned()));
@@ -232,46 +267,52 @@ pub(super) fn browser_options(site: &Site, options: &visual::Options) -> visual:
         }
     }
     options.accept_invalid_certs |= site.options.accept_invalid_certs;
+    // With no user agent of its own, the crawl sends the one of webdiff. A
+    // page then looks as for a bot, so Chrome keeps its own, unless the user
+    // gave one, for example for a firewall of a staging site.
+    if site.options.user_agent != USER_AGENT {
+        options.user_agent = Some(site.options.user_agent.clone());
+    }
     options
 }
 
-/// True for a page that Chrome shows as a web page: an HTML content type,
-/// or none.
-pub(super) fn is_html(page: &CrawledPage) -> bool {
-    page.content_type.as_deref().is_none_or(|kind| {
-        let kind = kind
-            .split(';')
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase();
-        kind == "text/html" || kind == "application/xhtml+xml"
-    })
-}
-
-/// Takes the screenshots of the first `settings.limit` of `pages` with
-/// `browser`, at each width of the browser. A failed screenshot gives a
-/// notice, and its [`Shot`] has the reason.
+/// The temporary directory of the files of the screenshots, until the
+/// snapshot writes them. [`Take::run`](super::Take::run) makes it before the
+/// crawl, so its failure does not lose a crawl.
 ///
 /// # Errors
 ///
-/// Returns [`Error::Visual`] when the temporary directory of the files
-/// cannot be made.
-pub(super) async fn take(
-    browser: &Browser,
-    pages: Vec<Url>,
-    settings: &Screenshots,
-    notify: &Notify,
-) -> Result<Taken, Error> {
-    let temp = tempfile::Builder::new()
+/// Returns [`Error::Visual`] when the directory cannot be made.
+pub(super) fn temp_dir() -> Result<tempfile::TempDir, Error> {
+    tempfile::Builder::new()
         .prefix("webdiff-screenshots-")
         .tempdir()
         .map_err(|error| Error::Visual {
             reason: format!("no directory for the screenshots: {error}"),
-        })?;
+        })
+}
+
+/// Takes the screenshots of the first `settings.limit` of `pages` with
+/// `browser`, at each width of the browser, with `pace`, and keeps the files
+/// in `temp`. A URL that comes again has one screenshot. A failed screenshot
+/// gives a notice, and its [`Shot`] has the reason.
+pub(super) async fn take(
+    browser: &Browser,
+    temp: tempfile::TempDir,
+    pages: Vec<Url>,
+    settings: &Screenshots,
+    pace: Pace,
+    notify: &Notify,
+) -> Taken {
     let dir = temp.path().to_path_buf();
     let widths = browser.options().widths.clone();
-    let pages: Vec<Url> = pages.into_iter().take(settings.limit).map(bare).collect();
+    let mut seen = HashSet::new();
+    let pages: Vec<Url> = pages
+        .into_iter()
+        .map(bare)
+        .filter(|url| seen.insert(url.clone()))
+        .take(settings.limit)
+        .collect();
     let total = pages.len();
     let done = AtomicUsize::new(0);
     let results: Vec<Vec<(Shot, Option<String>)>> =
@@ -279,6 +320,9 @@ pub(super) async fn take(
             .map(|(index, url)| {
                 let (widths, dir, done) = (&widths, &dir, &done);
                 async move {
+                    if let Some(delay) = pace.delay.filter(|_| index > 0) {
+                        tokio::time::sleep(delay).await;
+                    }
                     let mut shots = Vec::new();
                     for &width in widths {
                         let file = format!("{index}-{width}.png");
@@ -311,7 +355,7 @@ pub(super) async fn take(
                     shots
                 }
             })
-            .buffer_unordered(settings.parallel.max(1))
+            .buffer_unordered(pace.parallel)
             .collect()
             .await;
     let mut results: Vec<(Shot, Option<String>)> = results.into_iter().flatten().collect();
@@ -324,7 +368,7 @@ pub(super) async fn take(
         }
         shots.push(shot);
     }
-    Ok(Taken {
+    Taken {
         settings: ScreenshotSettings {
             widths,
             hide: browser.options().hide.clone(),
@@ -333,7 +377,7 @@ pub(super) async fn take(
         dir,
         files,
         _temp: Some(temp),
-    })
+    }
 }
 
 /// The reason of a failed screenshot of `url`, with no repeat of the URL.
@@ -362,24 +406,6 @@ fn bare(mut url: Url) -> Url {
 mod tests {
     use super::*;
 
-    fn page(content_type: Option<&str>) -> CrawledPage {
-        CrawledPage {
-            url: Url::parse("https://www.example.com/").unwrap(),
-            status: 200,
-            redirect: None,
-            content_type: content_type.map(str::to_owned),
-        }
-    }
-
-    #[test]
-    fn only_an_html_page_gets_a_screenshot() {
-        assert!(is_html(&page(Some("text/html; charset=utf-8"))));
-        assert!(is_html(&page(Some("Application/XHTML+XML"))));
-        assert!(is_html(&page(None)));
-        assert!(!is_html(&page(Some("application/pdf"))));
-        assert!(!is_html(&page(Some("image/png"))));
-    }
-
     #[test]
     fn the_reason_does_not_repeat_the_url() {
         let url = Url::parse("https://www.example.com/a").unwrap();
@@ -397,6 +423,11 @@ mod tests {
         let mut site = Site::new(Url::parse("https://review:secret@staging.example/").unwrap());
         site.options.cookies = vec!["a=1".to_owned(), "b=2".to_owned()];
         site.options.accept_invalid_certs = true;
+        site.options.user_agent = "review-bot/1".to_owned();
+        site.options.headers = vec![crate::crawl::Header {
+            name: reqwest::header::HeaderName::from_static("x-tenant"),
+            value: reqwest::header::HeaderValue::from_str("Zürich").unwrap(),
+        }];
         site.options.resolve = vec![crate::crawl::Resolve {
             host: "staging.example".to_owned(),
             port: 443,
@@ -412,13 +443,41 @@ mod tests {
                     "Authorization".to_owned(),
                     "Basic cmV2aWV3OnNlY3JldA==".to_owned()
                 ),
+                ("x-tenant".to_owned(), "Zürich".to_owned()),
                 ("Cookie".to_owned(), "a=1; b=2".to_owned()),
             ]
         );
+        assert_eq!(options.user_agent.as_deref(), Some("review-bot/1"));
         assert_eq!(
             options.resolve,
             [("staging.example".to_owned(), "192.0.2.10".parse().unwrap())]
         );
         assert!(options.accept_invalid_certs);
+
+        // The user agent of webdiff stays with the crawl.
+        let site = Site::new(Url::parse("https://www.example.com/").unwrap());
+        assert_eq!(
+            browser_options(&site, &visual::Options::default()).user_agent,
+            None
+        );
+    }
+
+    #[test]
+    fn the_pace_follows_the_concurrency_and_the_delay_of_the_crawl() {
+        let settings = Screenshots::default();
+        let mut site = Site::new(Url::parse("https://www.example.com/").unwrap());
+        let pace = Pace::of(&settings, &site);
+        assert_eq!((pace.parallel, pace.delay), (DEFAULT_PARALLEL, None));
+
+        site.options.concurrency = 1;
+        assert_eq!(Pace::of(&settings, &site).parallel, 1);
+
+        site.options.concurrency = 16;
+        site.options.delay = Some(2_000);
+        let pace = Pace::of(&settings, &site);
+        assert_eq!(
+            (pace.parallel, pace.delay),
+            (1, Some(Duration::from_secs(2)))
+        );
     }
 }

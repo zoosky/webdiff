@@ -594,6 +594,9 @@ The directory has these files. git and a diff tool show the changes between two 
 Two snapshots of the same content are the same, byte for byte, except for `created`. A snapshot keeps no
 credentials: no password of a URL, no header, and no cookie.
 
+With no `screenshots` directory, for example in a clone of a git repository that ignores `*.png`, the rest of
+the snapshot stays readable.
+
 A snapshot replaces only a directory with the entries of a snapshot and a `manifest.json` of webdiff. A
 directory with other files, for example the `public` directory of a web app, is an error. The new files go into
 a new directory next to `DIR` first, which takes the place of `DIR` at the end. So an error leaves the old
@@ -630,9 +633,15 @@ it sends a request. For each page, at each width, webdiff:
 4. Shows each animation at its end state, and hides the elements of `--hide`.
 5. Takes a screenshot of the whole page, at most 16,384 px high.
 
-Four pages get their screenshots at the same time. A screenshot takes about 1 to 3 s, so a line on stderr
-gives the progress after each 10 pages. A failed screenshot, for example of a page with HTTP 404 or a page that
-does not load in 30 s, gives a line on stderr, and the manifest keeps its reason. The other screenshots go on.
+Four pages get their screenshots at the same time, but not more than `--concurrency`. With `--delay`, the
+pages come one after the other, with the delay between them. A screenshot takes about 1 to 3 s, so a line on
+stderr gives the progress after each 10 pages. A failed screenshot, for example of a page with HTTP 404 or a
+page that does not load in 30 s, gives a line on stderr, and the manifest keeps its reason. The other
+screenshots continue.
+
+The pages are those with an HTML content type. A URL that redirects shows the page of its target, so it gets
+no screenshot of its own. A width that comes again in `--widths` counts once. Chrome uses its own user agent,
+unless `--user-agent` gives one.
 
 Chrome gets the access of the site: `--header`, `--cookie`, the credentials of the URL, `--resolve`, and
 `--accept-invalid-certs`. As in the crawl, a credential header goes only to the origin of the page. A page
@@ -645,8 +654,11 @@ Chrome loads each resource of a page, also from an other host. So the guard of t
 - The host of a page can be internal, for example a staging site on `10.0.0.5`. A connection to an other host
   fails when the host has an internal address or is a name of a local network. For example, an image or a
   frame of `http://192.168.1.1/` or of a cloud metadata service does not load.
-- The proxy resolves each name, with `--resolve`, and connects to the address that it checked. So a second
-  DNS answer cannot pass.
+- Each screenshot has its own browser context with its own listener of the proxy. So the internal host of one
+  page is not open to an other page.
+- The proxy resolves each name, with `--resolve`, and connects to the address that it checked. As in the
+  crawl, the host of a page keeps the internal addresses of its first answer, so a later DNS answer with a new
+  internal address cannot pass.
 - An asset of a staging site on an other internal host does not load, as in the crawl. Its place stays empty
   in the screenshot.
 

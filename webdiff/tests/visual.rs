@@ -518,8 +518,10 @@ async fn a_snapshot_keeps_the_screenshots_of_its_html_pages() {
     use webdiff::site::snapshot::Snapshot;
 
     let dir = tempfile::tempdir().unwrap();
+    // `/old.html` redirects to `/a.html`: it shows the page of `/a.html`, so
+    // it gets no screenshot of its own.
     let index = "<!doctype html><html><body><a href=\"/a.html\">a</a> <a href=\"/b.html\">b</a> \
-                 <a href=\"/doc.pdf\">doc</a></body></html>";
+                 <a href=\"/doc.pdf\">doc</a> <a href=\"/old.html\">old</a></body></html>";
     let server = serve(
         dir.path(),
         "shots",
@@ -528,6 +530,10 @@ async fn a_snapshot_keeps_the_screenshots_of_its_html_pages() {
             ("a.html", &page("#2563eb")),
             ("b.html", &page("#16a34a")),
             ("doc.pdf", "%PDF-1.4"),
+            (
+                "_routes.toml",
+                "[[redirect]]\nfrom = \"/old.html\"\nto = \"/a.html\"\nstatus = 301\n",
+            ),
         ],
         false,
     );
@@ -598,8 +604,16 @@ async fn a_snapshot_keeps_the_screenshots_of_its_html_pages() {
     assert!(read.screenshot(&url(&server, "/doc.pdf"), 375).is_none());
     snapshot.write(&out).unwrap();
 
-    // The limit takes the first pages by URL.
-    let limited = take(&[375], 2).run().await.unwrap();
+    // With no directory of the screenshots, for example in a clone of a
+    // repository that ignores the PNG files, the rest stays readable.
+    std::fs::remove_dir_all(out.join("screenshots")).unwrap();
+    let read = Snapshot::read(&out).unwrap();
+    assert_eq!(read.screenshots(), snapshot.screenshots());
+    assert!(read.screenshot(&a, 375).unwrap().is_err());
+
+    // The limit takes the first pages by URL, and a width that comes again
+    // counts once.
+    let limited = take(&[375, 375], 2).run().await.unwrap();
     let pages: Vec<&str> = limited
         .screenshots()
         .iter()
@@ -635,15 +649,48 @@ async fn a_page_cannot_load_an_other_internal_service() {
         return;
     };
 
+    // A screenshot of the internal server itself: its host is the page
+    // host only in the browser context of that screenshot.
+    let own = Url::parse(&internal.url_for("/frame.html")).unwrap();
+    browser.screenshot(&own, 375).await.unwrap();
     let page = Url::parse(&format!("http://site.example:{}/", port(&site))).unwrap();
     let png = browser.screenshot(&page, 375).await;
     browser.close().await;
 
     png.unwrap();
     assert!(site.requested_paths().contains(&"/".to_owned()));
-    assert!(
-        internal.requested_paths().is_empty(),
-        "{:?}",
-        internal.requested_paths()
+    let paths = internal.requested_paths();
+    assert!(!paths.contains(&"/secret.png".to_owned()), "{paths:?}");
+    assert_eq!(
+        paths.iter().filter(|path| *path == "/frame.html").count(),
+        1,
+        "{paths:?}"
     );
+}
+
+#[tokio::test]
+async fn chrome_sends_the_user_agent_of_the_options() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = serve(
+        dir.path(),
+        "agent",
+        &[("index.html", &box_page(None))],
+        false,
+    );
+    let options = Options {
+        user_agent: Some("review-bot/1".to_owned()),
+        widths: vec![375, 375],
+        ..Options::default()
+    };
+    let Some(browser) = launch(options).await else {
+        return;
+    };
+    let widths = browser.options().widths.clone();
+
+    browser.screenshot(&url(&server, "/"), 375).await.unwrap();
+    browser.close().await;
+
+    assert_eq!(widths, [375]);
+    let page = request(&server, "/");
+    assert_eq!(header(&page, "user-agent").as_deref(), Some("review-bot/1"));
 }

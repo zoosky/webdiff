@@ -156,3 +156,25 @@ fn the_screenshots_of_a_staging_site_get_its_basic_auth() {
     let manifest = std::fs::read_to_string(out.join("manifest.json")).unwrap();
     assert!(!manifest.contains("fixture@"), "{manifest}");
 }
+
+#[test]
+fn a_width_that_comes_again_counts_once() {
+    let server = FixtureServer::start("site-a").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("snapshot");
+    let Some(output) = snapshot(
+        &server.url(),
+        &out,
+        &["--widths", "375,375", "--screenshot-limit", "1"],
+    ) else {
+        return;
+    };
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("webdiff: it has 1 of 1 screenshots."),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(files(&out).len(), 1);
+}

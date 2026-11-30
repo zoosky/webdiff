@@ -6,22 +6,26 @@
 //! screenshot would then show an internal page. So each connection of Chrome
 //! goes through a SOCKS5 proxy of webdiff on loopback:
 //!
-//! - The host of a page that the browser takes a screenshot of can be
-//!   internal, for example a staging site on `10.0.0.5`, as the start host of
-//!   a crawl.
+//! - Each screenshot has its own browser context, with its own listener of
+//!   the proxy ([`Guard::session`]). Only the host of its page can be
+//!   internal there, for example a staging site on `10.0.0.5`, as the start
+//!   host of a crawl. So a page of an other screenshot cannot reach that
+//!   host.
 //! - A connection to an other host fails when the host is a name of a local
 //!   network, or when one of its addresses is internal (`crate::address`).
 //! - The proxy resolves each name itself, with the mappings of
 //!   [`Options::resolve`](super::Options::resolve), and connects to the
-//!   address that it checked. So a second DNS answer (DNS rebinding) cannot
-//!   pass.
+//!   address that it checked. The host of a page keeps the internal
+//!   addresses of its first answer in the browser, as the start host of a
+//!   crawl. A later answer with a new internal address (DNS rebinding) does
+//!   not pass.
 //!
 //! Chrome sends each TCP connection through the proxy: HTTP, HTTPS, and
 //! WebSocket, also of a frame or a worker. HTTPS stays end to end. Chrome
 //! sends QUIC and the UDP of WebRTC not through a SOCKS proxy, so Chrome
 //! starts with neither.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -50,55 +54,111 @@ mod reply {
     pub const ADDRESS_NOT_SUPPORTED: u8 = 8;
 }
 
-/// The guard of one browser: the proxy, and its rule.
+/// The guard of one browser: the facts that its listeners share, and the
+/// listener of the default browser context, which has no page host.
 pub(super) struct Guard {
+    shared: Arc<Shared>,
+    default: Listener,
+}
+
+/// The listener of the browser context of one screenshot
+/// ([`Guard::session`]). Its drop ends the listener and its connections.
+pub(super) struct Session {
+    listener: Listener,
+}
+
+/// What the listeners of one browser share.
+struct Shared {
+    /// The mappings of `Options::resolve`, by the [`host_key`] of the host.
+    resolve: Vec<(String, IpAddr)>,
+    /// The internal addresses of the first answer for each page host, by
+    /// its [`host_key`]. An empty set: the first answer was public.
+    pins: Mutex<HashMap<String, HashSet<IpAddr>>>,
+}
+
+/// One listener of the proxy, with its rule. Its drop ends the listener and
+/// its connections.
+struct Listener {
     addr: SocketAddr,
-    policy: Arc<Policy>,
     _task: AbortOnDrop,
 }
 
 impl Guard {
-    /// Starts the proxy on a free port of loopback, with the mappings
-    /// `resolve`.
+    /// Starts the guard with the mappings `resolve`, and the listener of the
+    /// default browser context.
     pub(super) async fn start(resolve: &[(String, IpAddr)]) -> io::Result<Self> {
+        let shared = Arc::new(Shared {
+            resolve: resolve
+                .iter()
+                .map(|(host, address)| (host_key(host), *address))
+                .collect(),
+            pins: Mutex::default(),
+        });
+        let default = Listener::start(Policy {
+            page: None,
+            shared: Arc::clone(&shared),
+        })
+        .await?;
+        Ok(Self { shared, default })
+    }
+
+    /// The proxy of the default browser context, for the option
+    /// `--proxy-server` of Chrome. No host can be internal there.
+    pub(super) fn proxy(&self) -> String {
+        self.default.proxy()
+    }
+
+    /// A listener for the browser context of a screenshot of `url`: the host
+    /// of `url` can be internal there.
+    pub(super) async fn session(&self, url: &Url) -> io::Result<Session> {
+        let listener = Listener::start(Policy {
+            page: url.host_str().map(host_key),
+            shared: Arc::clone(&self.shared),
+        })
+        .await?;
+        Ok(Session { listener })
+    }
+}
+
+impl Session {
+    /// The proxy of the browser context, for `proxyServer` of
+    /// `Target.createBrowserContext`.
+    pub(super) fn proxy(&self) -> String {
+        self.listener.proxy()
+    }
+}
+
+impl Listener {
+    /// Starts a listener on a free port of loopback, with `policy`.
+    async fn start(policy: Policy) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let addr = listener.local_addr()?;
-        let policy = Arc::new(Policy::new(resolve));
-        let shared = Arc::clone(&policy);
+        let policy = Arc::new(policy);
         let task = tokio::spawn(async move {
-            // The drop of the set ends each connection when the guard ends.
+            // The drop of the set ends each connection when the listener ends.
             let mut connections = tokio::task::JoinSet::new();
             loop {
                 while connections.try_join_next().is_some() {}
                 match listener.accept().await {
                     Ok((stream, _)) => {
-                        let policy = Arc::clone(&shared);
+                        let policy = Arc::clone(&policy);
                         connections.spawn(async move {
                             let _ = serve(stream, &policy).await;
                         });
                     }
-                    // For example too many open files: wait, and go on.
+                    // For example too many open files: wait, and try again.
                     Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
                 }
             }
         });
         Ok(Self {
             addr,
-            policy,
             _task: AbortOnDrop(task),
         })
     }
 
-    /// The proxy for the option `--proxy-server` of Chrome.
-    pub(super) fn proxy(&self) -> String {
+    fn proxy(&self) -> String {
         format!("socks5://{}", self.addr)
-    }
-
-    /// Lets the host of `url`, a page of a screenshot, be internal.
-    pub(super) fn allow(&self, url: &Url) {
-        if let Some(host) = url.host_str() {
-            self.policy.allow(host);
-        }
     }
 }
 
@@ -111,45 +171,28 @@ enum Target {
     Name(String),
 }
 
-/// The rule of the guard.
+/// The rule of one listener.
 struct Policy {
-    /// The hosts of the pages of the screenshots, as [`host_key`] gives
-    /// them. They can be internal.
-    pages: Mutex<HashSet<String>>,
-    /// The mappings of `Options::resolve`, by the [`host_key`] of the host.
-    resolve: Vec<(String, IpAddr)>,
+    /// The [`host_key`] of the page host, which can be internal, or `None`.
+    page: Option<String>,
+    shared: Arc<Shared>,
 }
 
 impl Policy {
-    fn new(resolve: &[(String, IpAddr)]) -> Self {
-        Self {
-            pages: Mutex::default(),
-            resolve: resolve
-                .iter()
-                .map(|(host, address)| (host_key(host), *address))
-                .collect(),
-        }
-    }
-
-    fn allow(&self, host: &str) {
-        self.pages
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(host_key(host));
-    }
-
     fn is_page(&self, key: &str) -> bool {
-        self.pages
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains(key)
+        self.page.as_deref() == Some(key)
     }
 
     /// The address to connect to for `target` and `port`, or the SOCKS5
     /// reply code of the refusal.
     async fn address(&self, target: &Target, port: u16) -> Result<SocketAddr, u8> {
-        let (page, addresses) = match target {
-            Target::Ip(ip) => (self.is_page(&ip.to_string()), vec![*ip]),
+        let addresses = match target {
+            Target::Ip(ip) => {
+                if !self.is_page(&ip.to_string()) && internal_ip(*ip) {
+                    return Err(reply::NOT_ALLOWED);
+                }
+                vec![*ip]
+            }
             Target::Name(name) => {
                 let key = host_key(name);
                 let page = self.is_page(&key);
@@ -157,6 +200,7 @@ impl Policy {
                     return Err(reply::NOT_ALLOWED);
                 }
                 let mapped: Vec<IpAddr> = self
+                    .shared
                     .resolve
                     .iter()
                     .filter(|(host, _)| *host == key)
@@ -171,16 +215,62 @@ impl Policy {
                 } else {
                     mapped
                 };
-                (page, addresses)
+                if page {
+                    let mut pins = self
+                        .shared
+                        .pins
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    pinned(&mut pins, &key, addresses)?
+                } else if addresses.iter().any(|address| internal_ip(*address)) {
+                    return Err(reply::NOT_ALLOWED);
+                } else {
+                    addresses
+                }
             }
         };
-        if !page && addresses.iter().any(|address| internal_ip(*address)) {
-            return Err(reply::NOT_ALLOWED);
-        }
         addresses
             .first()
             .map(|address| SocketAddr::new(*address, port))
             .ok_or(reply::HOST_UNREACHABLE)
+    }
+}
+
+/// The addresses of an answer for the page host `key` that the proxy can
+/// use, as for the start host of a crawl. The first answer that is not
+/// empty sets the internal addresses of the host in `pins`. A later answer
+/// keeps its public addresses and the internal addresses of the first
+/// answer.
+///
+/// # Errors
+///
+/// Returns the reply code of a refusal when no address of a later answer is
+/// left, because all of them are new internal addresses.
+fn pinned(
+    pins: &mut HashMap<String, HashSet<IpAddr>>,
+    key: &str,
+    addresses: Vec<IpAddr>,
+) -> Result<Vec<IpAddr>, u8> {
+    if addresses.is_empty() {
+        return Ok(addresses);
+    }
+    let Some(allowed) = pins.get(key) else {
+        let internal = addresses
+            .iter()
+            .copied()
+            .filter(|address| internal_ip(*address))
+            .collect();
+        pins.insert(key.to_owned(), internal);
+        return Ok(addresses);
+    };
+    let kept: Vec<IpAddr> = addresses
+        .into_iter()
+        .filter(|address| !internal_ip(*address) || allowed.contains(address))
+        .collect();
+    if kept.is_empty() {
+        Err(reply::NOT_ALLOWED)
+    } else {
+        Ok(kept)
     }
 }
 
@@ -255,22 +345,50 @@ mod tests {
         Target::Ip(text.parse().unwrap())
     }
 
-    #[tokio::test]
-    async fn only_the_host_of_a_page_can_be_internal() {
-        let policy = Policy::new(&[("staging.example".to_owned(), "10.0.0.5".parse().unwrap())]);
-        policy.allow("staging.example");
-        policy.allow("[::1]");
+    fn shared(resolve: &[(&str, &str)]) -> Arc<Shared> {
+        Arc::new(Shared {
+            resolve: resolve
+                .iter()
+                .map(|(host, address)| (host_key(host), address.parse().unwrap()))
+                .collect(),
+            pins: Mutex::default(),
+        })
+    }
 
-        // The page hosts, also with an internal address.
+    fn policy(page: Option<&str>, shared: &Arc<Shared>) -> Policy {
+        Policy {
+            page: page.map(host_key),
+            shared: Arc::clone(shared),
+        }
+    }
+
+    #[tokio::test]
+    async fn only_the_host_of_the_page_can_be_internal() {
+        let shared = shared(&[("staging.example", "10.0.0.5")]);
+        let staging = policy(Some("staging.example"), &shared);
+        let loopback = policy(Some("[::1]"), &shared);
+
+        // The page host, also with an internal address.
         assert_eq!(
-            policy
+            staging
                 .address(&Target::Name("Staging.Example.".to_owned()), 443)
                 .await,
             Ok("10.0.0.5:443".parse().unwrap())
         );
         assert_eq!(
-            policy.address(&ip("::1"), 80).await,
+            loopback.address(&ip("::1"), 80).await,
             Ok("[::1]:80".parse().unwrap())
+        );
+        // The page host of an other session is an other internal host.
+        assert_eq!(
+            loopback
+                .address(&Target::Name("staging.example".to_owned()), 443)
+                .await,
+            Err(reply::NOT_ALLOWED)
+        );
+        assert_eq!(
+            staging.address(&ip("::1"), 80).await,
+            Err(reply::NOT_ALLOWED)
         );
         // An other internal host: an address, or a name of a local network.
         for target in [
@@ -280,7 +398,7 @@ mod tests {
             ip("::ffff:10.0.0.1"),
         ] {
             assert_eq!(
-                policy.address(&target, 80).await,
+                staging.address(&target, 80).await,
                 Err(reply::NOT_ALLOWED),
                 "{target:?}"
             );
@@ -293,29 +411,75 @@ mod tests {
         ] {
             let target = Target::Name(name.to_owned());
             assert_eq!(
-                policy.address(&target, 80).await,
+                staging.address(&target, 80).await,
                 Err(reply::NOT_ALLOWED),
                 "{name}"
             );
         }
         // A public address passes.
         assert_eq!(
-            policy.address(&ip("8.8.8.8"), 443).await,
+            staging.address(&ip("8.8.8.8"), 443).await,
             Ok("8.8.8.8:443".parse().unwrap())
         );
     }
 
     #[tokio::test]
-    async fn a_mapping_to_an_internal_address_is_only_for_a_page_host() {
-        let policy = Policy::new(&[("cdn.example".to_owned(), "10.0.0.6".parse().unwrap())]);
+    async fn a_mapping_to_an_internal_address_is_only_for_the_page_host() {
+        let shared = shared(&[("cdn.example", "10.0.0.6")]);
         let target = Target::Name("cdn.example".to_owned());
-        assert_eq!(policy.address(&target, 443).await, Err(reply::NOT_ALLOWED));
+        let other = policy(Some("www.example"), &shared);
+        assert_eq!(other.address(&target, 443).await, Err(reply::NOT_ALLOWED));
+        let none = policy(None, &shared);
+        assert_eq!(none.address(&target, 443).await, Err(reply::NOT_ALLOWED));
+    }
+
+    #[test]
+    fn a_page_host_keeps_the_internal_addresses_of_its_first_answer() {
+        let addresses = |list: &[&str]| -> Vec<IpAddr> {
+            list.iter()
+                .map(|address| address.parse().unwrap())
+                .collect()
+        };
+        let mut pins = HashMap::new();
+
+        // A public first answer: a later internal answer does not pass.
+        assert_eq!(
+            pinned(&mut pins, "evil.example", addresses(&["8.8.8.8"])),
+            Ok(addresses(&["8.8.8.8"]))
+        );
+        assert_eq!(
+            pinned(&mut pins, "evil.example", addresses(&["192.168.1.1"])),
+            Err(reply::NOT_ALLOWED)
+        );
+        assert_eq!(
+            pinned(
+                &mut pins,
+                "evil.example",
+                addresses(&["192.168.1.1", "8.8.4.4"])
+            ),
+            Ok(addresses(&["8.8.4.4"]))
+        );
+        // An internal first answer: only its addresses stay internal.
+        assert_eq!(
+            pinned(&mut pins, "staging.example", addresses(&["10.0.0.5"])),
+            Ok(addresses(&["10.0.0.5"]))
+        );
+        assert_eq!(
+            pinned(&mut pins, "staging.example", addresses(&["10.0.0.5"])),
+            Ok(addresses(&["10.0.0.5"]))
+        );
+        assert_eq!(
+            pinned(&mut pins, "staging.example", addresses(&["10.0.0.9"])),
+            Err(reply::NOT_ALLOWED)
+        );
     }
 
     /// A SOCKS5 CONNECT to the IPv4 address `ip` and `port` through the proxy
-    /// at `proxy`. It gives the reply code, and the open stream.
-    async fn connect(proxy: SocketAddr, ip: Ipv4Addr, port: u16) -> (u8, TcpStream) {
-        let mut stream = TcpStream::connect(proxy).await.unwrap();
+    /// `proxy` (`socks5://host:port`). It gives the reply code, and the open
+    /// stream.
+    async fn connect(proxy: &str, ip: Ipv4Addr, port: u16) -> (u8, TcpStream) {
+        let addr = proxy.strip_prefix("socks5://").unwrap();
+        let mut stream = TcpStream::connect(addr).await.unwrap();
         stream.write_all(&[5, 1, 0]).await.unwrap();
         let mut method = [0u8; 2];
         stream.read_exact(&mut method).await.unwrap();
@@ -330,7 +494,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_proxy_tunnels_to_a_page_host_and_refuses_an_other() {
+    async fn a_session_tunnels_to_its_page_host_and_the_default_does_not() {
         let target = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let port = target.local_addr().unwrap().port();
         let echo = tokio::spawn(async move {
@@ -341,17 +505,22 @@ mod tests {
         });
         let guard = Guard::start(&[]).await.unwrap();
 
-        // Before a screenshot of a page on 127.0.0.1, loopback is internal.
-        let (code, _) = connect(guard.addr, Ipv4Addr::LOCALHOST, port).await;
+        // The default context has no page host, so loopback is internal.
+        let (code, _) = connect(&guard.proxy(), Ipv4Addr::LOCALHOST, port).await;
         assert_eq!(code, reply::NOT_ALLOWED);
 
-        guard.allow(&Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap());
-        let (code, mut stream) = connect(guard.addr, Ipv4Addr::LOCALHOST, port).await;
+        let page = Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap();
+        let session = guard.session(&page).await.unwrap();
+        let (code, mut stream) = connect(&session.proxy(), Ipv4Addr::LOCALHOST, port).await;
         assert_eq!(code, reply::SUCCEEDED);
         stream.write_all(b"ping").await.unwrap();
         let mut back = [0u8; 4];
         stream.read_exact(&mut back).await.unwrap();
         assert_eq!(&back, b"ping");
         echo.await.unwrap();
+
+        // The session does not change the default context.
+        let (code, _) = connect(&guard.proxy(), Ipv4Addr::LOCALHOST, port).await;
+        assert_eq!(code, reply::NOT_ALLOWED);
     }
 }

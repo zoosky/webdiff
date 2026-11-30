@@ -102,6 +102,8 @@ pub struct Options {
     /// As in the crawl, an internal address is allowed only for the host of
     /// a page of a screenshot.
     pub resolve: Vec<(String, IpAddr)>,
+    /// The `User-Agent` of Chrome, or `None` for its own.
+    pub user_agent: Option<String>,
     /// True to accept an invalid TLS certificate, for example the
     /// self-signed certificate of a staging site, as the option
     /// `accept_invalid_certs` of the crawl. The default is false.
@@ -124,6 +126,7 @@ impl Default for Options {
             hide: Vec::new(),
             headers: Vec::new(),
             resolve: Vec::new(),
+            user_agent: None,
             accept_invalid_certs: false,
             chrome: None,
             sandbox: true,
@@ -152,20 +155,29 @@ impl Browser {
     /// # Errors
     ///
     /// Returns [`Error::Visual`] for a width of 0 or above [`MAX_WIDTH`], for
-    /// a header that is not valid, for a selector of [`Options::hide`] that
-    /// is not a valid CSS selector, and when Chrome is not found or does not
-    /// start.
+    /// a header or a user agent that is not valid, for a selector of
+    /// [`Options::hide`] that is not a valid CSS selector, and when Chrome is
+    /// not found or does not start. A width that comes again counts once.
     ///
     /// # Panics
     ///
     /// Panics outside a Tokio runtime, because the browser starts a task
     /// that reads the messages of Chrome.
-    pub async fn launch(options: Options) -> Result<Self, Error> {
+    pub async fn launch(mut options: Options) -> Result<Self, Error> {
         let fail = |reason: String| Error::Visual { reason };
         for width in &options.widths {
             check_width(*width).map_err(fail)?;
         }
+        let mut seen = std::collections::HashSet::new();
+        options.widths.retain(|width| seen.insert(*width));
         headers::check(&options.headers).map_err(fail)?;
+        if options
+            .user_agent
+            .as_deref()
+            .is_some_and(|agent| agent.is_empty() || agent.chars().any(char::is_control))
+        {
+            return Err(fail("the user agent is not valid".to_owned()));
+        }
         let profile = tempfile::Builder::new()
             .prefix("webdiff-chrome-")
             .tempdir()
@@ -190,6 +202,9 @@ impl Browser {
             .arg("proxy-bypass-list=<-loopback>")
             .arg("disable-quic")
             .arg("force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+        if let Some(agent) = &options.user_agent {
+            config = config.arg(format!("user-agent={agent}"));
+        }
         if !options.sandbox {
             config = config.no_sandbox();
         }
@@ -286,18 +301,26 @@ impl Browser {
             reason: format!("the screenshot of {}: {reason}", shown(url)),
         };
         check_width(width).map_err(fail)?;
-        // As the start host of a crawl, the host of the page can be internal.
-        self.guard.allow(url);
+        // The browser context has its own listener of the guard. Only the
+        // host of the page can be internal there, as the start host of a
+        // crawl. The listener ends with `session`, after the context.
+        let session = self
+            .guard
+            .session(url)
+            .await
+            .map_err(|error| fail(format!("the guard of Chrome does not start: {error}")))?;
         let timeout = self.options.timeout;
         let deadline = tokio::time::Instant::now() + timeout;
-        let context = tokio::time::timeout_at(
-            deadline,
-            self.browser
-                .create_browser_context(CreateBrowserContextParams::default()),
-        )
-        .await
-        .map_err(|_| fail(format!("it takes longer than {timeout:?}")))?
-        .map_err(|error| fail(format!("Chrome has no new browser context: {error}")))?;
+        let params = CreateBrowserContextParams {
+            proxy_server: Some(session.proxy()),
+            proxy_bypass_list: Some("<-loopback>".to_owned()),
+            ..CreateBrowserContextParams::default()
+        };
+        let context =
+            tokio::time::timeout_at(deadline, self.browser.create_browser_context(params))
+                .await
+                .map_err(|_| fail(format!("it takes longer than {timeout:?}")))?
+                .map_err(|error| fail(format!("Chrome has no new browser context: {error}")))?;
         let shot = tokio::time::timeout_at(deadline, async {
             let mut target = CreateTargetParams::new("about:blank");
             target.browser_context_id = Some(context.clone());

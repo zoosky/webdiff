@@ -153,6 +153,31 @@ For step 1b, the user decided on 2026-11-30:
   share them. A Chrome test loads a page with an image and a frame of an
   other internal server: the server gets no request. With no proxy, it
   gets both.
+- A second security review found two gaps of the first guard, which the
+  guard now closes:
+  - Each screenshot has its own listener of the proxy, set as the
+    `proxyServer` of its browser context. Only the host of its page can be
+    internal there, so the internal host of one page is not open to an
+    other page, also not at the same time.
+  - As the start host of a crawl, the host of a page keeps the internal
+    addresses of its first DNS answer in the browser. A later answer with a
+    new internal address (DNS rebinding) does not pass.
+- The review of PR #63 found these problems, now fixed:
+  - A width that comes again (`--widths 375,375`) broke the write of the
+    snapshot. `Browser::launch` now drops a width that comes again, `take`
+    drops a page that comes again, and `write` skips a failed shot.
+  - A URL that redirects got a screenshot of the page of its target. It now
+    gets none.
+  - A snapshot with no `screenshots` directory could not be read. Now each
+    screenshot of it is an error, and the rest stays readable.
+  - The screenshots now respect `--concurrency` (at most) and `--delay`
+    (one page at a time, with the delay between pages), and Chrome gets a
+    `--user-agent` of the user (`visual::Options::user_agent`).
+  - A header value in UTF-8, for example `Zürich`, now goes to Chrome.
+  - The pages of the screenshots use the HTML rule of the crawl: a page
+    with no content type gets none.
+  - The temporary directory of the screenshots comes before the crawl, so
+    its failure does not lose a crawl.
 - Four pages get their screenshots at the same time, each in its own
   browser context. A failed screenshot gives a notice, and the manifest
   keeps its reason. A notice gives the progress after each 10 pages.

@@ -50,7 +50,7 @@ pub(super) fn refuse_links(
 /// True when the content type of `crawled` is HTML, so the crawl reads its
 /// metadata and its text.
 #[cfg(any(feature = "seo", feature = "content"))]
-pub(super) fn is_html(crawled: &CrawledPage) -> bool {
+pub(crate) fn is_html(crawled: &CrawledPage) -> bool {
     crawled
         .content_type
         .as_deref()

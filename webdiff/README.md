@@ -149,6 +149,20 @@ async fn redirect_check() -> webdiff::Result<bool> {
 }
 ```
 
+The `plan` module writes a load test plan for [driller](https://github.com/zoosky/driller) from the pages of a
+crawl: one request for each page, against the origin of the site.
+
+```rust
+use webdiff::plan::Plan;
+use webdiff::url::Url;
+
+let url = |text: &str| Url::parse(text).unwrap();
+let origin = url("https://www.new.example/");
+let pages = [url("https://www.new.example/"), url("https://www.new.example/about.html")];
+let yaml = Plan::new(&origin, pages.iter()).with_users(4).to_yaml();
+assert!(yaml.contains("      url: '/about.html'"));
+```
+
 Each function of the library that can fail returns `webdiff::Result`, with the error type `webdiff::Error`.
 `Error::report` gives the message with each cause.
 

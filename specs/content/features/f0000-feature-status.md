@@ -45,10 +45,10 @@ The smallest useful product: compare two sites, verify redirects, report to peop
 | [f0006](f0006-write-a-json-report-and-set-the-exit-code.md) | Write a JSON report and set the exit code | Done | P1 |
 | [f0007](f0007-describe-a-migration-check-in-a-project-file.md) | Describe a migration check in a project file | Done | P2 |
 | [f0008](f0008-control-the-crawl-and-reach-a-staging-site.md) | Control the crawl and reach a staging site | Done | P2 |
-| [f0021](f0021-write-a-driller-plan-from-the-urls-of-a-check.md) | Write a driller plan from the URLs of a check | Proposed | P3 |
+| [f0021](f0021-write-a-driller-plan-from-the-urls-of-a-check.md) | Write a driller plan from the URLs of a check | Done | P3 |
 | [f0022](f0022-mark-the-pages-that-robots-txt-disallows-in-the-report.md) | Mark the pages that robots.txt disallows in the report | Proposed | P3 |
 
-**Progress: 5/7 done**
+**Progress: 6/7 done**
 
 ---
 
@@ -103,8 +103,8 @@ A public API, releases, user documentation, and the performance record across re
 | Group | Done | In Progress | Open or Proposed |
 |-------|------|-------------|------------------|
 | Foundation | 4 | 0 | 0 |
-| Migration check | 5 | 0 | 2 |
+| Migration check | 6 | 0 | 1 |
 | Page comparison | 4 | 0 | 2 |
 | Visual and regression | 1 | 0 | 2 |
 | Library and distribution | 2 | 0 | 2 |
-| **Total** | **16** | **0** | **8** |
+| **Total** | **17** | **0** | **7** |

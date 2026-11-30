@@ -444,6 +444,38 @@ complete check.
 | `fail_on`, `failed` | As for `site` |
 | `results` | For each old URL: `old`, `request`, `expected`, `result`, `final` (the last URL), `error` (or `null`), and `steps`, each with `url`, `status` (or `null` with no response), and `location` (the next URL, or `null`) |
 
+## Write a load test plan
+
+A migration also needs a load test of the new site before the cutover. `webdiff plan` crawls the new site and
+writes a plan for [driller](https://github.com/zoosky/driller), `benchmark.yml`:
+
+```bash
+webdiff plan https://staging.new.example/ --output benchmark.yml --users 4
+driller run --benchmark benchmark.yml --stats
+```
+
+- The plan has one request for each page of the crawl with a 2xx status, in the order of the crawl. Each
+  request has the path and the query of the page, against the `base` of the site, where the crawl landed.
+- With no URL, the command crawls `sites.new` of the project file, with its crawl settings.
+- The crawl options apply, for example `--limit`, `--exclude`, and `--resolve`.
+
+| Option | Effect |
+|--------|--------|
+| `--output <FILE>` | Write the plan into this file, not to stdout |
+| `--iterations <N>` | How many times driller runs the plan. The default is that of driller, 1 |
+| `--users <N>` | How many iterations run at the same time: the `concurrency` of driller. The default is that of driller |
+
+The plan has no secret. For a site behind Basic Auth, each request gets the header
+`Authorization: 'Basic {{ WEBDIFF_BASIC_AUTH }}'`, and driller takes the value from the environment:
+
+```bash
+export WEBDIFF_BASIC_AUTH="$(printf 'review:secret' | base64)"
+driller run --benchmark benchmark.yml
+```
+
+The plan has no header of `--header` and no cookie of `--cookie`. A message on stderr says so. Add them to the
+plan when the load test needs them.
+
 ## Project file
 
 A migration check has many inputs. `webdiff.yml` holds them, so a team can commit the check next to its

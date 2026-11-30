@@ -9,6 +9,7 @@
 //!   matched, missing, and new.
 //! - The fetch of one page ([`utils::fetch_page_html_raw`]).
 //! - The check of the redirects of old URLs ([`redirects`]).
+//! - A load test plan for driller from the pages of a crawl ([`plan`]).
 //! - The crawl of a site, with a guard against requests to internal
 //!   services (`crawl`, with the Cargo feature `crawl`, on by default).
 //! - The SEO metadata of a page, and the comparison of a page pair
@@ -32,6 +33,7 @@ mod error;
 #[cfg(any(feature = "seo", feature = "content"))]
 mod html;
 pub mod inventory;
+pub mod plan;
 
 pub mod redirects;
 

@@ -2,7 +2,7 @@
 title: 'F0025: Build the Linux binaries with no OpenSSL'
 uid: 01a22c63-09fa-77ed-9dfd-c7659c13b8a9
 alias: f0025
-state: in_progress
+state: done
 priority: p3
 complexity: medium
 dependencies: [f0016]
@@ -15,7 +15,8 @@ related: [f0016, f0008]
 
 # F0025: Build the Linux binaries with no OpenSSL
 
-**Status:** In Progress. Step 1, the build with no OpenSSL, is done (PR #70).
+**Status:** Done (2026-11-30). Step 1, the build with no OpenSSL (PR #70). Step 2,
+the static musl binaries (PR #71).
 **Priority:** P3
 **Dependencies:** f0016
 
@@ -82,10 +83,29 @@ rustls, despite its name. So only `disk_native_tls` still used OpenSSL:
   events of the crates that log with `tracing`. The CLI now turns it on
   itself.
 
+## Step 2: the static musl binaries
+
+- The dist targets are now also `x86_64-unknown-linux-musl` and
+  `aarch64-unknown-linux-musl`, as yqr has the first. `dist plan` builds
+  each on a native runner (`ubuntu-22.04` and `ubuntu-22.04-arm`), and
+  installs `musl-tools` there. `musl-gcc` compiles the C code of
+  `aws-lc-sys` and `zstd-sys`.
+- yqr has no C code, so only a real build could show that the build works.
+  A dry run checked it: PR #71 first set `pr-run-mode = "upload"`, so the
+  Release workflow built each of the six targets on the pull request, with
+  no release and no publish. Each build passed.
+- The two musl archives of the dry run have a valid checksum. `file`
+  gives "static-pie linked" for x86_64 and "statically linked" for
+  aarch64. The binaries could not run here, on macOS.
+- A later commit of PR #71 set `pr-run-mode = "skip"` again. The README
+  and the changelog name the static binaries.
+
 ## Acceptance criteria
 
 - [x] `cargo tree -i openssl-sys --target x86_64-unknown-linux-gnu` of the
       CLI finds nothing.
 - [x] The quality gate passes, and the crawl of each fixture site gives the
       same pages as before.
-- [ ] The release has a static Linux binary (musl), which needs no glibc.
+- [x] The release has a static Linux binary (musl), which needs no glibc:
+      the dry run of PR #71 built it for x86_64 and ARM. The next release
+      has them.

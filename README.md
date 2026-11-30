@@ -27,7 +27,8 @@ brew install zoosky/tap/webdiff
 ```
 
 Each GitHub release has the binaries for macOS (ARM and Intel) and Linux (x86_64 and ARM). Each binary has a
-checksum. The Linux binaries need glibc 2.34 or newer. A shell installer selects the binary:
+checksum. The Linux binaries for glibc need glibc 2.34 or newer. The releases after 0.2.0 also have static Linux
+binaries (musl) for x86_64 and ARM, which need no glibc. A shell installer selects the binary:
 
 ```console
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/zoosky/webdiff/releases/latest/download/webdiff_cli-installer.sh | sh

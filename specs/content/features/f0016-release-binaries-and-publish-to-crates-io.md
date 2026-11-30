@@ -1,7 +1,7 @@
 ---
 title: 'F0016: Release binaries and publish to crates.io'
 alias: f0016
-state: in_progress
+state: done
 priority: p3
 group: library_and_distribution
 complexity: medium
@@ -19,7 +19,7 @@ uid: 01a21f0e-67c1-7776-a8de-5027a09c8189
 
 # F0016: Release binaries and publish to crates.io
 
-**Status:** In Progress. Steps 1 and 2 are done (PR #56, PR #57): 0.2.0 is released. PR #58 records the release. The test of `brew install` by the owner is open.
+**Status:** Done (2026-11-30, PR #72). Steps 1 and 2 (PR #56, PR #57): 0.2.0 is released. PR #58 records the release. The owner tested `brew install`.
 **Priority:** P3
 **Dependencies:** f0001, f0015
 
@@ -51,6 +51,11 @@ crates.io on 2024-06-29. Since then:
   selecting the version, but it does not delete the files.
 
 ## Decisions
+
+The workflow does not publish the crates, as the Proposal says. After the
+Release workflow, a person publishes them by hand: `cargo publish -p
+webdiff`, then `cargo publish -p webdiff_cli` (release step 8 of
+AGENTS.md).
 
 The user decided on 2026-11-30:
 
@@ -119,7 +124,8 @@ The user decided on 2026-11-30:
   fixture server, which is not on crates.io.
 - After the merge: the tag `v0.2.0` starts the Release workflow. Then
   `cargo publish -p webdiff`, and `cargo publish -p webdiff_cli`.
-- The yank of 0.1.0 stays open: the owner decides.
+- The yank of 0.1.0 stays open: the owner decides. It is not a criterion
+  of this spec, and f0029 tracks it.
 
 ## The release of 0.2.0 (2026-11-30)
 
@@ -150,8 +156,8 @@ The user decided on 2026-11-30:
 - [x] A tag push creates a GitHub release with a binary and a checksum for
       each target: `aarch64-apple-darwin`, `x86_64-apple-darwin`,
       `aarch64-unknown-linux-gnu`, and `x86_64-unknown-linux-gnu`.
-- [ ] `brew install zoosky/tap/webdiff` installs the `webdiff` binary of
-      the release.
+- [x] `brew install zoosky/tap/webdiff` installs the `webdiff` binary of
+      the release. The owner tested it on 2026-11-30.
 - [x] The crates.io page of each crate shows the new author, and a repository
       link that works or no repository link. crates.io does not show the
       `authors` field. It shows the publisher `zoosky`, and the `Cargo.toml`

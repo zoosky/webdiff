@@ -22,7 +22,7 @@ use links::links_section;
 pub const SCHEMA_VERSION: u32 = 1;
 
 #[cfg(feature = "content")]
-mod content;
+pub(crate) mod content;
 #[cfg(feature = "visual")]
 mod visual;
 #[cfg(feature = "visual")]

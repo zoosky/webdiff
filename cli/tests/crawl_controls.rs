@@ -24,7 +24,7 @@ fn stderr(output: &Output) -> String {
 fn crawl(server: &FixtureServer, global: &[&str]) -> Output {
     let url = format!("{}/", server.url());
     let mut args = global.to_vec();
-    args.extend(["page", "--url1", &url, "--url2", &url]);
+    args.extend(["crawl", &url]);
     webdiff(&args)
 }
 
@@ -527,15 +527,7 @@ fn the_larger_delay_of_robots_txt_and_delay_applies() {
 
     // `--delay 300` stays, although robots.txt asks for no wait.
     let start = std::time::Instant::now();
-    let output = webdiff(&[
-        "--delay",
-        "300",
-        "page",
-        "--url1",
-        &format!("{}/", server.url()),
-        "--url2",
-        &format!("{}/", server.url()),
-    ]);
+    let output = webdiff(&["--delay", "300", "crawl", &format!("{}/", server.url())]);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(
         start.elapsed() >= std::time::Duration::from_millis(600),
@@ -550,13 +542,7 @@ fn the_larger_delay_of_robots_txt_and_delay_applies() {
     )
     .unwrap();
     let start = std::time::Instant::now();
-    let output = webdiff(&[
-        "page",
-        "--url1",
-        &format!("{}/", server.url()),
-        "--url2",
-        &format!("{}/", server.url()),
-    ]);
+    let output = webdiff(&["crawl", &format!("{}/", server.url())]);
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(
         start.elapsed() >= std::time::Duration::from_secs(2),
@@ -596,7 +582,7 @@ fn from_sitemap_keeps_the_credentials_of_the_start_url() {
         server.url().replace("http://", "http://review:fixture@")
     );
 
-    let output = webdiff(&["--from-sitemap", "page", "--url1", &url, "--url2", &url]);
+    let output = webdiff(&["--from-sitemap", "crawl", &url]);
 
     assert!(output.status.success(), "{}", stderr(&output));
     let requests = server.requests();
@@ -651,7 +637,7 @@ fn from_sitemap_reads_a_sitemap_index_behind_basic_auth() {
         server.url().replace("http://", "http://review:fixture@")
     );
 
-    let output = webdiff(&["--from-sitemap", "page", "--url1", &url, "--url2", &url]);
+    let output = webdiff(&["--from-sitemap", "crawl", &url]);
 
     assert!(output.status.success(), "{}", stderr(&output));
     let paths = paths(&server);

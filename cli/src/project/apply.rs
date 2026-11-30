@@ -30,7 +30,7 @@ pub enum Site {
 
 impl Project {
     /// The options for `site`, from `cmd`, the options of the command line.
-    /// `None` is a command with one site, `webdiff page`: it gets the `crawl`
+    /// `None` is a command with one site, `webdiff crawl`: it gets the `crawl`
     /// section of the file and each credential.
     ///
     /// `start` is the URL that the options are for, for example `NEW` of the

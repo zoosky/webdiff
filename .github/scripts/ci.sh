@@ -177,8 +177,10 @@ job_clippy() {
     # Each feature alone: `webdiff::site` needs `crawl` and `seo`, the crawl
     # reads the SEO metadata only with `seo`, `seo` and `content` share the
     # text helpers of the HTML parser, and `html` turns on the other three.
+    # `crawl,seo` is the smallest build of `webdiff::site` and
+    # `webdiff::page`, with no `content`.
     local feature
-    for feature in crawl seo content html plan visual; do
+    for feature in crawl seo crawl,seo content html plan visual; do
         cargo clippy -p webdiff --all-targets --no-default-features --features "$feature" \
             -- -D warnings || return 1
     done
@@ -242,8 +244,9 @@ job_doc() {
     require_toolchain || return 1
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps || return 1
     # A doc link to an item of a feature breaks the docs with no features.
+    # `crawl,seo` is the smallest build of `webdiff::site` and `webdiff::page`.
     local features
-    for features in "" crawl seo content html plan visual; do
+    for features in "" crawl seo crawl,seo content html plan visual; do
         RUSTDOCFLAGS="-D warnings" cargo doc -p webdiff --no-deps --no-default-features \
             --features "$features" --target-dir target-doc-no-default || return 1
     done

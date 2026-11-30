@@ -162,15 +162,7 @@ fn the_source_of_the_redirect_check_gets_the_credentials_of_the_old_site() {
 
 #[test]
 fn page_refuses_the_options_of_the_old_site() {
-    let output = webdiff(&[
-        "--old-cookie",
-        "old=1",
-        "page",
-        "--url1",
-        "http://127.0.0.1:9/",
-        "--url2",
-        "http://127.0.0.1:9/",
-    ]);
+    let output = webdiff(&["--old-cookie", "old=1", "crawl", "http://127.0.0.1:9/"]);
 
     assert_eq!(output.status.code(), Some(2));
     assert!(
@@ -333,12 +325,9 @@ fn a_notice_comes_only_for_used_options_and_one_time() {
         stderr(&output)
     );
 
-    // `page` does not use sites.old.crawl.
+    // `crawl` does not use sites.old.crawl.
     let output = webdiff(&[
-        "page",
-        "--url1",
-        "http://127.0.0.1:9/",
-        "--url2",
+        "crawl",
         "http://127.0.0.1:9/",
         "--config",
         file.to_str().unwrap(),

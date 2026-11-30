@@ -88,7 +88,7 @@ fn a_start_url_that_redirects_to_an_other_origin_gives_a_hint() {
     );
     let start = format!("http://review:fixture@{}/", staging.addr());
 
-    let output = webdiff(&["page", "-u", &start, "--url2", &start]);
+    let output = webdiff(&["crawl", &start]);
 
     assert_eq!(output.status.code(), Some(2));
     assert!(

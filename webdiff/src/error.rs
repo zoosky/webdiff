@@ -99,6 +99,17 @@ pub enum Error {
         /// The reason.
         reason: String,
     },
+    /// A page of a comparison of two pages cannot be fetched (f0020), for
+    /// example because the headers of its site are not valid, or the guard
+    /// refuses its URL.
+    #[cfg(all(feature = "crawl", feature = "seo"))]
+    #[error("the page {url} cannot be fetched: {reason}")]
+    Page {
+        /// The URL of the page, with its password hidden.
+        url: String,
+        /// The reason.
+        reason: String,
+    },
     /// A screenshot or its comparison fails (f0012), for example a Chrome
     /// that does not start, a page that does not load, or an image that is
     /// not PNG.

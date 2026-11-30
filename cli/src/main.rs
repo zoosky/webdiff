@@ -1,4 +1,5 @@
 mod crawl;
+mod listing;
 pub mod options;
 mod output;
 mod page;
@@ -47,21 +48,17 @@ async fn main() -> ExitCode {
     // The exit status of f0006: 0 for no result over the thresholds, 1 for
     // a result over them, 2 for a failed run.
     let result = match &command {
-        // f0020 uses --url2. Until then, the command does not need it (b0024).
-        Commands::Page { url1, url2 } => {
-            if !cli.old_headers.is_empty() || !cli.old_cookies.is_empty() {
-                eprintln!(
-                    "--old-header and --old-cookie are for the old site of `webdiff site` and `webdiff redirects`. `webdiff page` has one site: use --header and --cookie."
-                );
-                return ExitCode::from(2);
-            }
-            match site_options(&project, &cli, &[(None, None)]) {
-                Ok(options) => page::run(&options[0], url1, url2.as_ref())
-                    .await
-                    .map(|()| false),
-                Err(message) => Err(message),
-            }
+        Commands::Page {
+            old,
+            new,
+            map,
+            format,
+            output,
+        } => {
+            let rules = rules(map, project.map.as_ref());
+            page::dispatch(&project, &cli, (old, new), rules, *format, output.as_ref()).await
         }
+        Commands::Crawl { url } => listing::dispatch(&project, &cli, url).await,
         Commands::Site {
             old,
             new,
@@ -328,7 +325,7 @@ fn output_of(
 /// `host` with the user name and the password of `site`, when `host` has
 /// none and is on the origin of `site`. So `redirects.host` of the project
 /// file gets the `basic_auth` of `sites.new`.
-fn with_site_credentials(
+pub(crate) fn with_site_credentials(
     mut host: webdiff::url::Url,
     site: Option<&webdiff::url::Url>,
 ) -> webdiff::url::Url {
@@ -346,7 +343,7 @@ fn with_site_credentials(
 }
 
 /// The options of each site that a command uses (f0008), in the order of
-/// `used`. Each entry is a site, or `None` for `webdiff page`, and the URL
+/// `used`. Each entry is a site, or `None` for `webdiff crawl`, and the URL
 /// that the options are for (see `Project::cli_for`).
 ///
 /// A message on stderr names each setting of the project file that disables
@@ -364,13 +361,29 @@ pub(crate) fn site_options(
     cmd: &options::Cli,
     used: &[(Option<project::Site>, Option<&webdiff::url::Url>)],
 ) -> Result<Vec<options::Cli>, String> {
+    site_options_with(project, cmd, used, true)
+}
+
+/// [`site_options`] for a command that reads `robots.txt` only when
+/// `robots` is true. `webdiff page` fetches only its two URLs, so a setting
+/// of the project file for `robots.txt` gives it no notice.
+///
+/// # Errors
+///
+/// As [`site_options`].
+pub(crate) fn site_options_with(
+    project: &project::Project,
+    cmd: &options::Cli,
+    used: &[(Option<project::Site>, Option<&webdiff::url::Url>)],
+    robots: bool,
+) -> Result<Vec<options::Cli>, String> {
     let mut notices: Vec<String> = Vec::new();
     let mut options = Vec::new();
     for (site, start) in used {
         let cli = project.cli_for(*site, cmd, *start);
         check_resolve(&cli.resolve)?;
         if let Some(path) = &cmd.config {
-            for notice in file_notices(path, project, *site, &cli, cmd) {
+            for notice in file_notices(path, project, *site, &cli, cmd, robots) {
                 if !notices.contains(&notice) {
                     eprintln!("{notice}");
                     notices.push(notice);
@@ -392,12 +405,14 @@ pub(crate) fn site_options(
 /// The messages for the settings of the project file at `path` that `cli`,
 /// the options of `site`, has and `cmd`, the command line, does not set. A
 /// message names the section of the setting, for example `sites.new.crawl`.
+/// The setting for `robots.txt` gives a message only when `robots` is true.
 fn file_notices(
     path: &std::path::Path,
     project: &project::Project,
     site: Option<project::Site>,
     cli: &options::Cli,
     cmd: &options::Cli,
+    robots: bool,
 ) -> Vec<String> {
     let own = site.map(|site| project.section(site));
     let key = |own_sets: fn(&project::Crawl) -> bool| match (site, own.is_some_and(own_sets)) {
@@ -424,7 +439,7 @@ fn file_notices(
             ));
         }
     }
-    if cli.ignore_robots && !cmd.ignore_robots {
+    if robots && cli.ignore_robots && !cmd.ignore_robots {
         let key = key(|crawl| crawl.ignore_robots.is_some());
         notices.push(format!(
             "webdiff: the project file {file} disables the respect for robots.txt ({key}.ignore_robots)."

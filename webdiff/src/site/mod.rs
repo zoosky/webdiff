@@ -8,7 +8,7 @@
 //!   and new pages,
 //! - the SEO metadata of each matched page pair ([`crate::seo`]),
 //! - the main text of each matched page pair, and the mojibake of the new
-//!   site ([`crate::content`], with the feature `content`),
+//!   site (`crate::content`, with the feature `content`),
 //! - their `robots.txt` files and their sitemaps, and the missing and new
 //!   pages that a `robots.txt` explains ([`Disallowed`]).
 //! - the links and the assets of the new site ([`links`], f0011).
@@ -44,7 +44,7 @@ mod fail;
 mod files;
 #[cfg(feature = "html")]
 mod html;
-mod json;
+pub(crate) mod json;
 pub mod links;
 mod notice;
 mod options;
@@ -104,8 +104,8 @@ pub struct Check {
 impl Check {
     /// The comparison of `old` with `new`, with `options`. With the feature
     /// `content`, the main text of each page is in its `main` element, and
-    /// the threshold of a `changed` pair is 0.95. [`Check::with_selectors`]
-    /// and [`Check::with_content_threshold`] change them.
+    /// the threshold of a `changed` pair is 0.95. `Check::with_selectors`
+    /// and `Check::with_content_threshold` change them.
     pub fn new(old: Site, new: Site, options: Options) -> Self {
         Self {
             old,
@@ -225,8 +225,8 @@ impl Check {
     /// [`Error::NoPage`] when a crawl finds no page with a 2xx status on the
     /// origin of its site. Then the site cannot be reached, and a comparison
     /// would report each page of the other site as missing or new. With the
-    /// feature `content`, returns [`Error::Threshold`] before a request when
-    /// the threshold of [`Check::with_content_threshold`] is not from 0 to 1.
+    /// feature `content`, returns `Error::Threshold` before a request when
+    /// the threshold of `Check::with_content_threshold` is not from 0 to 1.
     /// Returns [`Error::StagingHost`] before a request for a staging host of
     /// [`Check::with_staging_hosts`] that is not valid. With the feature
     /// `visual`, returns `Error::Visual` before a request when

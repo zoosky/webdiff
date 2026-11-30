@@ -454,7 +454,7 @@ pub(super) fn text(out: &mut String, results: &Results) {
 
 /// "1 removed and 2 added lines", "1 removed line", or "2 added lines": the
 /// counts of the removed and the added lines of the diff of `comparison`.
-fn line_counts(comparison: &Comparison) -> String {
+pub(crate) fn line_counts(comparison: &Comparison) -> String {
     let (mut removed, mut added) = (0, 0);
     for line in comparison.diff.hunks.iter().flat_map(|hunk| &hunk.lines) {
         match line.kind {

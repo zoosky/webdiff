@@ -19,7 +19,7 @@ related: [f0009, f0010, b0003, b0007]
 
 # F0020: Compare two pages with webdiff page
 
-**Status:** In Progress. Step 1 is in review.
+**Status:** In Progress. Step 1 is in review (PR #73).
 **Priority:** P4
 **Dependencies:** f0006 (the report and the exit status)
 
@@ -71,6 +71,8 @@ The user decided on 2026-11-30:
 3. `--screenshots`.
 
 ## Step 1: the comparison, and webdiff crawl
+
+PR #73.
 
 - `webdiff::page` (`webdiff/src/page/`, features `crawl` and `seo`):
   `PageCheck::new(old, new)` fetches the two start URLs at the same time,

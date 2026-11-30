@@ -15,7 +15,7 @@ related: [f0016, f0008]
 
 # F0025: Build the Linux binaries with no OpenSSL
 
-**Status:** In Progress. Step 1, the build with no OpenSSL, is done.
+**Status:** In Progress. Step 1, the build with no OpenSSL, is done (PR #70).
 **Priority:** P3
 **Dependencies:** f0016
 

@@ -18,7 +18,7 @@ uid: 01a21f0e-67c1-7776-a8de-5027a09c8189
 
 # F0016: Release binaries and publish to crates.io
 
-**Status:** Done (2026-11-30). Steps 1 and 2 (PR #56, PR #57): 0.2.0 is released. PR #58 records the release. The owner tested `brew install`.
+**Status:** Done (2026-11-30, PR #72). Steps 1 and 2 (PR #56, PR #57): 0.2.0 is released. PR #58 records the release. The owner tested `brew install`.
 **Priority:** P3
 **Dependencies:** f0001, f0015
 

@@ -35,6 +35,8 @@ pub struct SiteArgs<'a> {
     pub content_threshold: Option<f64>,
     /// The result classes that give exit status 1.
     pub fail_on: &'a [FailClass],
+    /// The staging hosts of the link check (f0011).
+    pub staging_hosts: &'a [String],
     /// The options of the crawl of the old site (see `Project::cli_for`).
     pub old_options: &'a Cli,
     /// The options of the crawl of the new site.
@@ -91,6 +93,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
                 FailClass::New => Some(site::FailClass::New),
                 FailClass::Seo => Some(site::FailClass::Seo),
                 FailClass::Content => Some(site::FailClass::Content),
+                FailClass::Links => Some(site::FailClass::Links),
                 FailClass::None => None,
             })
             .collect(),
@@ -101,6 +104,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
         options,
     )
     .with_selectors(args.selectors.0.clone(), args.selectors.1.clone())
+    .with_staging_hosts(args.staging_hosts.iter().cloned())
     .on_notice(crawl::print_site_notice);
     if let Some(threshold) = args.content_threshold {
         check = check.with_content_threshold(threshold);
@@ -145,6 +149,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
                     site::FailClass::New => "new page".to_owned(),
                     site::FailClass::Seo => "SEO result".to_owned(),
                     site::FailClass::Content => "content result".to_owned(),
+                    site::FailClass::Links => "link result".to_owned(),
                     other => format!("{} result", other.name()),
                 };
                 entries(report.count(*class), &noun)

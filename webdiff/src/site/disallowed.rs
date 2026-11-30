@@ -52,7 +52,7 @@ impl<'a> Side<'a> {
     }
 
     /// True when the rules of `robots.txt` of the site disallow `url`.
-    fn disallows(&self, url: &Url) -> bool {
+    pub(super) fn disallows(&self, url: &Url) -> bool {
         self.robots
             .is_some_and(|(robots, user_agent)| !robots.allows(user_agent, &path(url)))
     }

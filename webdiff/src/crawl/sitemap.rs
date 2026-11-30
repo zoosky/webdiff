@@ -114,7 +114,7 @@ pub async fn listing(
         url: shown(url),
         reason,
     };
-    let (client, guard) = client(url, start, fetch, user).await.map_err(&fail)?;
+    let (client, guard) = client(url, start, fetch, user, true).await.map_err(&fail)?;
     let document = match file_with(&client, url).await.map_err(&fail)? {
         File::Text(text) => text,
         File::NotFound(status) => return Ok(Listing::NotFound(status)),
@@ -166,7 +166,7 @@ pub async fn robots(url: &Url, start: &Url, fetch: &Fetch, user: &RegexSet) -> R
         url: shown(url),
         reason,
     };
-    let (client, _guard) = client(url, start, fetch, user).await.map_err(&fail)?;
+    let (client, _guard) = client(url, start, fetch, user, true).await.map_err(&fail)?;
     file_with(&client, url).await.map_err(&fail)
 }
 
@@ -194,17 +194,20 @@ async fn file_with(client: &crate::Client, url: &Url) -> Result<File, String> {
 /// The client of the reader of a file of the site at `start`, with its
 /// guard. `start` is the URL that the user gave, which the guard trusts.
 /// `url`, the file, on an other origin passes the check of the guard as a
-/// redirect.
+/// redirect. With `follow`, the client follows the redirects that the guard
+/// permits. Without it, the client follows none, and the caller asks
+/// [`guard::Guard::check_redirect`] about each step (f0011).
 ///
 /// # Errors
 ///
 /// Returns the reason when the client cannot be built, or when the guard
 /// refuses `url`.
-async fn client(
+pub(crate) async fn client(
     url: &Url,
     start: &Url,
     fetch: &Fetch,
     user: &RegexSet,
+    follow: bool,
 ) -> Result<(crate::Client, guard::Guard), String> {
     let builder = ClientBuilder::new()
         .danger_accept_invalid_certs(fetch.accept_invalid_certs)
@@ -225,6 +228,11 @@ async fn client(
     if fetch.access.has_credentials() {
         guard.with_credentials();
     }
+    let builder = if follow {
+        builder
+    } else {
+        builder.redirect(reqwest::redirect::Policy::none())
+    };
     let client = builder.build().map_err(|error| error.to_string())?;
     guard.learn().await;
     if url.origin() != start.origin() {

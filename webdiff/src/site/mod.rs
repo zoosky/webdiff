@@ -1,5 +1,5 @@
 //! The comparison of an old site and a new site, for a migration check
-//! (f0004, f0009, f0023). The features `crawl` and `seo`, both on by
+//! (f0004, f0009, f0011, f0023). The features `crawl` and `seo`, both on by
 //! default, give this module.
 //!
 //! [`Check::run`] crawls the two sites at the same time, and compares:
@@ -11,6 +11,7 @@
 //!   site ([`crate::content`], with the feature `content`),
 //! - their `robots.txt` files and their sitemaps, and the missing and new
 //!   pages that a `robots.txt` explains ([`Disallowed`]).
+//! - the links and the assets of the new site ([`links`], f0011).
 //!
 //! The [`Report`] has the results, as JSON ([`Report::to_json`]) or as text
 //! ([`Report::text`]). With the feature `html`, it also gives the HTML report
@@ -44,7 +45,9 @@ mod files;
 #[cfg(feature = "html")]
 mod html;
 mod json;
+pub mod links;
 mod notice;
+mod report;
 pub mod seo;
 mod text;
 
@@ -55,7 +58,7 @@ use url::Url;
 
 use crate::Error;
 use crate::crawl::{self, Crawler};
-use crate::inventory::{Comparison, MapRule, Normalizer, TrailingSlash, compare};
+use crate::inventory::{MapRule, Normalizer, TrailingSlash, compare};
 use crate::utils::{shown, shown_text};
 pub use crawled::Crawled;
 use crawled::crawled;
@@ -65,6 +68,7 @@ pub use fail::FailClass;
 pub use html::{MAX_PAGE_PAIRS, MAX_TABLE_ROWS};
 pub use notice::Notice;
 use notice::Notify;
+pub use report::Report;
 pub use text::TEXT_LIST_LIMIT;
 
 /// A site of a comparison: its start URL, and the options of its crawl. Each
@@ -122,6 +126,8 @@ pub struct Check {
     options: Options,
     /// The callback of the notices.
     notify: Notify,
+    /// The staging hosts of the link check (f0011).
+    staging_hosts: Vec<String>,
     /// The settings of the content check (f0010).
     #[cfg(feature = "content")]
     content: ContentSettings,
@@ -165,9 +171,21 @@ impl Check {
             new,
             options,
             notify: Notify::default(),
+            staging_hosts: Vec::new(),
             #[cfg(feature = "content")]
             content: ContentSettings::default(),
         }
+    }
+
+    /// The staging hosts of the link check (f0011): a URL of the new site on
+    /// one of them gives `to_staging`. A value is a host, or a host and a
+    /// port, for example `staging.new.example:8443`. A value with no port
+    /// matches each port. The host of the new site does not count.
+    /// [`Check::run`] refuses a value with a scheme, a path, or no host, with
+    /// [`Error::StagingHost`].
+    pub fn with_staging_hosts(mut self, hosts: impl IntoIterator<Item = String>) -> Self {
+        self.staging_hosts = hosts.into_iter().collect();
+        self
     }
 
     /// The selectors of the main text of the pages of the old site and of
@@ -226,12 +244,15 @@ impl Check {
     /// would report each page of the other site as missing or new. With the
     /// feature `content`, returns [`Error::Threshold`] before a request when
     /// the threshold of [`Check::with_content_threshold`] is not from 0 to 1.
+    /// Returns [`Error::StagingHost`] before a request for a staging host of
+    /// [`Check::with_staging_hosts`] that is not valid.
     pub async fn run(self) -> Result<Report, Error> {
         let Self {
             old,
             new,
             options,
             notify,
+            staging_hosts,
             #[cfg(feature = "content")]
                 content: settings,
         } = self;
@@ -241,6 +262,12 @@ impl Check {
                     url: shown_text(site.start.as_str()),
                 });
             }
+        }
+        for value in &staging_hosts {
+            links::staging_host(value).map_err(|reason| Error::StagingHost {
+                value: value.clone(),
+                reason,
+            })?;
         }
         #[cfg(feature = "content")]
         if !(0.0..=1.0).contains(&settings.threshold) {
@@ -254,7 +281,7 @@ impl Check {
                 .with_metadata()
                 .on_notice(move |notice| notify.send(Notice::Crawl(notice.clone()))))
         };
-        let (old_crawler, new_crawler) = (prepare(&old)?, prepare(&new)?);
+        let (old_crawler, new_crawler) = (prepare(&old)?, prepare(&new)?.with_links());
         #[cfg(feature = "content")]
         let (old_crawler, new_crawler) = (
             old_crawler.with_content(settings.old.clone()),
@@ -269,6 +296,8 @@ impl Check {
             std::mem::take(&mut old_crawl.content),
             std::mem::take(&mut new_crawl.content),
         );
+        // The links and the assets only for the link check.
+        let references = std::mem::take(&mut new_crawl.references);
         let old_site = crawled(&old, old_crawl)?;
         let new_site = crawled(&new, new_crawl)?;
 
@@ -305,13 +334,26 @@ impl Check {
                 &notify
             )
         );
+        let new_side = disallowed::Side::of(&new, &new_site, new_files.robots.as_ref());
         let disallowed = Disallowed::new(
             &disallowed::Side::of(&old, &old_site, old_files.robots.as_ref()),
-            &disallowed::Side::of(&new, &new_site, new_files.robots.as_ref()),
+            &new_side,
             &comparison,
             &options.rules,
             &normalizer,
         );
+        let links = links::check(
+            &links::Input {
+                old: &old_site,
+                new: &new_side,
+                site: &new,
+                references: &references,
+                staging_hosts: &staging_hosts,
+                normalizer: &normalizer,
+            },
+            &notify,
+        )
+        .await;
         seo.problems.extend(files::problems(
             &files::Side {
                 files: &old_files,
@@ -356,6 +398,7 @@ impl Check {
             comparison,
             disallowed,
             seo,
+            links,
             #[cfg(feature = "content")]
             content,
             rules: options.rules,
@@ -375,116 +418,5 @@ impl Check {
             .filter(|class| report.count(*class) > 0)
             .collect();
         Ok(report)
-    }
-}
-
-/// The results of a comparison of two sites. Its `Debug` form gives the
-/// sites and the counts, with no password.
-pub struct Report {
-    /// The old site.
-    old: Crawled,
-    /// The new site.
-    new: Crawled,
-    /// The inventory comparison.
-    comparison: Comparison,
-    /// The missing pages and the new pages that `robots.txt` explains.
-    disallowed: Disallowed,
-    /// The SEO results.
-    seo: seo::Results,
-    /// The content results (f0010).
-    #[cfg(feature = "content")]
-    content: content::Results,
-    /// The mapping rules.
-    rules: Vec<MapRule>,
-    /// The rule for a trailing slash.
-    trailing_slash: TrailingSlash,
-    /// The classes of [`Options::fail_on`], each one time.
-    fail_on: Vec<FailClass>,
-    /// The classes of `fail_on` with an entry.
-    failing: Vec<FailClass>,
-}
-
-impl fmt::Debug for Report {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Report")
-            .field("old", &self.old)
-            .field("new", &self.new)
-            .field("matched", &self.comparison.matched.len())
-            .field("missing", &self.comparison.missing.len())
-            .field("new_pages", &self.comparison.new.len())
-            .field("seo", &self.seo.count())
-            .field("failing", &self.failing)
-            .finish_non_exhaustive()
-    }
-}
-
-impl Report {
-    /// The old site.
-    pub fn old_site(&self) -> &Crawled {
-        &self.old
-    }
-
-    /// The new site.
-    pub fn new_site(&self) -> &Crawled {
-        &self.new
-    }
-
-    /// The comparison of the page inventories.
-    pub fn comparison(&self) -> &Comparison {
-        &self.comparison
-    }
-
-    /// The missing pages and the new pages that `robots.txt` explains
-    /// (f0022). They still count for their class.
-    pub fn robots_disallowed(&self) -> &Disallowed {
-        &self.disallowed
-    }
-
-    /// The SEO results: the differences of the page pairs, and the problems
-    /// of the new site.
-    pub fn seo(&self) -> &seo::Results {
-        &self.seo
-    }
-
-    /// The content results: the page pairs whose text differs, and the
-    /// pages of the new site with mojibake (f0010).
-    #[cfg(feature = "content")]
-    pub fn content(&self) -> &content::Results {
-        &self.content
-    }
-
-    /// The number of entries of `class`.
-    pub fn count(&self, class: FailClass) -> usize {
-        match class {
-            FailClass::Missing => self.comparison.missing.len(),
-            FailClass::New => self.comparison.new.len(),
-            FailClass::Seo => self.seo.count(),
-            #[cfg(feature = "content")]
-            FailClass::Content => self.content.count(),
-        }
-    }
-
-    /// The classes of [`Options::fail_on`] that have an entry, in their
-    /// order.
-    pub fn failing(&self) -> &[FailClass] {
-        &self.failing
-    }
-
-    /// True when a class of [`Options::fail_on`] has an entry.
-    pub fn failed(&self) -> bool {
-        !self.failing.is_empty()
-    }
-
-    /// The report as pretty JSON, with a final newline. `cli/README.md`
-    /// describes the schema. Each URL hides its password.
-    pub fn to_json(&self) -> String {
-        json::json(self)
-    }
-
-    /// The text summary: a header line, the notes about the crawls, one line
-    /// for each of the first [`TEXT_LIST_LIMIT`] entries of each class, and
-    /// the counts. Each URL hides its password.
-    pub fn text(&self) -> String {
-        text::text(self)
     }
 }

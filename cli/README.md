@@ -31,7 +31,7 @@ page on an other host, for example the target of a link that redirects to anothe
 comparison. The output says how many of these pages the comparison ignores.
 
 The text output (`--format text`, the default) has one line for each missing page, each new page, each SEO
-result, and each content result, and the counts. It lists the first 20 entries of each class, and says how many other entries
+result, each content result, and each link result, and the counts. It lists the first 20 entries of each class, and says how many other entries
 there are:
 
 ```text
@@ -40,7 +40,8 @@ missing  https://www.old.example/team.html -> https://www.new.example/team.html 
 new      https://www.new.example/blog/
 seo      https://www.old.example/about.html -> https://www.new.example/about.html: title changed from "About us" to "About Example Shop"
 content  https://www.old.example/about.html -> https://www.new.example/about.html: the text changed, score 0.81 (1 removed line)
-Matched: 8. Missing: 1. New: 1. SEO: 1. Content: 1.
+links    broken asset https://www.new.example/missing.js (HTTP 404) on https://www.new.example/about.html
+Matched: 8. Missing: 1. New: 1. SEO: 1. Content: 1. Links: 1.
 ```
 
 `--format json` writes the full JSON report (see [JSON report](#json-report)). `--format html` writes the
@@ -171,6 +172,45 @@ text, never as HTML. Each section shows at most 500 page pairs, and the JSON rep
 `--content-diff` and `--output` must name two files. A path that is a directory is an error before the
 crawl.
 
+### Links and assets
+
+`webdiff site` also checks the links and the assets of the new site (f0011). The crawl of the new site
+reads the links (`a` and `area`) and the assets (images, scripts, style sheets, icons, media files, frames,
+and objects) of each page. Each URL with a problem gets one result, with the pages where it occurs:
+
+| Result | Meaning | Counts for `--fail-on links` |
+|--------|---------|------------------------------|
+| `broken` | A URL on the new site with a 4xx or 5xx status, or no response | yes |
+| `to_old_host` | A URL on the host of the old site | yes |
+| `to_staging` | A URL on a host of `--staging-host` | yes |
+| `mixed_content` | An `http://` asset on an `https://` page | yes |
+| `redirected` | A URL on the new site that goes through a redirect | no, it is information only |
+
+```text
+links    broken asset https://www.new.example/missing.js (HTTP 404) on https://www.new.example/about.html
+links    to_old_host link https://www.old.example/legal.html on https://www.new.example/legal.html and 2 other pages
+links    redirected link https://www.new.example/old-contact.html (redirects to https://www.new.example/contact.html) on https://www.new.example/about.html
+```
+
+- The status of a link comes from the crawl. The crawl does not request the assets. So the check sends one
+  `HEAD` request for each asset on the new site, with the delay, the concurrency, and the credentials of the
+  crawl. A server that refuses `HEAD` with 405 or 501 gets a `GET`.
+- The check also requests a link in the scope of the crawl that the crawl did not request, for example a
+  PDF file.
+- The check sends no request to an other host, and none that `robots.txt` or `--exclude` disallow. A link
+  outside `--include` or `--depth`, or after the page limit, gets no request. The report counts these URLs
+  as `unchecked`.
+- The check follows a redirect only on the origin of the new site. A redirect to an other origin, or to a
+  URL of `--exclude`, gives `redirected` with its target, and no request to it.
+- `to_old_host` compares the host, with no port. When the old site and the new site have the same host,
+  no URL is on the old host.
+- `--staging-host <HOST>` names a staging host, for example `staging.new.example`, or
+  `staging.new.example:8443` for one port only. Give the option one time for each host. A value with a
+  scheme, a path, or no host is an error before the crawl. The host of the new site never counts, so a check
+  of the staging site itself has no `to_staging` result.
+
+`links` is not in the default `--fail-on missing`. Add it with `--fail-on missing,links`.
+
 ### Mapping rules
 
 A rule has the form `FROM=TO`. The first `=` separates FROM and TO. Give `--map` one time for each rule:
@@ -208,7 +248,7 @@ Before the comparison, webdiff gives each URL a normal form:
 | 2 | The run failed: an invalid argument, or a site with no reachable page |
 
 `--fail-on` names the result classes that give exit status 1, separated by commas: `missing`, `new`,
-`seo`, and `content`. The default is `missing`. `--fail-on none` gives exit status 0 for each complete comparison. With exit
+`seo`, `content`, and `links`. The default is `missing`. `--fail-on none` gives exit status 0 for each complete comparison. With exit
 status 1, a line on stderr names the classes and their counts:
 
 ```text
@@ -234,7 +274,7 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `command` | `site` |
 | `sites.old`, `sites.new` | `start` (the start URL, in the normal form of the URL parser), `origin` (where the crawl landed), `pages`, `other_hosts` (the crawled URLs on other hosts, which the comparison ignores), `limit` (the page limit of its crawl, or `null`), `limit_reached` (`true` when the crawl stopped at `--limit`), and `robots_disallowed` (the number of links that the crawl found and did not follow, because `robots.txt` of the site disallowed them) |
 | `options` | `rules` (the mapping rules in the form `FROM=TO`, in order), `trailing_slash` (`ignore` or `keep`), and `limit` (the page limit of both crawls, or `null` when there is none or when each site has its own limit) |
-| `summary` | The counts `matched`, `missing`, `new`, `seo`, and `content` (the `changed` pairs, and the pages with mojibake that their old page does not have) |
+| `summary` | The counts `matched`, `missing`, `new`, `seo`, `content` (the `changed` pairs, and the pages with mojibake that their old page does not have), and `links` (the link results that count for `--fail-on links`) |
 | `fail_on` | The classes of `--fail-on`. `--fail-on none` gives `[]` |
 | `failed` | `true` when the exit status is 1 |
 | `results.matched` | `old`, `new` (the URL on the new site that matched the expected URL), and `redirect` (the final URL when `new` redirects, else `null`) |
@@ -245,6 +285,8 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `results.content.changed`, `results.content.edited` | The pairs whose words differ, by score: `old`, `new`, `score` (from 0 to 1), `old_source` and `new_source` (`main` or `body`), `truncated` (`true` when a text was longer than 512 KiB), and `diff` |
 | `diff` of a pair | `truncated` (`true` when the diff had more than 200 lines), and `hunks`: lists of lines, each with `kind` (`same`, `removed`, or `added`), `old_line` and `new_line` (from 1, or `null`), and `spans`. A span has `text` and `changed` (`true` for removed or added text) |
 | `results.content.mojibake` | The pages of the new site with mojibake: `url`, `on_old_page` (`true` when each finding is also on an old page of the page), and `findings`. A finding has `kind` (`encoding` or `replacement`), `line`, `text` (the broken text), `repaired` (or `null`), and `before` and `after` (the context) |
+| `results.links` | `internal` (the distinct URLs on the new site that its pages refer to), `requested` (the requests of the link check), `unchecked` (the URLs on the new site with no status), and `problems` |
+| `results.links.problems` | The URLs with a problem, by result, then by URL: `result` (`broken`, `to_old_host`, `to_staging`, `mixed_content`, or `redirected`), `kind` (`link` or `asset`), `url`, `status` (the HTTP status of a `broken` URL, or `null`), `detail` (the URL after the redirects, for `redirected` and for a `broken` URL that redirects, or the reason of a request with no response, or `null`), and `pages` (the pages of the new site where the URL occurs) |
 | `results.seo.checks` | The problems of the new site: `check` (`canonical_other_host`, `noindex`, `duplicate_title`, `robots_disallow`, `sitemap_missing`, `sitemap_broken`, or `no_sitemap`), `pages` (URLs of the new site), and `detail` (the canonical link, the meta robots value, the title, the rule of `robots.txt`, the old URL of `sitemap_missing`, or the HTTP status) |
 
 The lists are sorted by URL. Each URL hides its password (`***`), as in the text output.
@@ -553,7 +595,7 @@ redirects:
 | `map` | The mapping rules, in order. Each rule has `prefix` or `regex`, and `to`. A regular expression starts with `^` |
 | `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` and `include` (lists of regular expressions), `accept_invalid_certs`, `concurrency`, `user_agent`, `ignore_robots`, `from_sitemap`, `headers` (a mapping of names to values), `cookie` (a list), and `resolve` (a list), as the global options. A value of `headers` or `cookie` can have a placeholder `${NAME}` |
 | `content` | `threshold`: the score below which a page pair is `changed`, from 0 to 1. The default is 0.95 |
-| `site` | `strict_trailing_slash`, `format`, `output`, `content_diff`, and `fail_on`, as the options of `site`. A path of `output` and `content_diff` is relative to the directory of the project file, and it must stay in it |
+| `site` | `strict_trailing_slash`, `format`, `output`, `content_diff`, `fail_on`, and `staging_hosts` (a list, as `--staging-host`), as the options of `site`. A path of `output` and `content_diff` is relative to the directory of the project file, and it must stay in it |
 | `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. A `host` on the origin of `sites.new` gets its `basic_auth` |
 
 The `crawl` section of a site, for example `sites.old.crawl`, overrides the `crawl` section for that site, key

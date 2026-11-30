@@ -27,6 +27,10 @@ agree.
 | Other markup, same text | `/de/produkte/`: `main`, `h1`, `p` | `/de/products/`: more wrappers, classes, and a `span`, with the same text |
 | Broken link | none | `/news/2024.html` links to `/news/2023.html`, which gives 404 |
 | Link to the old host | none | `/legal.html` links to `http://old.example/legal.html` |
+| Broken asset | none | `/about.html` loads `/missing.js`, which gives 404. Its style sheet `/style.css` exists |
+| Redirected link | none | `/about.html` links to `/old-contact.html`, which redirects to `/contact.html` with 302 |
+| Link to a staging host | none | `/about.html` links to `http://staging.new.example/about.html` |
+| Mixed content | none | `/about.html` loads the image `http://cdn.example/logo.png`. Over HTTPS (`Options { tls: true, .. }`), this is mixed content |
 | Mojibake | `/faq.html`: "Größe" | `/faq.html`: "GrÃ¶ÃŸe" |
 | Changed meta description | `/about.html`: "About us" | `/about.html`: "About Example Shop" |
 | Missing meta description | `/contact.html`: "Contact" | `/contact.html`: none |
@@ -44,7 +48,12 @@ mapping of the old URLs (f0009): the canonical links to the page itself, the
 
 The link to the old host uses the fixed name `old.example`, because the port
 of the site-a server is random. A check that looks for links to the old host
-must name `old.example` as that host.
+must name `old.example` as that host: the link check (f0011) of a test starts
+site-a as `http://old.example:PORT/` with `--resolve`. The links of
+`/about.html` to the staging host and to `cdn.example` are on other hosts, so
+the link check sends them no request. The links and the assets of
+`/about.html` are outside its `main` element, so the text of the page stays
+the same.
 
 Both sites have the same `robots.txt` (it disallows `/private/`, and the index
 page links to `/private/`), and a `sitemap.xml` with their own pages.

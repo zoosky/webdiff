@@ -77,6 +77,16 @@ pub enum Error {
         /// The threshold that the caller gave.
         value: f64,
     },
+    /// A staging host of the link check is not a host, or a host and a port
+    /// (see [`site::Check::with_staging_hosts`](crate::site::Check::with_staging_hosts)).
+    #[cfg(all(feature = "crawl", feature = "seo"))]
+    #[error("the staging host `{value}` is not valid: {reason}")]
+    StagingHost {
+        /// The value that the caller gave.
+        value: String,
+        /// The reason.
+        reason: &'static str,
+    },
     /// A template of an HTML page does not render (see
     /// [`site::Report::content_html`](crate::site::Report::content_html)).
     /// This is a defect of webdiff, not of the sites.

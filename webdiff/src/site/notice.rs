@@ -22,6 +22,15 @@ pub enum Notice {
         /// The reason.
         reason: String,
     },
+    /// The link check cannot send its requests, so the assets of the new
+    /// site get no status (f0011).
+    #[error("the links and the assets of {url} cannot be checked: {reason}")]
+    LinksUnchecked {
+        /// The start URL of the site, with its password hidden.
+        url: String,
+        /// The reason.
+        reason: String,
+    },
     /// `robots.txt` gives a 5xx status. RFC 9309 takes this as a disallow
     /// of each path.
     #[error("{url} gives HTTP {status}. RFC 9309 takes this as a disallow of each path")]

@@ -56,9 +56,9 @@ async fn the_check_compares_the_fixture_sites() {
     let text = report.text();
     assert!(text.starts_with("Compared "), "{text}");
     #[cfg(feature = "content")]
-    let summary = "Matched: 7. Missing: 1. New: 1. SEO: 11. Content: 7.\n";
+    let summary = "Matched: 7. Missing: 1. New: 1. SEO: 11. Content: 7. Links: 2.\n";
     #[cfg(not(feature = "content"))]
-    let summary = "Matched: 7. Missing: 1. New: 1. SEO: 11.\n";
+    let summary = "Matched: 7. Missing: 1. New: 1. SEO: 11. Links: 2.\n";
     assert!(text.ends_with(summary), "{text}");
     // Each start page links to /private/, which robots.txt disallows. So
     // each crawl gives one notice, and the files give none.

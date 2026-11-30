@@ -99,6 +99,9 @@ pub struct Crawler {
     /// True when the crawl reads the SEO metadata of each page.
     #[cfg(feature = "seo")]
     metadata: bool,
+    /// True when the crawl reads the links and the assets of each page.
+    #[cfg(feature = "seo")]
+    links: bool,
     /// The selectors of the main text of each page, or `None` when the crawl
     /// does not read the text.
     #[cfg(feature = "content")]
@@ -136,6 +139,15 @@ impl Crawler {
     #[cfg(feature = "seo")]
     pub fn with_metadata(mut self) -> Self {
         self.metadata = true;
+        self
+    }
+
+    /// Makes the crawl read the links and the assets of each HTML page with
+    /// a 2xx status, from the HTML that it has already, with no extra
+    /// request (f0011). They are in [`Crawl::references`].
+    #[cfg(feature = "seo")]
+    pub fn with_links(mut self) -> Self {
+        self.links = true;
         self
     }
 
@@ -291,6 +303,8 @@ impl Crawler {
             credentials: access.has_credentials(),
             #[cfg(feature = "seo")]
             metadata: false,
+            #[cfg(feature = "seo")]
+            links: false,
             #[cfg(feature = "content")]
             content: None,
             notify: Notify::default(),
@@ -320,6 +334,8 @@ impl Crawler {
             credentials,
             #[cfg(feature = "seo")]
             metadata,
+            #[cfg(feature = "seo")]
+            links,
             #[cfg(feature = "content")]
             content,
             notify,
@@ -354,6 +370,8 @@ impl Crawler {
                 let readers = page::Readers {
                     #[cfg(feature = "seo")]
                     metadata,
+                    #[cfg(feature = "seo")]
+                    links,
                     #[cfg(feature = "content")]
                     selectors: content.as_ref(),
                     _selectors: std::marker::PhantomData,
@@ -376,6 +394,10 @@ impl Crawler {
                 #[cfg(feature = "seo")]
                 if let Some(fields) = read.metadata {
                     crawl.metadata.insert(location.clone(), fields);
+                }
+                #[cfg(feature = "seo")]
+                if let Some(references) = read.references {
+                    crawl.references.insert(location.clone(), references);
                 }
                 #[cfg(feature = "content")]
                 if let Some(text) = read.text {

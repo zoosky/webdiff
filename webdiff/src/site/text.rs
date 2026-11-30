@@ -57,6 +57,7 @@ pub(super) fn text(report: &Report) -> String {
     }
     more(&mut out, comparison.new.len(), "new page");
     super::seo::text(&mut out, &report.seo);
+    super::links::text(&mut out, &report.links);
     #[cfg(feature = "content")]
     super::content::text(&mut out, &report.content);
     let _ = write!(
@@ -69,6 +70,7 @@ pub(super) fn text(report: &Report) -> String {
     );
     #[cfg(feature = "content")]
     let _ = write!(out, " Content: {}.", report.content.count());
+    let _ = write!(out, " Links: {}.", report.links.count());
     out.push('\n');
     out
 }

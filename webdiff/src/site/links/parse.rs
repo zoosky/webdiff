@@ -197,12 +197,7 @@ impl LinkParser {
         for (value, kind, srcset) in raw.values {
             let value = decode_attribute(&value);
             let values: Vec<&str> = if srcset {
-                // A candidate is a URL, and an optional descriptor such as
-                // `2x` or `640w`.
-                value
-                    .split(',')
-                    .filter_map(|candidate| candidate.split_ascii_whitespace().next())
-                    .collect()
+                srcset_urls(&value)
             } else {
                 vec![value.trim()]
             };
@@ -222,6 +217,51 @@ impl LinkParser {
         }
         References { references }
     }
+}
+
+/// The URLs of the `srcset` value `value`, as the HTML standard reads them.
+/// A candidate is a URL up to white space, with its trailing commas removed,
+/// and then optional descriptors such as `2x` or `640w`, up to a comma. A URL
+/// can contain a comma, for example `data:image/gif;base64,R0lG` or
+/// `/upload/w_300,h_200/a.jpg`. A comma in parentheses of a descriptor does
+/// not end it.
+fn srcset_urls(value: &str) -> Vec<&str> {
+    let is_space = |c: char| c.is_ascii_whitespace();
+    let mut urls = Vec::new();
+    let mut rest = value;
+    loop {
+        rest = rest.trim_start_matches(|c: char| is_space(c) || c == ',');
+        if rest.is_empty() {
+            break;
+        }
+        let end = rest.find(is_space).unwrap_or(rest.len());
+        let (url, after) = rest.split_at(end);
+        let trimmed = url.trim_end_matches(',');
+        if !trimmed.is_empty() {
+            urls.push(trimmed);
+        }
+        rest = after;
+        if trimmed.len() < url.len() {
+            // A URL that ends with a comma has no descriptors.
+            continue;
+        }
+        // Skip the descriptors, up to a comma outside parentheses.
+        let mut depth = 0_u32;
+        let mut stop = rest.len();
+        for (index, c) in rest.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                ',' if depth == 0 => {
+                    stop = index + 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        rest = &rest[stop..];
+    }
+    urls
 }
 
 #[cfg(test)]
@@ -276,6 +316,26 @@ mod tests {
                 link("https://www.example.com/area.html"),
             ]
         );
+    }
+
+    #[test]
+    fn a_srcset_url_can_contain_a_comma() {
+        assert_eq!(
+            srcset_urls(
+                "data:image/gif;base64,R0lGOD,lh 1x, /upload/w_300,h_200/a.jpg 300w,/b.jpg,/c.jpg 2x (a, b),  /d.jpg"
+            ),
+            // With no white space after its comma, `/b.jpg,/c.jpg` is one
+            // URL, as in a browser.
+            [
+                "data:image/gif;base64,R0lGOD,lh",
+                "/upload/w_300,h_200/a.jpg",
+                "/b.jpg,/c.jpg",
+                "/d.jpg"
+            ]
+        );
+        // A data URL does not count, and gives no other piece.
+        let found = parse(r#"<img srcset="data:image/gif;base64,R0lGODlhAQABAIAAAP,AAAA 1x">"#);
+        assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]

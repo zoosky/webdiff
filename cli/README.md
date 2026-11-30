@@ -192,7 +192,7 @@ links    to_old_host link https://www.old.example/legal.html on https://www.new.
 links    redirected link https://www.new.example/old-contact.html (redirects to https://www.new.example/contact.html) on https://www.new.example/about.html
 ```
 
-- The status of a link comes from the crawl. The crawl does not request the assets, so the check sends one
+- The status of a link comes from the crawl. The crawl does not request the assets. So the check sends one
   `HEAD` request for each asset on the new site, with the delay, the concurrency, and the credentials of the
   crawl. A server that refuses `HEAD` with 405 or 501 gets a `GET`.
 - The check also requests a link in the scope of the crawl that the crawl did not request, for example a
@@ -200,11 +200,14 @@ links    redirected link https://www.new.example/old-contact.html (redirects to 
 - The check sends no request to an other host, and none that `robots.txt` or `--exclude` disallow. A link
   outside `--include` or `--depth`, or after the page limit, gets no request. The report counts these URLs
   as `unchecked`.
+- The check follows a redirect only on the origin of the new site. A redirect to an other origin, or to a
+  URL of `--exclude`, gives `redirected` with its target, and no request to it.
 - `to_old_host` compares the host, with no port. When the old site and the new site have the same host,
   no URL is on the old host.
 - `--staging-host <HOST>` names a staging host, for example `staging.new.example`, or
-  `staging.new.example:8443` for one port only. Give the option one time for each host. The host of the new
-  site never counts, so a check of the staging site itself has no `to_staging` result.
+  `staging.new.example:8443` for one port only. Give the option one time for each host. A value with a
+  scheme, a path, or no host is an error before the crawl. The host of the new site never counts, so a check
+  of the staging site itself has no `to_staging` result.
 
 `links` is not in the default `--fail-on missing`. Add it with `--fail-on missing,links`.
 
@@ -283,7 +286,7 @@ new version. A new field does not. `cli/tests/data/site-report.json` is a comple
 | `diff` of a pair | `truncated` (`true` when the diff had more than 200 lines), and `hunks`: lists of lines, each with `kind` (`same`, `removed`, or `added`), `old_line` and `new_line` (from 1, or `null`), and `spans`. A span has `text` and `changed` (`true` for removed or added text) |
 | `results.content.mojibake` | The pages of the new site with mojibake: `url`, `on_old_page` (`true` when each finding is also on an old page of the page), and `findings`. A finding has `kind` (`encoding` or `replacement`), `line`, `text` (the broken text), `repaired` (or `null`), and `before` and `after` (the context) |
 | `results.links` | `internal` (the distinct URLs on the new site that its pages refer to), `requested` (the requests of the link check), `unchecked` (the URLs on the new site with no status), and `problems` |
-| `results.links.problems` | The URLs with a problem, by result, then by URL: `result` (`broken`, `to_old_host`, `to_staging`, `mixed_content`, or `redirected`), `kind` (`link` or `asset`), `url`, `status` (the HTTP status of a `broken` URL, or `null`), `detail` (the final URL of a redirect, the reason of a request with no response, or `null`), and `pages` (the pages of the new site where the URL occurs) |
+| `results.links.problems` | The URLs with a problem, by result, then by URL: `result` (`broken`, `to_old_host`, `to_staging`, `mixed_content`, or `redirected`), `kind` (`link` or `asset`), `url`, `status` (the HTTP status of a `broken` URL, or `null`), `detail` (the URL after the redirects, for `redirected` and for a `broken` URL that redirects, or the reason of a request with no response, or `null`), and `pages` (the pages of the new site where the URL occurs) |
 | `results.seo.checks` | The problems of the new site: `check` (`canonical_other_host`, `noindex`, `duplicate_title`, `robots_disallow`, `sitemap_missing`, `sitemap_broken`, or `no_sitemap`), `pages` (URLs of the new site), and `detail` (the canonical link, the meta robots value, the title, the rule of `robots.txt`, the old URL of `sitemap_missing`, or the HTTP status) |
 
 The lists are sorted by URL. Each URL hides its password (`***`), as in the text output.

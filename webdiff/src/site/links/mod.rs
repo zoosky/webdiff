@@ -82,12 +82,15 @@ pub struct Problem {
     pub result: LinkResult,
     /// The URL, with no fragment.
     pub url: Url,
-    /// A link or an asset.
+    /// [`Kind::Asset`] when a page loads the URL as an asset, else
+    /// [`Kind::Link`]. Each URL has one problem of each result.
     pub kind: Kind,
     /// The HTTP status of a `broken` URL, or `None` with no response.
     pub status: Option<u16>,
-    /// The final URL of a redirect, or the reason of a request with no
-    /// response.
+    /// The URL after the redirects, for a `redirected` URL and for a
+    /// `broken` URL that redirects, or the reason of a request with no
+    /// response. The check follows no redirect to an other origin, so the
+    /// URL of a `redirected` result can be on an other host.
     pub detail: Option<String>,
     /// The pages of the new site where the URL occurs, sorted.
     pub pages: Vec<Url>,
@@ -137,12 +140,36 @@ pub(super) struct Input<'a> {
 
 /// The status of a URL on the new site.
 enum Status {
-    /// The final status, and the final URL when a redirect changed it.
+    /// The final status, and the URL where the redirects stopped when a
+    /// redirect changed it.
     Known(u16, Option<Url>),
     /// No response, with the reason.
     Failed(String),
-    /// No request: `robots.txt`, `--exclude`, or the limit.
-    Unchecked,
+}
+
+/// One URL that the pages of the new site refer to.
+#[derive(Default)]
+struct Target {
+    /// The pages where the URL is a link.
+    links: BTreeSet<Url>,
+    /// The pages where the URL is an asset.
+    assets: BTreeSet<Url>,
+}
+
+impl Target {
+    /// [`Kind::Asset`] when a page loads the URL as an asset.
+    fn kind(&self) -> Kind {
+        if self.assets.is_empty() {
+            Kind::Link
+        } else {
+            Kind::Asset
+        }
+    }
+
+    /// Each page where the URL occurs, sorted.
+    fn pages(&self) -> Vec<Url> {
+        self.links.union(&self.assets).cloned().collect()
+    }
 }
 
 /// Checks the links and the assets of the new site. A request that the
@@ -150,65 +177,79 @@ enum Status {
 pub(super) async fn check(input: &Input<'_>, notify: &Notify) -> Results {
     let new = input.new.crawled;
     let origin = new.inventory.origin();
-    // Each URL with its kind, and the pages where it occurs.
-    let mut targets: BTreeMap<(Url, Kind), BTreeSet<Url>> = BTreeMap::new();
+    let mut targets: BTreeMap<Url, Target> = BTreeMap::new();
     for (page, references) in input.references {
         if page.origin() != origin.origin() {
             continue;
         }
         for reference in &references.references {
-            targets
-                .entry((reference.url.clone(), reference.kind))
-                .or_default()
-                .insert(page.clone());
+            let target = targets.entry(reference.url.clone()).or_default();
+            match reference.kind {
+                Kind::Link => target.links.insert(page.clone()),
+                Kind::Asset => target.assets.insert(page.clone()),
+            };
         }
     }
 
     let mut results = Results::default();
     let mut problems = Vec::new();
     let hosts = Hosts::new(input);
-    for ((url, kind), pages) in &targets {
-        let pages: Vec<Url> = pages.iter().cloned().collect();
-        let mut add = |result, status, detail, pages: Vec<Url>| {
-            problems.push(Problem {
-                result,
-                url: url.clone(),
-                kind: *kind,
-                status,
-                detail,
-                pages,
-            });
-        };
+    let problem = |result, url: &Url, target: &Target, status, detail, pages| Problem {
+        result,
+        url: url.clone(),
+        kind: target.kind(),
+        status,
+        detail,
+        pages,
+    };
+    for (url, target) in &targets {
         if hosts.is_old(url) {
-            add(LinkResult::ToOldHost, None, None, pages.clone());
+            problems.push(problem(
+                LinkResult::ToOldHost,
+                url,
+                target,
+                None,
+                None,
+                target.pages(),
+            ));
         }
         if hosts.is_staging(url) {
-            add(LinkResult::ToStaging, None, None, pages.clone());
+            problems.push(problem(
+                LinkResult::ToStaging,
+                url,
+                target,
+                None,
+                None,
+                target.pages(),
+            ));
         }
-        if *kind == Kind::Asset && url.scheme() == "http" {
-            let secure: Vec<Url> = pages
+        if url.scheme() == "http" {
+            let secure: Vec<Url> = target
+                .assets
                 .iter()
                 .filter(|page| page.scheme() == "https")
                 .cloned()
                 .collect();
             if !secure.is_empty() {
-                add(LinkResult::MixedContent, None, None, secure);
+                problems.push(problem(
+                    LinkResult::MixedContent,
+                    url,
+                    target,
+                    None,
+                    None,
+                    secure,
+                ));
             }
         }
     }
 
     // The status of each URL on the new site: from the crawl, or from a
     // request.
-    let internal: BTreeSet<(Url, Kind)> = targets
-        .keys()
-        .filter(|(url, _)| url.origin() == origin.origin())
-        .cloned()
-        .collect();
-    results.internal = internal
+    let internal: Vec<(&Url, &Target)> = targets
         .iter()
-        .map(|(url, _)| url)
-        .collect::<HashSet<_>>()
-        .len();
+        .filter(|(url, _)| url.origin() == origin.origin())
+        .collect();
+    results.internal = internal.len();
     let crawled = Crawl::new(new, input.normalizer);
     let scope = Scope::new(&input.site.options);
     let blocked: HashSet<String> = new
@@ -218,60 +259,48 @@ pub(super) async fn check(input: &Input<'_>, notify: &Notify) -> Results {
         .collect();
     let mut statuses: HashMap<Url, Status> = HashMap::new();
     let mut requests: Vec<Url> = Vec::new();
-    for (url, kind) in &internal {
-        if statuses.contains_key(url) {
-            continue;
-        }
+    for (url, target) in &internal {
         if let Some(status) = crawled.status(url) {
-            statuses.insert(url.clone(), status);
+            statuses.insert((*url).clone(), status);
             continue;
         }
         // The crawl requests no link outside its scope, so the check does
         // not either. The crawl requests no asset, so only `--exclude` and
         // `robots.txt` apply to an asset.
-        let skip = blocked.contains(&input.normalizer.key(url))
-            || input.new.disallows(url)
-            || scope.exclude.is_match(url.as_str())
-            || (*kind == Kind::Link && (new.limit_reached.is_some() || !scope.includes(url)));
-        if skip {
-            statuses.insert(url.clone(), Status::Unchecked);
-        } else if !requests.contains(url) {
-            requests.push(url.clone());
+        let allowed = !blocked.contains(&input.normalizer.key(url))
+            && !input.new.disallows(url)
+            && !scope.exclude.is_match(url.as_str());
+        let link = !target.links.is_empty() && new.limit_reached.is_none() && scope.includes(url);
+        if allowed && (!target.assets.is_empty() || link) {
+            requests.push((*url).clone());
         }
     }
-    results.requested = requests.len();
-    for (url, status) in fetch::statuses(requests, input.site, origin, notify).await {
-        statuses.insert(url, status);
-    }
+    let fetched = fetch::statuses(requests, input.site, origin, notify).await;
+    results.requested = fetched.len();
+    statuses.extend(fetched);
 
-    for (url, kind) in &internal {
-        let pages: Vec<Url> = targets[&(url.clone(), *kind)].iter().cloned().collect();
-        let (result, status, detail) = match statuses.get(url) {
+    for (url, target) in &internal {
+        let (result, status, detail) = match statuses.get(*url) {
             Some(Status::Known(status @ 400..=599, redirect)) => (
                 LinkResult::Broken,
                 Some(*status),
-                redirect.as_ref().map(|url| format!("redirects to {url}")),
+                redirect.as_ref().map(ToString::to_string),
             ),
             Some(Status::Known(_, Some(redirect))) => {
                 (LinkResult::Redirected, None, Some(redirect.to_string()))
             }
             Some(Status::Failed(reason)) => (LinkResult::Broken, None, Some(reason.clone())),
-            Some(Status::Unchecked) => {
+            Some(Status::Known(_, None)) => continue,
+            // `robots.txt`, the scope, the limit, or a client that cannot
+            // be built stopped the request.
+            None => {
                 results.unchecked += 1;
                 continue;
             }
-            Some(Status::Known(..)) | None => continue,
         };
-        problems.push(Problem {
-            result,
-            url: url.clone(),
-            kind: *kind,
-            status,
-            detail,
-            pages,
-        });
+        problems.push(problem(result, url, target, status, detail, target.pages()));
     }
-    problems.sort_by(|a, b| (a.result, &a.url, a.kind).cmp(&(b.result, &b.url, b.kind)));
+    problems.sort_by(|a, b| (a.result, &a.url).cmp(&(b.result, &b.url)));
     results.problems = problems;
     results
 }
@@ -313,6 +342,38 @@ impl Scope {
     }
 }
 
+/// The host and the port of the staging host `value`: a host, or a host and
+/// a port, for example `staging.new.example:8443` or `[::1]:8080`. The port
+/// comes from the text, so `:443` stays. With no port, each port matches.
+///
+/// # Errors
+///
+/// Returns the reason for a value with a scheme, a path, a query, a user,
+/// or no host, or with a port that is not a number up to 65535.
+pub(crate) fn staging_host(value: &str) -> Result<(String, Option<u16>), &'static str> {
+    let value = value.trim();
+    if value.contains("://") {
+        return Err("give the host with no scheme, for example `staging.new.example`");
+    }
+    if value.contains(['/', '?', '#', '@']) || value.is_empty() {
+        return Err("give only a host, or a host and a port");
+    }
+    let (host, port) = match value.rsplit_once(':') {
+        // A colon in an IPv6 address is not a port.
+        Some((host, port)) if !host.contains(':') || host.ends_with(']') => {
+            let port = port
+                .parse::<u16>()
+                .map_err(|_| "the port must be a number from 0 to 65535")?;
+            (host, Some(port))
+        }
+        _ => (value, None),
+    };
+    let url = Url::parse(&format!("http://{host}/"))
+        .map_err(|_| "it is not a host name or an IP address")?;
+    let host = url.host_str().ok_or("it has no host")?;
+    Ok((host.to_ascii_lowercase(), port))
+}
+
 /// The hosts of the old site, of the new site, and of staging.
 struct Hosts {
     /// The hosts of the start URL and the origin of the old site, when the
@@ -338,15 +399,11 @@ impl Hosts {
             .filter_map(host)
             .filter(|old| !new.contains(old))
             .collect();
+        // `Check::run` refused a value that is not valid.
         let staging = input
             .staging_hosts
             .iter()
-            .filter_map(|value| {
-                let value = value.trim().to_ascii_lowercase();
-                // The value is a host, or a host and a port.
-                let url = Url::parse(&format!("http://{value}/")).ok()?;
-                Some((url.host_str()?.to_owned(), url.port()))
-            })
+            .filter_map(|value| staging_host(value).ok())
             .filter(|(host, _)| !new.contains(host))
             .collect();
         Self { old, staging }
@@ -358,56 +415,83 @@ impl Hosts {
             .is_some_and(|host| self.old.contains(&host.to_ascii_lowercase()))
     }
 
-    /// True for a URL on a staging host.
+    /// True for a URL on a staging host. A port compares with the port of
+    /// the URL, or with the default port of its scheme.
     fn is_staging(&self, url: &Url) -> bool {
         let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
             return false;
         };
         self.staging.iter().any(|(staging, port)| {
-            *staging == host && port.is_none_or(|port| url.port() == Some(port))
+            *staging == host && port.is_none_or(|port| url.port_or_known_default() == Some(port))
         })
     }
 }
 
-/// The pages of the crawl of the new site, by the key of the requested URL
-/// and by the key of the location.
+/// The pages of the crawl of the new site, also those on other hosts, by
+/// the requested URL and by the location. Each map has the normal form of
+/// the URL, and the key of the normalizer, which can ignore a trailing
+/// slash.
 struct Crawl<'a> {
     requested: HashMap<String, &'a CrawledPage>,
     located: HashMap<String, &'a CrawledPage>,
+    requested_key: HashMap<String, &'a CrawledPage>,
+    located_key: HashMap<String, &'a CrawledPage>,
     normalizer: &'a Normalizer,
 }
 
 impl<'a> Crawl<'a> {
     fn new(new: &'a Crawled, normalizer: &'a Normalizer) -> Self {
-        let mut requested = HashMap::new();
-        let mut located = HashMap::new();
-        for page in new.inventory.pages() {
-            requested.entry(normalizer.key(&page.url)).or_insert(page);
-            located
+        let mut crawl = Self {
+            requested: HashMap::new(),
+            located: HashMap::new(),
+            requested_key: HashMap::new(),
+            located_key: HashMap::new(),
+            normalizer,
+        };
+        let pages = new
+            .inventory
+            .pages()
+            .iter()
+            .chain(new.inventory.other_hosts());
+        for page in pages {
+            let exact = |url: &Url| normalizer.normalize(url).to_string();
+            crawl.requested.entry(exact(&page.url)).or_insert(page);
+            crawl.located.entry(exact(page.location())).or_insert(page);
+            crawl
+                .requested_key
+                .entry(normalizer.key(&page.url))
+                .or_insert(page);
+            crawl
+                .located_key
                 .entry(normalizer.key(page.location()))
                 .or_insert(page);
         }
-        Self {
-            requested,
-            located,
-            normalizer,
-        }
+        crawl
     }
 
     /// The status of `url` in the crawl, or `None` when the crawl did not
-    /// request it.
+    /// request it. The exact URL comes first: `/blog` and `/blog/` can have
+    /// two statuses.
     fn status(&self, url: &Url) -> Option<Status> {
+        let exact = self.normalizer.normalize(url).to_string();
         let key = self.normalizer.key(url);
-        if let Some(page) = self.requested.get(&key) {
+        let requested = self
+            .requested
+            .get(&exact)
+            .or_else(|| self.requested_key.get(&key));
+        if let Some(page) = requested {
             let redirect = page
                 .redirect
                 .as_ref()
-                .filter(|location| self.normalizer.key(location) != key)
+                .filter(|location| {
+                    self.normalizer.normalize(location) != self.normalizer.normalize(&page.url)
+                })
                 .cloned();
             return Some(Status::Known(page.status, redirect));
         }
         self.located
-            .get(&key)
+            .get(&exact)
+            .or_else(|| self.located_key.get(&key))
             .map(|page| Status::Known(page.status, None))
     }
 }
@@ -491,6 +575,61 @@ mod tests {
             ..crate::crawl::Options::default()
         };
         assert!(Scope::new(&unlimited).includes(&url(&deep)));
+    }
+
+    #[test]
+    fn a_staging_host_keeps_the_port_of_its_text() {
+        assert_eq!(
+            staging_host(" Staging.New.Example:443 "),
+            Ok(("staging.new.example".to_owned(), Some(443)))
+        );
+        assert_eq!(
+            staging_host("[::1]:8080"),
+            Ok(("[::1]".to_owned(), Some(8080)))
+        );
+        assert_eq!(staging_host("[::1]"), Ok(("[::1]".to_owned(), None)));
+        for value in [
+            "https://staging.example",
+            "staging.example/a",
+            "a@b",
+            "",
+            "x:99999",
+        ] {
+            assert!(staging_host(value).is_err(), "{value}");
+        }
+        // :443 matches an https URL with no port, and :80 an http URL only.
+        let found = hosts(
+            "https://www.old.example/",
+            "https://www.new.example/",
+            &["staging.example:443", "preview.example:80"],
+        );
+        assert!(found.is_staging(&url("https://staging.example/a")));
+        assert!(!found.is_staging(&url("http://staging.example/a")));
+        assert!(found.is_staging(&url("http://preview.example/a")));
+        assert!(!found.is_staging(&url("http://preview.example:8443/a")));
+    }
+
+    #[test]
+    fn the_status_of_the_exact_url_comes_first() {
+        let start = url("https://www.example.com/");
+        let mut new = crawled("https://www.example.com/");
+        new.inventory = Inventory::new(
+            &start,
+            vec![
+                CrawledPage::new(start.clone(), 200),
+                CrawledPage::new(url("https://www.example.com/blog/"), 200),
+                CrawledPage::new(url("https://www.example.com/blog"), 404),
+            ],
+        );
+        let normalizer = Normalizer::new();
+        let crawl = Crawl::new(&new, &normalizer);
+        let status = |text: &str| match crawl.status(&url(text)) {
+            Some(Status::Known(status, _)) => Some(status),
+            _ => None,
+        };
+        assert_eq!(status("https://www.example.com/blog"), Some(404));
+        assert_eq!(status("https://www.example.com/blog/"), Some(200));
+        assert_eq!(status("https://www.example.com/other"), None);
     }
 
     #[test]

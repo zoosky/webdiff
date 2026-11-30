@@ -13,9 +13,9 @@ pub struct Links {
     /// The number of requests of the check: the assets, and the links that
     /// the crawl did not request.
     pub requested: usize,
-    /// The number of URLs on the new site with no status: `robots.txt`, the scope of
-    /// the crawl (`--exclude`, `--include`, and `--depth`), or its page limit
-    /// stopped each request.
+    /// The number of URLs on the new site with no status: `robots.txt`, the
+    /// scope of the crawl (`--exclude`, `--include`, and `--depth`), its page
+    /// limit, or a client that cannot be built stopped each request.
     pub unchecked: usize,
     /// The URLs with a problem, by result, then by URL.
     pub problems: Vec<LinkProblem>,
@@ -33,7 +33,8 @@ pub struct LinkProblem {
     pub url: String,
     /// The HTTP status of a `broken` URL, or `null`.
     pub status: Option<u16>,
-    /// The final URL of a redirect, the reason of a request with no
+    /// The URL after the redirects, for a `redirected` URL and for a
+    /// `broken` URL that redirects. Or the reason of a request with no
     /// response, or `null`.
     pub detail: Option<String>,
     /// The pages of the new site where the URL occurs.

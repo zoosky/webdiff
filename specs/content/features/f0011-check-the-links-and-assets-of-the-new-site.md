@@ -79,11 +79,23 @@ The user decided on 2026-11-30:
   - No request goes to an other host, and none that `robots.txt` or
     `--exclude` disallow. A link outside `--include` or `--depth`, or after
     the page limit, gets no request. These URLs count as `unchecked`.
+  - The client follows no redirect itself. The check follows a redirect
+    only on the origin of the new site, and only when the guard permits it.
+    A redirect to an other origin, or one that the guard refuses, gives
+    `redirected` with its target, and no request to it.
+  - Each URL gets one result of each kind, with `kind: asset` when a page
+    loads it as an asset. An asset gets its request also when the same URL
+    is a link outside the scope of the crawl.
+  - `srcset` follows the rules of the HTML standard, so a URL with a comma,
+    for example a `data:` placeholder, stays one URL.
   - `to_old_host` compares the host with no port, and does not apply when
     the old site and the new site have the same host. The host of the new
     site is never a staging host.
 - `--staging-host` (repeatable) and `site.staging_hosts` of the project file
-  name the staging hosts.
+  name the staging hosts. A port comes from the text of the value, and
+  compares with the default port of the scheme of a URL. A value with a
+  scheme, a path, or no host is an error before the crawl
+  (`Error::StagingHost`).
 - Fixture site B has each result on `/about.html`, outside its `main`
   element: a missing script, a redirected link, a link to a staging host,
   and an `http://` image. `cli/tests/link_check.rs` serves site B over HTTPS

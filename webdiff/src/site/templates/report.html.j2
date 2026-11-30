@@ -170,14 +170,15 @@ reach shows as missing or new.</p>
 
 <section id="links" class="class-links" aria-labelledby="links-title">
 <h2 id="links-title">Links and assets of the new site</h2>
-<p class="note">The link check found {{ results.links.internal }}
-{% if results.links.internal == 1 %}URL{% else %}URLs{% endif %} on the new site in its pages, and sent
-{{ results.links.requested }} {% if results.links.requested == 1 %}request{% else %}requests{% endif %} for the assets and the
-links that the crawl did not request. A redirected URL is information only: it does not count for fail_on.</p>
+<p class="note">The pages of the new site refer to {{ results.links.internal }}
+{% if results.links.internal == 1 %}URL{% else %}URLs{% endif %} on the new site. The link check sent
+{{ results.links.requested }} {% if results.links.requested == 1 %}request{% else %}requests{% endif %}, for the assets and
+for the links that the crawl did not request. A redirected URL is information only, and it does not count for
+fail_on.</p>
 {%- if results.links.unchecked %}
 <p class="note">The link check has no status for {{ results.links.unchecked }}
-{% if results.links.unchecked == 1 %}URL{% else %}URLs{% endif %} of the new site, because robots.txt, the scope of the
-crawl, or its page limit stopped each request.</p>
+{% if results.links.unchecked == 1 %}URL{% else %}URLs{% endif %} of the new site. robots.txt, the scope of the crawl, or
+its page limit stopped each request.</p>
 {%- endif %}
 {%- if results.links.problems %}
 <table class="results">
@@ -186,7 +187,9 @@ crawl, or its page limit stopped each request.</p>
 {%- for row in results.links.problems %}
 {%- set more = page.link_more[loop.index0] %}
 <tr><td class="status">{{ row.result | replace("_", " ") }}</td><td>{{ row.url }}</td><td>{{ row.kind }}</td><td>
-{%- if row.status %}HTTP {{ row.status }}{% if row.detail %}, {% endif %}{% endif %}{% if row.detail %}{{ row.detail }}{% endif -%}
+{%- if row.status %}HTTP {{ row.status }}{% if row.detail %} after a redirect to {{ row.detail }}{% endif %}
+{%- elif row.result == "redirected" %}redirects to {{ row.detail }}
+{%- elif row.detail %}no response: {{ row.detail }}{% endif -%}
 </td><td>
 {%- for url in row.pages %}<a href="{{ url }}">{{ url }}</a>{% if not loop.last %}<br>{% endif %}{% endfor -%}
 {%- if more %}<br><span class="note">and {{ more }} more {% if more == 1 %}page{% else %}pages{% endif %} in the JSON report</span>{% endif -%}

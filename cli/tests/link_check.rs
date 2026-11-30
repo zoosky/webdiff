@@ -262,3 +262,120 @@ fn the_project_file_gives_the_staging_hosts() {
         "{report}"
     );
 }
+
+/// A server for the site `name` in `dir`, with the files `files`.
+fn temp_site(dir: &std::path::Path, name: &str, files: &[(&str, &str)]) -> FixtureServer {
+    for (path, text) in files {
+        let file = dir.join(name).join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let options = Options {
+        sites_dir: dir.to_path_buf(),
+        ..Options::default()
+    };
+    FixtureServer::start_with(name, options).unwrap()
+}
+
+#[test]
+fn a_redirect_off_the_origin_or_out_of_the_guard_gets_no_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let page = r#"<html><body>
+        <img src="/logo.png">
+        <embed src="/files/report.pdf">
+        <a href="/img/big.jpg"><img src="/img/big.jpg"></a>
+        <img srcset="data:image/gif;base64,R0lGOD,lh 1x">
+        </body></html>"#;
+    let old = temp_site(dir.path(), "old", &[("index.html", page)]);
+    let routes = r#"
+[[redirect]]
+from = "/logo.png"
+to = "https://cdn.example/logo.png"
+status = 301
+
+[[redirect]]
+from = "/files/report.pdf"
+to = "/login"
+status = 302
+"#;
+    let new = temp_site(
+        dir.path(),
+        "new",
+        &[("index.html", page), ("_routes.toml", routes)],
+    );
+
+    let output = webdiff(&[
+        "--include",
+        "/blog/",
+        "--exclude",
+        "/login",
+        "site",
+        &old.url_for("/"),
+        &new.url_for("/"),
+        "--format",
+        "json",
+        "--fail-on",
+        "links",
+    ]);
+
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let entry = |result: &str, kind: &str, url: String| {
+        (
+            result.to_owned(),
+            kind.to_owned(),
+            url,
+            vec![new.url_for("/")],
+        )
+    };
+    assert_eq!(
+        problems(&report),
+        [
+            // The link to /img/big.jpg is outside --include, but the image
+            // is an asset: one result for the URL.
+            entry("broken", "asset", new.url_for("/img/big.jpg")),
+            // The guard refuses the redirect to /login of --exclude.
+            entry("redirected", "asset", new.url_for("/files/report.pdf")),
+            // A redirect to an other host gets no request.
+            entry("redirected", "asset", new.url_for("/logo.png")),
+        ],
+        "{report}"
+    );
+    let details: Vec<&str> = report["results"]["links"]["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|problem| problem["detail"].as_str())
+        .collect();
+    assert_eq!(
+        details,
+        [
+            new.url_for("/login"),
+            "https://cdn.example/logo.png".to_owned()
+        ]
+    );
+    // One broken URL counts one time.
+    assert_eq!(report["summary"]["links"], 1);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    // No request for /login, and none for the pieces of the data URL.
+    let paths = new.requested_paths();
+    assert!(!paths.iter().any(|path| path == "/login"), "{paths:?}");
+    assert!(!paths.iter().any(|path| path.contains("R0lG")), "{paths:?}");
+}
+
+#[test]
+fn a_staging_host_with_a_scheme_is_an_error_before_the_crawl() {
+    let output = webdiff(&[
+        "site",
+        "http://127.0.0.1:9/",
+        "http://127.0.0.1:9/",
+        "--staging-host",
+        "https://staging.new.example",
+    ]);
+
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("staging host `https://staging.new.example` is not valid"),
+        "{stderr}"
+    );
+}

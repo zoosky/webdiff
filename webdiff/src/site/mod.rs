@@ -181,6 +181,8 @@ impl Check {
     /// one of them gives `to_staging`. A value is a host, or a host and a
     /// port, for example `staging.new.example:8443`. A value with no port
     /// matches each port. The host of the new site does not count.
+    /// [`Check::run`] refuses a value with a scheme, a path, or no host, with
+    /// [`Error::StagingHost`].
     pub fn with_staging_hosts(mut self, hosts: impl IntoIterator<Item = String>) -> Self {
         self.staging_hosts = hosts.into_iter().collect();
         self
@@ -242,6 +244,8 @@ impl Check {
     /// would report each page of the other site as missing or new. With the
     /// feature `content`, returns [`Error::Threshold`] before a request when
     /// the threshold of [`Check::with_content_threshold`] is not from 0 to 1.
+    /// Returns [`Error::StagingHost`] before a request for a staging host of
+    /// [`Check::with_staging_hosts`] that is not valid.
     pub async fn run(self) -> Result<Report, Error> {
         let Self {
             old,
@@ -258,6 +262,12 @@ impl Check {
                     url: shown_text(site.start.as_str()),
                 });
             }
+        }
+        for value in &staging_hosts {
+            links::staging_host(value).map_err(|reason| Error::StagingHost {
+                value: value.clone(),
+                reason,
+            })?;
         }
         #[cfg(feature = "content")]
         if !(0.0..=1.0).contains(&settings.threshold) {

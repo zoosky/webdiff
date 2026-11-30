@@ -16,7 +16,7 @@ pub(crate) fn text(out: &mut String, results: &Results) {
     if results.unchecked > 0 {
         let _ = writeln!(
             out,
-            "The link check has no status for {} of the new site, because robots.txt, the scope of the crawl, or its page limit stopped each request.",
+            "The link check has no status for {} of the new site. robots.txt, the scope of the crawl, or its page limit stopped each request.",
             urls(results.unchecked)
         );
     }
@@ -26,7 +26,9 @@ pub(crate) fn text(out: &mut String, results: &Results) {
 /// https://www.example.com/a.js (HTTP 404) on https://www.example.com/`.
 fn line(problem: &Problem) -> String {
     let what = match (problem.result, problem.status, problem.detail.as_deref()) {
-        (LinkResult::Broken, Some(status), Some(detail)) => format!(" (HTTP {status}, {detail})"),
+        (LinkResult::Broken, Some(status), Some(detail)) => {
+            format!(" (HTTP {status} after a redirect to {detail})")
+        }
         (LinkResult::Broken, Some(status), None) => format!(" (HTTP {status})"),
         (LinkResult::Broken, None, Some(detail)) => format!(" (no response: {detail})"),
         (LinkResult::Broken, None, None) => " (no response)".to_owned(),

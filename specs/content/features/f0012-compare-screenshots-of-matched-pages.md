@@ -21,7 +21,8 @@ uid: 01a21f0e-67c0-72d2-9f51-79f74fbe1fe6
 # F0012: Compare screenshots of matched pages
 
 **Status:** In Progress. Step 1 (the library module `webdiff::visual`) is done
-(PR #61). Step 1b-1 (`webdiff snapshot --screenshots`) is in review.
+(PR #61). Step 1b-1 (`webdiff snapshot --screenshots`) is in review
+(PR #63).
 **Priority:** P3
 **Dependencies:** f0004
 

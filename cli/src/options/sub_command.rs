@@ -71,6 +71,11 @@ pub enum Commands {
         /// host.
         #[clap(long, value_name = "HOST")]
         staging_host: Vec<String>,
+        /// Also check the links and the assets on other hosts. These
+        /// requests go to third parties: one at a time for each host, at
+        /// least 1 s apart, with no header and no credentials of the site.
+        #[clap(long)]
+        check_external: bool,
     },
     /// Check that each old URL reaches its page with a permanent redirect.
     ///

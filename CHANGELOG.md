@@ -15,6 +15,11 @@
   The check sends one `HEAD` request for each asset on the new site, and no request to an other host. The
   new class `--fail-on links` counts each result but `redirected`. The text, the JSON, and the HTML report
   have the results. The library has them as `site::Report::links`.
+- `webdiff site --check-external` also checks the links and the assets on other hosts (f0011, step 2). The
+  requests go one at a time for each host, at least 1 second apart, with no header and no credentials of
+  the site. The guard refuses an internal service. The JSON report counts the requests in
+  `results.links.external`. The project file has the key `site.check_external`, and the library has
+  `site::Check::with_external_check`.
 - `webdiff site` marks each missing page and each new page that a `robots.txt` explains (f0022). A marked
   page still counts for `--fail-on`.
   - A missing page: `robots.txt` of the new site disallows its expected URL.

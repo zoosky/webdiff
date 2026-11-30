@@ -68,6 +68,7 @@ async fn main() -> ExitCode {
             content_diff,
             fail_on,
             staging_host,
+            check_external,
         } => {
             let (Some(old), Some(new)) = (
                 old.clone().or_else(|| project.old.clone()),
@@ -125,6 +126,7 @@ async fn main() -> ExitCode {
                 content_threshold: project.content.threshold,
                 fail_on: &fail_on,
                 staging_hosts: &staging_hosts,
+                check_external: *check_external || project.site.check_external.unwrap_or(false),
             };
             let options = match site_options(
                 &project,

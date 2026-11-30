@@ -379,3 +379,56 @@ fn a_staging_host_with_a_scheme_is_an_error_before_the_crawl() {
         "{stderr}"
     );
 }
+
+#[test]
+fn the_external_check_sends_no_request_that_the_guard_refuses() {
+    // The three other hosts of site-b resolve to loopback with --resolve, so
+    // the test needs no DNS. The guard refuses each one: a host that is not
+    // the start host must not resolve to an internal address.
+    let sites = Sites::start();
+    let port = sites.old.addr().port();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("webdiff.yml");
+    std::fs::write(&file, "site:\n  check_external: true\n").unwrap();
+    let config = file.to_str().unwrap();
+    let old = format!("http://old.example:{port}/");
+    let new = sites.new_url("/");
+    let resolve = [
+        format!("old.example:{port}:127.0.0.1"),
+        "cdn.example:80:127.0.0.1".to_owned(),
+        "staging.new.example:80:127.0.0.1".to_owned(),
+    ];
+    let run = |global: &[&str], site: &[&str]| {
+        let mut args: Vec<&str> = Vec::new();
+        for entry in &resolve {
+            args.extend(["--resolve", entry]);
+        }
+        args.extend(global);
+        args.extend(["--accept-invalid-certs", "site", &old, &new]);
+        args.extend(["--format", "json", "--fail-on", "none"]);
+        args.extend(site);
+        webdiff(&args)
+    };
+
+    for output in [
+        run(&[], &["--check-external"]),
+        // The project file gives the same setting as --check-external.
+        run(&["--config", config], &[]),
+    ] {
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let links = &report["results"]["links"];
+        // /private/ of the new site, and the three URLs on other hosts.
+        assert_eq!(links["unchecked"], 4, "{links}");
+        assert_eq!(links["external"], 0, "{links}");
+        assert!(
+            !problems(&report)
+                .iter()
+                .any(|(result, _, url, _)| result == "broken" && !url.starts_with(&new)),
+            "{links}"
+        );
+    }
+    // Without the external check, the URLs on other hosts are not counted.
+    let report: Value = serde_json::from_slice(&run(&[], &[]).stdout).unwrap();
+    assert_eq!(report["results"]["links"]["unchecked"], 1);
+}

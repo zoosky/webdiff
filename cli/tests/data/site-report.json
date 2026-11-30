@@ -630,6 +630,7 @@
       "internal": 13,
       "requested": 2,
       "unchecked": 1,
+      "external": 0,
       "problems": [
         {
           "result": "broken",

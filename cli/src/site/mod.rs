@@ -37,6 +37,8 @@ pub struct SiteArgs<'a> {
     pub fail_on: &'a [FailClass],
     /// The staging hosts of the link check (f0011).
     pub staging_hosts: &'a [String],
+    /// True to check also the links and the assets on other hosts.
+    pub check_external: bool,
     /// The options of the crawl of the old site (see `Project::cli_for`).
     pub old_options: &'a Cli,
     /// The options of the crawl of the new site.
@@ -105,6 +107,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     )
     .with_selectors(args.selectors.0.clone(), args.selectors.1.clone())
     .with_staging_hosts(args.staging_hosts.iter().cloned())
+    .with_external_check(args.check_external)
     .on_notice(crawl::print_site_notice);
     if let Some(threshold) = args.content_threshold {
         check = check.with_content_threshold(threshold);

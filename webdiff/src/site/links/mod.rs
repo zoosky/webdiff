@@ -15,12 +15,18 @@
 //! The status of a link comes from the crawl. The crawl does not request the
 //! assets, so the check sends one `HEAD` request for each asset on the new
 //! site. It also requests a link in the scope of the crawl that the crawl
-//! did not request, for example a PDF file. It sends no request to an other
-//! host, and none that `robots.txt` or `--exclude` disallow. `redirected` is information only: it does not
+//! did not request, for example a PDF file. It sends no request that
+//! `robots.txt` or `--exclude` disallow.
+//!
+//! By default, the check sends no request to an other host. With
+//! [`Check::with_external_check`](super::Check::with_external_check), it
+//! also requests the URLs on other hosts, slowly, and with no credentials.
+//! Such a URL can only be `broken`. `redirected` is information only: it does not
 //! count for [`FailClass::Links`](super::FailClass::Links).
 //!
 //! [`Report::links`]: super::Report::links
 
+mod external;
 mod fetch;
 pub mod parse;
 mod text;
@@ -42,7 +48,8 @@ use crate::inventory::{CrawledPage, Normalizer};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum LinkResult {
-    /// A URL on the new site with a 4xx or 5xx status, or no response.
+    /// A URL on the new site with a 4xx or 5xx status, or no response. With
+    /// the external check, also a URL on an other host.
     Broken,
     /// A URL on the host of the old site.
     ToOldHost,
@@ -106,10 +113,13 @@ pub struct Results {
     /// The number of requests of the check: the assets, and the links that
     /// the crawl did not request.
     pub requested: usize,
-    /// The number of URLs on the new site with no status: `robots.txt`, the
+    /// The number of URLs with no status. On the new site, `robots.txt`, the
     /// scope of the crawl (`--exclude`, `--include`, and `--depth`), or its
-    /// page limit stopped each request.
+    /// page limit stopped each request. On an other host, with the external
+    /// check, the guard refused the URL.
     pub unchecked: usize,
+    /// The number of requests to other hosts: 0 without the external check.
+    pub external: usize,
 }
 
 impl Results {
@@ -134,6 +144,8 @@ pub(super) struct Input<'a> {
     pub references: &'a HashMap<Url, References>,
     /// The staging hosts.
     pub staging_hosts: &'a [String],
+    /// True to request also the URLs on other hosts.
+    pub external: bool,
     /// The normalizer of the comparison.
     pub normalizer: &'a Normalizer,
 }
@@ -299,6 +311,48 @@ pub(super) async fn check(input: &Input<'_>, notify: &Notify) -> Results {
             }
         };
         problems.push(problem(result, url, target, status, detail, target.pages()));
+    }
+    if input.external {
+        let others: Vec<(&Url, &Target)> = targets
+            .iter()
+            .filter(|(url, _)| url.origin() != origin.origin())
+            .collect();
+        let mut found: HashMap<Url, Status> = HashMap::new();
+        let mut requests = Vec::new();
+        for (url, _) in &others {
+            // The crawl can have requested it, for example with `--tld`.
+            match crawled.status(url) {
+                Some(status) => {
+                    found.insert((*url).clone(), status);
+                }
+                None => requests.push((*url).clone()),
+            }
+        }
+        let fetched = external::statuses(requests, input.site, notify).await;
+        results.external = fetched.len();
+        found.extend(fetched);
+        for (url, target) in &others {
+            // A redirect on an other host is no result.
+            let (status, detail) = match found.get(*url) {
+                Some(Status::Known(status @ 400..=599, redirect)) => {
+                    (Some(*status), redirect.as_ref().map(ToString::to_string))
+                }
+                Some(Status::Failed(reason)) => (None, Some(reason.clone())),
+                Some(Status::Known(..)) => continue,
+                None => {
+                    results.unchecked += 1;
+                    continue;
+                }
+            };
+            problems.push(problem(
+                LinkResult::Broken,
+                url,
+                target,
+                status,
+                detail,
+                target.pages(),
+            ));
+        }
     }
     problems.sort_by(|a, b| (a.result, &a.url).cmp(&(b.result, &b.url)));
     results.problems = problems;
@@ -531,6 +585,7 @@ mod tests {
             site: &site,
             references: &references,
             staging_hosts: &staging,
+            external: false,
             normalizer: &Normalizer::new(),
         })
     }

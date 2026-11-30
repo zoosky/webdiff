@@ -175,6 +175,10 @@ reach shows as missing or new.</p>
 {{ results.links.requested }} {% if results.links.requested == 1 %}request{% else %}requests{% endif %}, for the assets and
 for the links that the crawl did not request. A redirected URL is information only, and it does not count for
 fail_on.</p>
+{%- if results.links.external %}
+<p class="note">The link check also sent {{ results.links.external }}
+{% if results.links.external == 1 %}request{% else %}requests{% endif %} to other hosts.</p>
+{%- endif %}
 {%- if results.links.unchecked %}
 <p class="note">The link check has no status for {{ results.links.unchecked }}
 {% if results.links.unchecked == 1 %}URL{% else %}URLs{% endif %} of the new site. robots.txt, the scope of the crawl, or

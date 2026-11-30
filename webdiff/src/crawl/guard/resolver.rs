@@ -43,6 +43,11 @@ pub(super) struct GuardedResolver {
     pub(super) learned: Record,
 }
 
+/// The words of the error of a host that resolves to an internal address.
+/// The link check finds them in a failed request, so it counts the URL as
+/// unchecked, not as broken (f0011).
+pub(crate) const INTERNAL_ADDRESS: &str = "resolves to an internal address";
+
 impl Resolve for GuardedResolver {
     fn resolve(&self, name: Name) -> Resolving {
         let host = host_key(name.as_str());
@@ -62,7 +67,7 @@ impl Resolve for GuardedResolver {
                 pinned_addrs(&learned, Pin::Target, &host, addrs)?
             } else if addrs.iter().any(|addr| internal_ip(addr.ip())) {
                 return Err(format!(
-                    "the host {host} resolves to an internal address, and it is not the start host"
+                    "the host {host} {INTERNAL_ADDRESS}, and it is not the start host"
                 )
                 .into());
             } else {

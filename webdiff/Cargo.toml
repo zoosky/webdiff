@@ -80,6 +80,9 @@ futures-util = { version = "0.3", optional = true, default-features = false, fea
 # Only with the feature `visual`, so the default build needs no Chrome.
 chromiumoxide = { version = "0.9", optional = true }
 image = { version = "0.25", optional = true, default-features = false, features = ["png"] }
+# The profile directory of each Chrome of the visual check: a random name and
+# mode 0700, so no other local user can take or read it.
+tempfile = { version = "3", optional = true }
 
 [features]
 default = ["crawl", "seo", "content", "html", "plan"]
@@ -115,7 +118,7 @@ html = ["crawl", "seo", "content", "dep:minijinja"]
 plan = []
 # The module `webdiff::visual` (f0012): full-page screenshots in headless
 # Chrome, and their comparison. Off by default: it needs Chrome at run time.
-visual = ["dep:chromiumoxide", "dep:image", "dep:tokio", "dep:futures-util", "dep:serde_json"]
+visual = ["dep:chromiumoxide", "dep:image", "dep:tokio", "dep:futures-util", "dep:serde_json", "dep:tempfile"]
 
 # docs.rs builds the API docs with each feature, so they show `webdiff::seo`.
 [package.metadata.docs.rs]

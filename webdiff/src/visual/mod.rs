@@ -37,10 +37,13 @@
 mod diff;
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use chromiumoxide::cdp::browser_protocol::emulation::SetDeviceMetricsOverrideParams;
+use chromiumoxide::cdp::browser_protocol::fetch::{
+    ContinueRequestParams, EnableParams, EventRequestPaused, HeaderEntry, RequestPattern,
+    RequestStage,
+};
 use chromiumoxide::cdp::browser_protocol::network::{Headers, SetExtraHttpHeadersParams};
 use chromiumoxide::cdp::browser_protocol::page::CaptureScreenshotFormat;
 use chromiumoxide::page::ScreenshotParams;
@@ -70,8 +73,11 @@ pub struct Options {
     /// a carousel. They keep their place, so the layout stays, and their
     /// pixels do not count as a difference.
     pub hide: Vec<String>,
-    /// The headers of each request of Chrome, for example the
-    /// `Authorization` of a staging site, as name and value.
+    /// The headers of the requests of Chrome, as name and value. As in the
+    /// crawl, a credential header (`Authorization`, `Cookie`, or
+    /// `Proxy-Authorization`), for example of a staging site, goes only to
+    /// the origin of the page. An other header goes with each request, also
+    /// to an other host.
     pub headers: Vec<(String, String)>,
     /// The Chrome executable, or `None` for a search in the usual places.
     pub chrome: Option<PathBuf>,
@@ -100,9 +106,10 @@ impl Default for Options {
 pub struct Browser {
     browser: chromiumoxide::Browser,
     handler: tokio::task::JoinHandle<()>,
-    /// The profile directory of this Chrome. Two browsers on one profile
-    /// fail, so each one has its own.
-    profile: PathBuf,
+    /// The profile directory of this Chrome, with a random name and mode
+    /// 0700. Two browsers on one profile fail, so each one has its own. A
+    /// drop removes it.
+    profile: tempfile::TempDir,
     options: Options,
 }
 
@@ -113,16 +120,16 @@ impl Browser {
     ///
     /// Returns [`Error::Visual`] when Chrome is not found or does not start.
     pub async fn launch(options: Options) -> Result<Self, Error> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let profile = std::env::temp_dir().join(format!(
-            "webdiff-chrome-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+        let profile = tempfile::Builder::new()
+            .prefix("webdiff-chrome-")
+            .tempdir()
+            .map_err(|error| Error::Visual {
+                reason: format!("no profile directory for Chrome: {error}"),
+            })?;
         let mut config = BrowserConfig::builder()
             .new_headless_mode()
             .window_size(1280, VIEWPORT_HEIGHT)
-            .user_data_dir(&profile)
+            .user_data_dir(profile.path())
             .request_timeout(options.timeout);
         if !options.sandbox {
             config = config.no_sandbox();
@@ -206,35 +213,130 @@ impl Browser {
             false,
         ))
         .await?;
-        if !self.options.headers.is_empty() {
-            let headers: serde_json::Map<String, serde_json::Value> = self
-                .options
-                .headers
-                .iter()
-                .map(|(name, value)| (name.clone(), serde_json::Value::from(value.clone())))
+        let (private, public): (Vec<_>, Vec<_>) = self
+            .options
+            .headers
+            .iter()
+            .cloned()
+            .partition(|(name, _)| is_credential(name));
+        if !public.is_empty() {
+            let headers: serde_json::Map<String, serde_json::Value> = public
+                .into_iter()
+                .map(|(name, value)| (name, serde_json::Value::from(value)))
                 .collect();
             page.execute(SetExtraHttpHeadersParams::new(Headers::new(headers)))
                 .await?;
         }
+        let guard = if private.is_empty() {
+            None
+        } else {
+            Some(credentials(page, url, private).await?)
+        };
         page.goto(url.as_str()).await?;
         page.evaluate_function(SETTLE).await?;
         page.evaluate_function(style(&self.options.hide)).await?;
-        page.screenshot(
-            ScreenshotParams::builder()
-                .format(CaptureScreenshotFormat::Png)
-                .full_page(true)
-                .build(),
-        )
-        .await
+        let shot = page
+            .screenshot(
+                ScreenshotParams::builder()
+                    .format(CaptureScreenshotFormat::Png)
+                    .full_page(true)
+                    .build(),
+            )
+            .await;
+        drop(guard);
+        shot
     }
 
     /// Stops Chrome, and removes its profile directory.
-    pub async fn close(mut self) {
-        let _ = self.browser.close().await;
-        let _ = self.browser.wait().await;
-        self.handler.abort();
-        let _ = std::fs::remove_dir_all(&self.profile);
+    pub async fn close(self) {
+        let Self {
+            mut browser,
+            handler,
+            profile,
+            ..
+        } = self;
+        let _ = browser.close().await;
+        let _ = browser.wait().await;
+        handler.abort();
+        // Chrome has ended, so its profile directory can go.
+        let _ = profile.close();
     }
+}
+
+/// True for a header that carries credentials: `Authorization`, `Cookie`,
+/// or `Proxy-Authorization`, as in the crawl.
+fn is_credential(name: &str) -> bool {
+    ["authorization", "cookie", "proxy-authorization"]
+        .iter()
+        .any(|credential| name.eq_ignore_ascii_case(credential))
+}
+
+/// Ends the task of [`credentials`] when the screenshot ends.
+struct AbortOnDrop(tokio::task::JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Adds the credential headers `private` to each request of `page` on the
+/// origin of `url`, and to no other request. Chrome pauses each request
+/// (`Fetch.requestPaused`), and a task continues it, with the headers only
+/// for that origin. A redirect to an other origin is a new request, so it
+/// gets no credentials either.
+async fn credentials(
+    page: &Page,
+    url: &Url,
+    private: Vec<(String, String)>,
+) -> Result<AbortOnDrop, chromiumoxide::error::CdpError> {
+    let mut paused = page.event_listener::<EventRequestPaused>().await?;
+    page.execute(
+        EnableParams::builder()
+            .pattern(
+                RequestPattern::builder()
+                    .url_pattern("*")
+                    .request_stage(RequestStage::Request)
+                    .build(),
+            )
+            .build(),
+    )
+    .await?;
+    let page = page.clone();
+    let origin = url.origin();
+    let task = tokio::spawn(async move {
+        while let Some(event) = paused.next().await {
+            let mut params = ContinueRequestParams::new(event.request_id.clone());
+            if Url::parse(&event.request.url).is_ok_and(|request| request.origin() == origin) {
+                let mut headers: Vec<HeaderEntry> = event
+                    .request
+                    .headers
+                    .inner()
+                    .as_object()
+                    .map(|map| {
+                        map.iter()
+                            .filter_map(|(name, value)| {
+                                value.as_str().map(|value| HeaderEntry::new(name, value))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                headers.retain(|header| {
+                    !private
+                        .iter()
+                        .any(|(name, _)| name.eq_ignore_ascii_case(&header.name))
+                });
+                headers.extend(
+                    private
+                        .iter()
+                        .map(|(name, value)| HeaderEntry::new(name, value)),
+                );
+                params.headers = Some(headers);
+            }
+            let _ = page.execute(params).await;
+        }
+    });
+    Ok(AbortOnDrop(task))
 }
 
 /// Waits for the fonts, and until the page loads no new resource for

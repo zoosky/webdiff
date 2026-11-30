@@ -104,3 +104,83 @@ async fn a_hidden_element_does_not_count() {
     assert_eq!(diff.width, 768);
     assert_eq!(diff.different, 0, "{diff:?}");
 }
+
+/// A browser with the headers `headers`, as [`browser`] gives it.
+async fn browser_with(headers: &[(&str, &str)]) -> Option<Browser> {
+    let ci = std::env::var_os("CI").is_some();
+    let options = Options {
+        headers: headers
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect(),
+        sandbox: !ci,
+        ..Options::default()
+    };
+    match Browser::launch(options).await {
+        Ok(browser) => Some(browser),
+        Err(error) if !ci => {
+            eprintln!("no Chrome, so the test does not run: {error}");
+            None
+        }
+        Err(error) => panic!("CI must have Chrome: {error}"),
+    }
+}
+
+#[tokio::test]
+async fn a_credential_header_goes_only_to_the_origin_of_the_page() {
+    // The page on `site` loads an image from `other`, an other origin.
+    let dir = tempfile::tempdir().unwrap();
+    let options = |dir: &std::path::Path| webdiff_fixture_server::Options {
+        sites_dir: dir.to_path_buf(),
+        ..Default::default()
+    };
+    std::fs::create_dir_all(dir.path().join("other")).unwrap();
+    std::fs::write(dir.path().join("other/logo.png"), b"no image").unwrap();
+    let other = FixtureServer::start_with("other", options(dir.path())).unwrap();
+    std::fs::create_dir_all(dir.path().join("site")).unwrap();
+    std::fs::write(
+        dir.path().join("site/index.html"),
+        format!(
+            "<!doctype html><html><body><img src=\"{}\" width=\"10\" height=\"10\"></body></html>",
+            other.url_for("/logo.png")
+        ),
+    )
+    .unwrap();
+    let site = FixtureServer::start_with("site", options(dir.path())).unwrap();
+    let Some(browser) =
+        browser_with(&[("Authorization", "Basic c2VjcmV0"), ("X-Public", "1")]).await
+    else {
+        return;
+    };
+
+    browser
+        .screenshot(&Url::parse(&site.url_for("/")).unwrap(), 375)
+        .await
+        .unwrap();
+    browser.close().await;
+
+    let header = |request: &webdiff_fixture_server::RecordedRequest, name: &str| {
+        request
+            .headers
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.clone())
+    };
+    let page = site
+        .requests()
+        .into_iter()
+        .find(|request| request.path == "/")
+        .expect("the page");
+    assert_eq!(
+        header(&page, "authorization").as_deref(),
+        Some("Basic c2VjcmV0")
+    );
+    assert_eq!(header(&page, "x-public").as_deref(), Some("1"));
+    let image = other
+        .requests()
+        .into_iter()
+        .find(|request| request.path == "/logo.png")
+        .expect("the image of the other origin");
+    assert_eq!(header(&image, "authorization"), None, "{:?}", image.headers);
+    assert_eq!(header(&image, "x-public").as_deref(), Some("1"));
+}

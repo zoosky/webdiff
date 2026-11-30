@@ -67,8 +67,12 @@
 
 ### Fixed
 
-- `webdiff page` needs no `--url2`, which it does not use yet. It prints one URL on each line, and only the
-  pages as `webdiff site` counts them, with no URL that redirects or gives an error status (b0024).
+- `webdiff page` needs no `--url2`, which it does not use yet (b0024).
+  - It prints one URL on each line, sorted. Before, it printed one line with a list in brackets.
+  - It prints only the pages as `webdiff site` counts them. A URL that redirects, that gives an error status, or
+    that is on an other origin is not in the list. So `--tld` adds no URL of an other host.
+  - A crawl with no page on the origin where it landed gives exit status 2, and a stop at `--limit` gives a
+    note.
 - A crawl accepts `--concurrency 1`, so it can send 1 request at a time to a small server (b0020). `spider`
   2.54.3 keeps the links that wait for a free request (spider-rs/spider#461). Before, a crawl refused a value
   below 2, because `spider` 2.54.2 lost pages with 1.

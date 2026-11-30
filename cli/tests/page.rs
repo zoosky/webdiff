@@ -34,6 +34,9 @@ fn page_prints_the_links_of_the_first_site() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("/about.html"), "{stdout}");
     assert!(server.requested_paths().iter().any(|p| p == "/about.html"));
+    // The command does not use --url2 yet, and says so (b0024).
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("does not use --url2 yet"), "{stderr}");
 }
 
 #[test]
@@ -307,10 +310,11 @@ fn page_needs_no_url2_and_lists_the_pages_one_on_each_line() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains(&format!("Crawling {}", server.url())),
+        stderr.contains(&format!("webdiff: the crawl starts at {}", server.url())),
         "{stderr}"
     );
     assert!(!stderr.contains("Comparing"), "{stderr}");
+    assert!(!stderr.contains("--url2"), "{stderr}");
     let lines: Vec<&str> = stdout.lines().collect();
     for line in &lines {
         assert!(line.starts_with("http://"), "{line}");

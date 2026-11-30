@@ -92,7 +92,12 @@ If f0020 is done first, it removes the stub. Then set `state: superseded`.
   final location, each one time after the normal form of the URL. On
   `site-b`, it lists 8 pages, with no `/news/2023.html` (HTTP 404) and no
   `/old-contact.html` (a redirect).
-- The status line on stderr says "Crawling URL".
+- The status line on stderr says "webdiff: the crawl starts at URL.", and
+  a given `--url2` gives a note that the command does not use it yet.
+- The review of PR #68 found that a crawl with each 2xx page on an other
+  origin gave an empty list with exit status 0. Now it gives exit status
+  2, as `webdiff site` does. A stop at `--limit` gives a note that the list
+  is partial.
 - A unit test checks the list with a redirect, a 404, and an other host. A
   CLI test runs the command with no `--url2` on `site-b`, checks each
   point, and compares the number of lines with the count of `webdiff

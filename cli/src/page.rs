@@ -12,31 +12,47 @@ use webdiff::url::Url;
 use crate::crawl::{self, shown};
 use crate::options::Cli;
 use crate::output;
+use crate::site::entries;
 
 /// Crawls the site of `url1` and prints the URLs of its pages on stdout,
-/// one on each line, sorted (b0024). A page is as `webdiff site` counts it:
-/// a URL with a 2xx status on the origin where the crawl landed, at its
-/// final location, one time. So a URL that redirects, or that gives an
-/// error status, is not in the list.
+/// one on each line, sorted (b0024). A page is as `webdiff site` counts it
+/// with the default rule for a trailing slash: a URL with a 2xx status on
+/// the origin where the crawl landed, at its final location, one time. So
+/// a URL that redirects, that gives an error status, or that is on an
+/// other origin, is not in the list.
 ///
 /// A status line goes to stderr, so stdout holds only the result. Each URL
-/// hides its password.
+/// hides its password. `url2` is not used yet (f0020), and a note on stderr
+/// says so.
 ///
 /// # Errors
 ///
 /// Returns a message for the user when the crawl cannot start, when it
-/// finds no page with a 2xx status, or when the result cannot be written. A
-/// closed stdout is not an error.
-pub async fn run(cli: &Cli, url1: &Url) -> Result<(), String> {
-    eprintln!("Crawling {}", shown(url1));
+/// finds no page with a 2xx status on the origin where it landed, or when
+/// the result cannot be written. A closed stdout is not an error.
+pub async fn run(cli: &Cli, url1: &Url, url2: Option<&Url>) -> Result<(), String> {
+    eprintln!("webdiff: the crawl starts at {}.", shown(url1));
+    if url2.is_some() {
+        eprintln!("webdiff: the command does not use --url2 yet (f0020).");
+    }
 
     let crawler = crawl::prepare(url1.as_str(), cli)?;
     let crawl = crawl::crawl(crawler).await;
-    if !crawl.found_a_page() {
-        return Err(crawl::failure_message(&crawl, &shown(url1)));
+    let message = crawl::failure_message(&crawl, &shown(url1));
+    let limit_reached = crawl.limit_reached;
+    let list = lines(url1, crawl.pages);
+    // A crawl with each 2xx page on an other origin has no page of the
+    // site, as for `webdiff site`.
+    if list.is_empty() {
+        return Err(message);
     }
-
-    output::write_stdout(&lines(url1, crawl.pages))
+    if let Some(limit) = limit_reached {
+        eprintln!(
+            "webdiff: the crawl stopped at the limit of {} (--limit). The list is partial.",
+            entries(limit as usize, "page")
+        );
+    }
+    output::write_stdout(&list)
 }
 
 /// The pages of the crawl of `start`, one on each line, as [`run`] says.
@@ -87,5 +103,18 @@ mod tests {
             lines(&start, crawled),
             "https://www.example.com/\nhttps://www.example.com/b.html\n"
         );
+    }
+
+    #[test]
+    fn a_crawl_with_no_page_on_its_origin_gives_an_empty_list() {
+        // The start answers 404, and its links go to an other host, as
+        // with --tld.
+        let start = url("https://example.com/");
+        let crawled = vec![
+            CrawledPage::new(url("https://example.com/"), 404),
+            CrawledPage::new(url("https://www.example.com/a.html"), 200),
+        ];
+
+        assert_eq!(lines(&start, crawled), "");
     }
 }

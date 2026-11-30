@@ -4,6 +4,7 @@ uid: 01a22e0c-3ea9-711b-924d-f60e5997d869
 alias: f0026
 state: proposed
 priority: p4
+group: visual_and_regression
 complexity: medium
 dependencies: [f0012, f0007]
 acceptance: []

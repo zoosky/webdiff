@@ -3,6 +3,7 @@ title: 'F0013: Save a crawl as a baseline'
 alias: f0013
 state: done
 priority: p3
+group: visual_and_regression
 complexity: medium
 dependencies: [f0004, f0006]
 acceptance: []

@@ -20,7 +20,12 @@ assets:
   js:
     - js/search-keys.js
 
-# This theme provides no content components, so `accent validate` does not
-# check it against the canonical components. Content that uses a component
-# needs a theme that implements it.
-components: none
+# webdiff change: the theme declares components in shortcodes/.
+#
+# - spec-table and spec-summary draw the tables of the trackers (b0000,
+#   f0000, and the Input index) from the frontmatter of the specs (f0027).
+# - A theme that declares one component must implement the canonical set,
+#   or `accent validate` fails. The canonical components (accordion,
+#   breadcrumb, button, callout, card, image, tab, tabs, tag) are copies of
+#   the starter theme of Accent CMS (sites/starter/themes/simple/shortcodes,
+#   ae248bf0af). No spec uses them, and devdocs.css does not style them.

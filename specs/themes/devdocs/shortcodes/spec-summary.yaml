@@ -1,0 +1,37 @@
+# Component manifest for spec-summary, a webdiff component (f0027).
+#
+# It draws the summary table of f0000-feature-status.md: one row for each
+# group of features, with the count of the features in each state, and a
+# total row. The counts come from the `state` and `group` fields of the
+# feature specs, so the summary needs no hand edit.
+#
+#   {% spec-summary groups=[{key: "foundation", title: "Foundation"}] /%}
+#
+# A feature with a group that the list does not name shows in an "Other"
+# row, so the total always counts each feature.
+name: spec-summary
+description: The count of the features in each state, for each group.
+context: [all_pages]
+params:
+  - name: groups
+    type: list
+    required: true
+    description: The groups, in the order of the rows, with the title of each.
+    items:
+      type: object
+      fields:
+        - name: key
+          type: enum
+          values:
+            - unassigned
+            - foundation
+            - migration_check
+            - page_comparison
+            - visual_and_regression
+            - library_and_distribution
+          required: true
+          description: The value of the `group` field of the features.
+        - name: title
+          type: string
+          required: true
+          description: The title of the group in the row.

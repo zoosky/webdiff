@@ -3,6 +3,7 @@ title: 'F0010: Compare the content of matched pages'
 alias: f0010
 state: done
 priority: p3
+group: page_comparison
 complexity: high
 dependencies: [f0004]
 acceptance: []

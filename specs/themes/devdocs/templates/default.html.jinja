@@ -74,7 +74,9 @@
         {% if (page.url | split("/") | list | length) <= 2 %}
         {% for child in page.children if child.custom and child.custom.state %}{% set listing.stateful = true %}{% endfor %}
         {% endif %}
-        {% if page.children and not listing.stateful %}
+        {# webdiff change (f0027): a page with a spec-table component lists
+           its pages in that table, so this listing does not show. #}
+        {% if page.children and not listing.stateful and 'class="spec-table' not in page.content %}
         <h2>Pages</h2>
         <ul class="docs-listing">
         {% for child in page.children %}

@@ -3,6 +3,7 @@ title: 'F0007: Describe a migration check in a project file'
 alias: f0007
 state: done
 priority: p2
+group: migration_check
 complexity: medium
 dependencies: [f0004]
 acceptance: []

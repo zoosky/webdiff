@@ -1,0 +1,63 @@
+# Component manifest for spec-table, a webdiff component (f0027).
+#
+# It draws a table of the specs of one model from their frontmatter, so a
+# tracker page needs no hand edit when a spec changes. The template reads
+# `all_pages`, as the recent-posts component of Accent CMS does (Accent f394).
+#
+#   {% spec-table model="bug" states=["open", "in_progress"] /%}
+#   {% spec-table model="feature" group="foundation" progress=true /%}
+#   {% spec-table model="input" /%}
+#
+# The rows are in the order of the identifier, and the inputs are newest
+# first. A tracker page (model `tracker`) is never a row.
+name: spec-table
+description: A table of the specs of one model, from their frontmatter.
+context: [all_pages]
+params:
+  - name: model
+    type: enum
+    values: [feature, bug, input]
+    required: true
+    description: The model of the specs in the table.
+  - name: states
+    type: list
+    items:
+      type: enum
+      values: [proposed, open, in_progress, done, resolved, superseded, historical, reference]
+    required: false
+    description: >-
+      Show only the specs with one of these values of `state`. Omit to show
+      the specs in all states.
+  - name: group
+    type: enum
+    values:
+      - unassigned
+      - foundation
+      - migration_check
+      - page_comparison
+      - visual_and_regression
+      - library_and_distribution
+    required: false
+    description: >-
+      Show only the features with this value of `group`. The values are the
+      values of the `group` field in models/feature.yaml.
+  - name: columns
+    type: list
+    items:
+      type: enum
+      values: [id, title, status, priority, affects, fixed_in, date, source, ingested]
+    required: false
+    description: >-
+      The columns, in order. The default for a feature is id, title, status,
+      and priority. For a bug, it is id, title, status, priority, affects,
+      and fixed_in. For an input, it is date, title, source, and ingested.
+  - name: progress
+    type: boolean
+    required: false
+    description: >-
+      Add a "Progress: a/b done" line under the table. The devdocs script
+      tracker-tables.js gives the line a meter.
+  - name: empty
+    type: string
+    required: false
+    description: The text to show when no spec matches. Defaults to "None.".

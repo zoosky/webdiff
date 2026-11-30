@@ -3,6 +3,7 @@ title: 'F0005: Verify the redirects of the old URLs'
 alias: f0005
 state: done
 priority: p2
+group: migration_check
 complexity: medium
 dependencies: [f0004]
 acceptance: []

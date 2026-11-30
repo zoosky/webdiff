@@ -3,6 +3,7 @@ title: 'F0002: Test against a local fixture site'
 alias: f0002
 state: done
 priority: p2
+group: foundation
 complexity: medium
 dependencies: []
 acceptance: []

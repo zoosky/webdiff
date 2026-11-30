@@ -18,7 +18,7 @@ uid: 01a21f0e-67c1-7776-a8de-5027a09c8189
 
 # F0016: Release binaries and publish to crates.io
 
-**Status:** In Progress. Step 1 (the release binaries and the Homebrew formula) is done (PR #56).
+**Status:** In Progress. Steps 1 and 2 are done (PR #56, PR #57): 0.2.0 is released. PR #58 records the release. The test of `brew install` by the owner is open.
 **Priority:** P3
 **Dependencies:** f0001, f0015
 
@@ -119,14 +119,38 @@ The user decided on 2026-11-30:
   `cargo publish -p webdiff`, and `cargo publish -p webdiff_cli`.
 - The yank of 0.1.0 stays open: the owner decides.
 
+## The release of 0.2.0 (2026-11-30)
+
+- The tag `v0.2.0` (commit `050c2bc`) started the Release workflow (run
+  46422985402). Each of its 9 jobs passed: `plan`, the four builds,
+  `build-global-artifacts`, `host`, `publish-homebrew-formula`, and
+  `announce`.
+- The GitHub release has the four archives, a `.sha256` of each, the
+  shell installer, the formula, and the source. A download of
+  `webdiff_cli-aarch64-apple-darwin.tar.xz` with no login matches its
+  checksum, and its `webdiff --version` prints `webdiff 0.2.0`.
+- `zoosky/homebrew-tap` has `Formula/webdiff.rb` for 0.2.0 (commit
+  `1cfd4e6`, by the GitHub Actions bot).
+- `cargo publish -p webdiff`, then `cargo publish -p webdiff_cli`
+  published both crates, by `zoosky`, with the license MIT, the author
+  "Zoo Sky", and the repository link `https://github.com/zoosky/webdiff`
+  (HTTP 200).
+- `cargo +1.100.1 install --locked webdiff_cli` installs `webdiff` 0.2.0
+  from crates.io. With an older Rust, Cargo refuses the install, because
+  `rust-version` is 1.100.1.
+- The Benchmark workflow (run 46422985491) gives the first baseline,
+  `benchmarks/results/v0.2.0.json`.
+
 ## Acceptance criteria
 
-- [ ] `cargo install webdiff_cli` installs a `webdiff` binary of the new
+- [x] `cargo install webdiff_cli` installs a `webdiff` binary of the new
       version.
-- [ ] A tag push creates a GitHub release with a binary and a checksum for
+- [x] A tag push creates a GitHub release with a binary and a checksum for
       each target: `aarch64-apple-darwin`, `x86_64-apple-darwin`,
       `aarch64-unknown-linux-gnu`, and `x86_64-unknown-linux-gnu`.
 - [ ] `brew install zoosky/tap/webdiff` installs the `webdiff` binary of
       the release.
-- [ ] The crates.io page of each crate shows the new author, and a repository
-      link that works or no repository link.
+- [x] The crates.io page of each crate shows the new author, and a repository
+      link that works or no repository link. crates.io does not show the
+      `authors` field. It shows the publisher `zoosky`, and the `Cargo.toml`
+      of each published crate has `authors = ["Zoo Sky <...>"]`.

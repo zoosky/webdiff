@@ -5,7 +5,7 @@ alias: b0025
 state: resolved
 priority: p4
 affects: two notices of the crawl, in the library and the CLI
-fixed_in: ""
+fixed_in: 'PR #67'
 file_refs:
   - webdiff/src/crawl/outcome.rs
   - cli/tests/crawl_controls.rs
@@ -15,7 +15,7 @@ related: [f0008, b0023]
 
 # B0025: Two crawl notices say 1 URLs
 
-**Status:** Resolved (2026-11-30)
+**Status:** Resolved (2026-11-30, PR #67)
 **Priority:** P4. The text is wrong only for a count of 1, and the meaning
 stays clear.
 **Affects:** two variants of `crawl::Notice`, in the library and in each

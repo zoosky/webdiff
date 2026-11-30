@@ -17,7 +17,7 @@ uid: 01a21f0e-67c0-72d2-9f51-79f6d45eb2db
 
 # F0011: Check the links and assets of the new site
 
-**Status:** In Progress. Step 1 (the internal links and the assets) is done.
+**Status:** In Progress. Step 1 (the internal links and the assets) is done (PR #54).
 **Priority:** P3
 **Dependencies:** f0004
 

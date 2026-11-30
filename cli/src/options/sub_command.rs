@@ -7,16 +7,17 @@ use webdiff::url::Url;
 /// The subcommands of `webdiff`.
 #[derive(Subcommand, Clone)]
 pub enum Commands {
-    /// Crawl the site of --url1 and print the URLs of its pages. The
-    /// command does not use --url2 yet.
+    /// Crawl the site of --url1 and print the URLs of its pages, one on each
+    /// line. The command does not use --url2 yet.
     Page {
         /// URL of the first page, with http or https
         #[clap(short, long, value_parser = parse_site_url)]
         url1: Url,
-        /// URL of the second page, with http or https
+        /// URL of the second page, with http or https. The command does not
+        /// use it yet (f0020).
         // No short flag: `-u` is the short flag of `--url1` (b0003).
         #[clap(long, value_parser = parse_site_url)]
-        url2: Url,
+        url2: Option<Url>,
     },
     /// Compare the page inventory of an old site and a new site.
     ///

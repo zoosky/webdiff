@@ -152,8 +152,8 @@ feature alone.
 # CLI help
 cargo run -p webdiff_cli -- --help
 
-# Compare two pages
-cargo run -p webdiff_cli -- page --url1 https://a.example --url2 https://b.example
+# List the pages of a site
+cargo run -p webdiff_cli -- page --url1 https://a.example
 
 # Compare the page inventory of an old site and a new site
 cargo run -p webdiff_cli -- site https://a.example https://b.example --map /de/produkte/=/de/products/

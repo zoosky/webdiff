@@ -19,7 +19,7 @@ related: [f0006, f0008]
 
 # F0022: Mark the pages that robots.txt disallows in the report
 
-**Status:** Done
+**Status:** Done (PR #53)
 **Priority:** P3
 **Dependencies:** f0008 (the respect for `robots.txt`)
 

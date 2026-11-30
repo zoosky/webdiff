@@ -184,3 +184,77 @@ async fn a_credential_header_goes_only_to_the_origin_of_the_page() {
     assert_eq!(header(&image, "authorization"), None, "{:?}", image.headers);
     assert_eq!(header(&image, "x-public").as_deref(), Some("1"));
 }
+
+#[tokio::test]
+async fn a_redirect_to_an_other_origin_gets_no_credential_header() {
+    // `/start` on `site` redirects to `/landing.html` on `other`.
+    let dir = tempfile::tempdir().unwrap();
+    let options = |dir: &std::path::Path| webdiff_fixture_server::Options {
+        sites_dir: dir.to_path_buf(),
+        ..Default::default()
+    };
+    std::fs::create_dir_all(dir.path().join("other")).unwrap();
+    std::fs::write(
+        dir.path().join("other/landing.html"),
+        "<!doctype html><html><body><p>Landed.</p></body></html>",
+    )
+    .unwrap();
+    let other = FixtureServer::start_with("other", options(dir.path())).unwrap();
+    std::fs::create_dir_all(dir.path().join("site")).unwrap();
+    std::fs::write(
+        dir.path().join("site/_routes.toml"),
+        format!(
+            "[[redirect]]\nfrom = \"/start\"\nto = \"{}\"\nstatus = 302\n",
+            other.url_for("/landing.html")
+        ),
+    )
+    .unwrap();
+    let site = FixtureServer::start_with("site", options(dir.path())).unwrap();
+    let Some(browser) = browser_with(&[
+        ("Authorization", "Basic c2VjcmV0"),
+        ("Cookie", "session=secret"),
+        ("X-Public", "1"),
+    ])
+    .await
+    else {
+        return;
+    };
+
+    browser
+        .screenshot(&Url::parse(&site.url_for("/start")).unwrap(), 375)
+        .await
+        .unwrap();
+    browser.close().await;
+
+    let header = |request: &webdiff_fixture_server::RecordedRequest, name: &str| {
+        request
+            .headers
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.clone())
+    };
+    let start = site
+        .requests()
+        .into_iter()
+        .find(|request| request.path == "/start")
+        .expect("the start");
+    assert_eq!(
+        header(&start, "authorization").as_deref(),
+        Some("Basic c2VjcmV0")
+    );
+    assert_eq!(header(&start, "cookie").as_deref(), Some("session=secret"));
+    let landing = other
+        .requests()
+        .into_iter()
+        .find(|request| request.path == "/landing.html")
+        .expect("the landing page on the other origin");
+    for credential in ["authorization", "cookie"] {
+        assert_eq!(
+            header(&landing, credential),
+            None,
+            "{credential}: {:?}",
+            landing.headers
+        );
+    }
+    assert_eq!(header(&landing, "x-public").as_deref(), Some("1"));
+}

@@ -282,9 +282,9 @@ impl Drop for AbortOnDrop {
 
 /// Adds the credential headers `private` to each request of `page` on the
 /// origin of `url`, and to no other request. Chrome pauses each request
-/// (`Fetch.requestPaused`), and a task continues it, with the headers only
-/// for that origin. A redirect to an other origin is a new request, so it
-/// gets no credentials either.
+/// (`Fetch.requestPaused`), and a task continues it with the headers of
+/// [`rewrite`]. A redirect to an other origin is a new request, so it gets
+/// no credentials either.
 async fn credentials(
     page: &Page,
     url: &Url,
@@ -307,36 +307,56 @@ async fn credentials(
     let task = tokio::spawn(async move {
         while let Some(event) = paused.next().await {
             let mut params = ContinueRequestParams::new(event.request_id.clone());
-            if Url::parse(&event.request.url).is_ok_and(|request| request.origin() == origin) {
-                let mut headers: Vec<HeaderEntry> = event
-                    .request
-                    .headers
-                    .inner()
-                    .as_object()
-                    .map(|map| {
-                        map.iter()
-                            .filter_map(|(name, value)| {
-                                value.as_str().map(|value| HeaderEntry::new(name, value))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                headers.retain(|header| {
-                    !private
-                        .iter()
-                        .any(|(name, _)| name.eq_ignore_ascii_case(&header.name))
-                });
-                headers.extend(
-                    private
-                        .iter()
-                        .map(|(name, value)| HeaderEntry::new(name, value)),
+            let same =
+                Url::parse(&event.request.url).is_ok_and(|request| request.origin() == origin);
+            if let Some(headers) = rewrite(event.request.headers.inner(), same, &private) {
+                params.headers = Some(
+                    headers
+                        .into_iter()
+                        .map(|(name, value)| HeaderEntry::new(name, value))
+                        .collect(),
                 );
-                params.headers = Some(headers);
             }
             let _ = page.execute(params).await;
         }
     });
     Ok(AbortOnDrop(task))
+}
+
+/// The headers of a paused request with the request headers `headers` (a
+/// JSON object), or `None` to continue the request with no change:
+///
+/// - A request on the origin of the page (`same_origin`) gets the
+///   credential headers `private`, in place of a header with the same name.
+/// - A request of an other origin loses each header with a name of
+///   `private`. Chrome can keep the headers of a request across a redirect,
+///   so a redirect to an other origin could carry them. An other request
+///   has no change.
+fn rewrite(
+    headers: &serde_json::Value,
+    same_origin: bool,
+    private: &[(String, String)],
+) -> Option<Vec<(String, String)>> {
+    let mut list: Vec<(String, String)> = headers
+        .as_object()
+        .map(|map| {
+            map.iter()
+                .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
+                .collect()
+        })
+        .unwrap_or_default();
+    let count = list.len();
+    list.retain(|(name, _)| {
+        !private
+            .iter()
+            .any(|(credential, _)| credential.eq_ignore_ascii_case(name))
+    });
+    if same_origin {
+        list.extend(private.iter().cloned());
+        Some(list)
+    } else {
+        (list.len() != count).then_some(list)
+    }
 }
 
 /// Waits for the fonts, and until the page loads no new resource for
@@ -375,6 +395,42 @@ fn style(hide: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn private() -> Vec<(String, String)> {
+        vec![("Authorization".to_owned(), "Basic c2VjcmV0".to_owned())]
+    }
+
+    #[test]
+    fn a_request_of_the_page_origin_gets_the_credentials() {
+        let headers = serde_json::json!({"Accept": "*/*", "authorization": "Basic old"});
+
+        let rewritten = rewrite(&headers, true, &private()).unwrap();
+
+        assert_eq!(
+            rewritten,
+            [
+                ("Accept".to_owned(), "*/*".to_owned()),
+                ("Authorization".to_owned(), "Basic c2VjcmV0".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_request_of_an_other_origin_loses_a_carried_credential() {
+        let headers = serde_json::json!({"Accept": "*/*", "AUTHORIZATION": "Basic c2VjcmV0"});
+
+        let rewritten = rewrite(&headers, false, &private()).unwrap();
+
+        assert_eq!(rewritten, [("Accept".to_owned(), "*/*".to_owned())]);
+    }
+
+    #[test]
+    fn a_request_of_an_other_origin_with_no_credential_has_no_change() {
+        // A cookie of the browser is not a header of the options, so it stays.
+        let headers = serde_json::json!({"Accept": "*/*", "Cookie": "jar=1"});
+
+        assert_eq!(rewrite(&headers, false, &private()), None);
+    }
 
     #[test]
     fn the_style_hides_the_selectors_as_a_json_string() {

@@ -4,9 +4,9 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use webdiff::site::snapshot::{DEFAULT_PARALLEL, Screenshots};
+use webdiff::site::snapshot::{DEFAULT_LIMIT, DEFAULT_PARALLEL, Screenshots};
 use webdiff::site::visual::VisualCheck;
-use webdiff::visual::{MAX_WIDTH, Options};
+use webdiff::visual::{DEFAULT_WIDTHS, MAX_WIDTH, Options};
 
 /// The flags of the screenshots. Each flag but `--screenshots` needs
 /// `--screenshots`.
@@ -71,16 +71,43 @@ impl ScreenshotArgs {
     }
 }
 
-/// The flags of the visual check of `webdiff site` (f0012). Each flag but
-/// `--screenshots` needs `--screenshots`.
+/// The flags of the visual check of `webdiff site` (f0012, f0026). Each flag
+/// but `--screenshots` needs `--screenshots`.
 #[derive(Args, Clone, Debug)]
 pub struct SiteScreenshotArgs {
     /// Compare the screenshots of the matched pages of the new site with the
-    /// screenshots of the old site, in headless Chrome. The old site must be
-    /// `snapshot:DIR` of `webdiff snapshot --screenshots`. The new
-    /// screenshots use its widths and its hidden elements.
+    /// screenshots of the old site, in headless Chrome. The old site can be
+    /// `snapshot:DIR` of `webdiff snapshot --screenshots`: then the new
+    /// screenshots use its widths and its hidden elements. Or it is a live
+    /// site, and both sites get screenshots.
     #[clap(long = "screenshots")]
     pub screenshots: bool,
+    /// With a live old site: the viewport widths of the screenshots, in CSS
+    /// pixels, from 1 to 3840, separated by commas. The default is
+    /// 375,768,1280. A snapshot has its own widths.
+    #[clap(
+        long,
+        value_name = "PX,...",
+        value_delimiter = ',',
+        value_parser = clap::value_parser!(u32).range(1..=i64::from(MAX_WIDTH)),
+        requires = "screenshots"
+    )]
+    pub widths: Option<Vec<u32>>,
+    /// With a live old site: a CSS selector of the elements to hide in the
+    /// screenshots, for example a cookie banner. Give the option one time for
+    /// each selector. A snapshot has its own hidden elements.
+    #[clap(long, value_name = "SELECTOR", requires = "screenshots")]
+    pub hide: Vec<String>,
+    /// With a live old site: the most page pairs with screenshots, the first
+    /// matched pairs of HTML pages with a 2xx status, sorted by the old URL.
+    /// The default is 100.
+    #[clap(
+        long,
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..),
+        requires = "screenshots"
+    )]
+    pub screenshot_limit: Option<u32>,
     /// The share of different pixels, in percent, above which a page pair
     /// counts as visually changed.
     #[clap(
@@ -110,6 +137,11 @@ impl SiteScreenshotArgs {
     pub fn settings(&self) -> Option<VisualCheck> {
         self.screenshots.then(|| VisualCheck {
             options: Options {
+                widths: self
+                    .widths
+                    .clone()
+                    .unwrap_or_else(|| DEFAULT_WIDTHS.to_vec()),
+                hide: self.hide.clone(),
                 chrome: self.chrome.clone(),
                 sandbox: !self.no_chrome_sandbox,
                 ..Options::default()
@@ -118,7 +150,25 @@ impl SiteScreenshotArgs {
             parallel: DEFAULT_PARALLEL,
             // The report keeps the images only to write them.
             images: self.visual_diff.is_some(),
+            limit: self.screenshot_limit.map_or(DEFAULT_LIMIT, |limit| {
+                usize::try_from(limit).unwrap_or(usize::MAX)
+            }),
         })
+    }
+
+    /// The first flag for a live old site that the command line gives, or
+    /// `None`. With a snapshot of the old site, such a flag is an error: the
+    /// snapshot has its own widths, hidden elements, and pages.
+    pub fn live_flag(&self) -> Option<&'static str> {
+        if self.widths.is_some() {
+            Some("--widths")
+        } else if !self.hide.is_empty() {
+            Some("--hide")
+        } else if self.screenshot_limit.is_some() {
+            Some("--screenshot-limit")
+        } else {
+            None
+        }
     }
 }
 
@@ -188,6 +238,8 @@ impl PageScreenshotArgs {
             parallel: DEFAULT_PARALLEL,
             // The report keeps the images only to write them.
             images: self.visual_diff.is_some(),
+            // A comparison of two pages has one pair.
+            limit: 1,
         })
     }
 }

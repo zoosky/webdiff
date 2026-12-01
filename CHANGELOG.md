@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- `webdiff site OLD NEW --screenshots` compares the screenshots of two live sites, for example a staging site
+  against the production site (f0026, step 1). Before, the old site had to be a snapshot.
+  - Each site gets its own Chrome, with the access of its site.
+  - The check takes the first `--screenshot-limit` matched pairs (default 100) of HTML pages with a 2xx status.
+  - `--widths` and `--hide` set the screenshots. With a snapshot, these flags are an error.
+
+### Changed
+
+- The library: `site::visual::VisualCheck` has the field `limit`, the most page pairs of two live sites.
+
 ## 0.3.0 - 2026-12-01
 
 ### Added

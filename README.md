@@ -113,7 +113,8 @@ The visual check comes with version 0.3.0. Version 0.2.0 does not have it.
 `webdiff snapshot --screenshots` also saves a full-page screenshot of each HTML page, in headless Chrome, at the
 widths of a phone, a tablet, and a desktop. It takes at most 100 pages by default (`--screenshot-limit`).
 Later, `webdiff site snapshot:DIR NEW --screenshots` takes the screenshots again, and finds the pages that look
-different. Chrome or Chromium must be installed. See [`cli/README.md`](cli/README.md#visual-check).
+different. `webdiff site OLD NEW --screenshots` compares two live sites, for example a staging site against the
+production site. Chrome or Chromium must be installed. See [`cli/README.md`](cli/README.md#visual-check).
 
 ## Compare two pages
 

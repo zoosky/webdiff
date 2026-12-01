@@ -2,7 +2,7 @@
 title: 'F0026: Screenshots in the project file and of a live old site'
 uid: 01a22e0c-3ea9-711b-924d-f60e5997d869
 alias: f0026
-state: proposed
+state: in_progress
 priority: p4
 group: visual_and_regression
 complexity: medium
@@ -11,13 +11,13 @@ acceptance: []
 file_refs:
   - cli/src/options/screenshots.rs
   - cli/src/project/sections.rs
-  - webdiff/src/site/visual.rs
+  - webdiff/src/site/visual/
 related: [f0012, f0013, f0007]
 ---
 
 # F0026: Screenshots in the project file and of a live old site
 
-**Status:** Proposed
+**Status:** In Progress. Step 1 is in review.
 **Priority:** P4
 **Dependencies:** f0012, f0007
 
@@ -49,10 +49,44 @@ snapshot:DIR NEW --screenshots`). Two parts are not there yet:
 - Decide with the user if a redesign check (old against new, where each page
   changes) needs an other output than the share of different pixels.
 
+## Decisions
+
+The user decided on 2026-12-01:
+
+- **The output of two live sites.** The visual check of two live sites
+  reports the share of different pixels, as f0012 does. A pair above the
+  threshold is changed, with the old, the new, and the diff image. This
+  suits a staging site against the production site. An output for a
+  redesign, where each page changes, can come later in its own spec.
+
+## Steps
+
+1. `webdiff site OLD NEW --screenshots` with two live sites. The project
+   file section needs it: a `screenshots` section turns on the visual check
+   of `webdiff site`, and that check needed a snapshot of the old site.
+2. The `screenshots` section of the project file, and `hide` of each site.
+
+## Step 1: two live sites
+
+- `VisualCheck` has the field `limit` (default 100, as for a snapshot): the
+  most page pairs with screenshots of a live old site.
+- With a live old site, `site::visual::prepare` starts two browsers, each
+  with the access of its site (`snapshot::browser_options`), with the
+  widths and the hidden elements of `VisualCheck::options`. The pace is the
+  stricter pace of the two sites.
+- `site::visual::run` takes the first `limit` matched pairs, sorted by the
+  old URL, whose two pages give a 2xx status and HTML. It takes the old
+  screenshot live, then the new one, and compares them as f0012 does.
+- The CLI: `webdiff site` has `--widths`, `--hide`, and `--screenshot-limit`
+  for a live old site. With a snapshot, the widths and the hidden elements
+  come from the snapshot, so these flags are an error.
+
 ## Acceptance criteria
 
 - [ ] A project file with a `screenshots` section takes the screenshots of
       `webdiff snapshot` with no flag, and a flag overrides a key.
-- [ ] `webdiff site OLD NEW --screenshots` with two live fixture sites marks
-      only the changed pair as visually changed.
-- [ ] Each site gets its own access in Chrome, and the guard of Chrome.
+- [x] `webdiff site OLD NEW --screenshots` with two live fixture sites marks
+      only the changed pair as visually changed (step 1,
+      `cli/tests/screenshots.rs`).
+- [x] Each site gets its own access in Chrome, and the guard of Chrome
+      (step 1: `snapshot::browser_options` for each site).

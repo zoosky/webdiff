@@ -796,7 +796,7 @@ async fn the_visual_check_finds_the_changed_page_of_a_site() {
 
 #[cfg(all(feature = "crawl", feature = "seo"))]
 #[tokio::test]
-async fn the_visual_check_needs_a_snapshot_with_screenshots() {
+async fn the_visual_check_finds_its_errors_before_the_crawl() {
     use webdiff::site::snapshot::Snapshot;
     use webdiff::site::visual::VisualCheck;
     use webdiff::site::{Check, Site};
@@ -813,12 +813,19 @@ async fn the_visual_check_needs_a_snapshot_with_screenshots() {
     };
     let site = || Site::new(url(&server, "/"));
 
+    // Two live sites need no snapshot (f0026). Chrome starts before the
+    // crawl, so a missing Chrome stops the check with no request.
     let error = Check::new(site(), site(), Default::default())
         .with_screenshots(check())
         .run()
         .await
         .unwrap_err();
-    assert!(error.to_string().contains("need a snapshot"), "{error}");
+    assert!(error.to_string().contains("Chrome cannot start"), "{error}");
+    assert!(
+        server.requested_paths().is_empty(),
+        "{:?}",
+        server.requested_paths()
+    );
 
     let snapshot = Snapshot::take(site()).run().await.unwrap();
     let error = Check::new(snapshot.site(), site(), Default::default())

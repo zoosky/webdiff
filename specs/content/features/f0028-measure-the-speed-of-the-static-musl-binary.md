@@ -2,7 +2,7 @@
 title: 'F0028: Measure the speed of the static musl binary'
 uid: 01a22e66-c8fa-7282-80bc-47f41dfb9d23
 alias: f0028
-state: in_progress
+state: done
 priority: p4
 group: library_and_distribution
 complexity: low
@@ -18,7 +18,7 @@ related: [f0025, f0019]
 
 # F0028: Measure the speed of the static musl binary
 
-**Status:** In Progress. Step 1 (PR #81) and step 2 (PR #82) are done. Step 3 waits for the decision of the user.
+**Status:** Done. Step 1 is PR #81, and steps 2 and 3 are PR #82.
 **Priority:** P4
 **Dependencies:** f0025, f0019
 
@@ -149,6 +149,9 @@ The user decided on 2026-12-01:
   user accepts that.
 - **A release.** The fix goes out in a release when it is merged, so the
   users of the static binary get it.
+- **Step 3: the benchmark of a release.** A release does not time the musl
+  binary. A run on demand is enough: `gh workflow run benchmark.yml -f
+  musl=true`.
 
 ## Acceptance criteria
 

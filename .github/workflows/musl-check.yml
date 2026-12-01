@@ -50,7 +50,8 @@ jobs:
         run: |
           bin="target/${{ matrix.target }}/dist/webdiff"
           file "$bin"
-          file "$bin" | grep -q "statically linked"
+          # `file` says "statically linked" or "static-pie linked".
+          file "$bin" | grep -Eq "statically linked|static-pie linked"
           "$bin" --version
 
       # A crawl of two sites with many threads: the work that was slow with

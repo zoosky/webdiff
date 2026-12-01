@@ -18,7 +18,7 @@ related: [f0025, f0019]
 
 # F0028: Measure the speed of the static musl binary
 
-**Status:** In Progress. Step 1 is in review.
+**Status:** In Progress. Step 1 is in review (PR #81).
 **Priority:** P4
 **Dependencies:** f0025, f0019
 
@@ -55,6 +55,8 @@ benchmarks (f0019) measure only the glibc and macOS binaries.
 3. The decision of the user: does each release time the musl binary?
 
 ## Step 1: the measurement
+
+PR #81.
 
 - `webdiff-bench run --target TRIPLE` builds the CLI with `cargo build
   --target TRIPLE`, and times `TARGET/TRIPLE/release/webdiff`. The default

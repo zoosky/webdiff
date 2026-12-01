@@ -17,7 +17,7 @@ related: [f0012, f0013, f0007]
 
 # F0026: Screenshots in the project file and of a live old site
 
-**Status:** In Progress. Step 1 is in review.
+**Status:** In Progress. Step 1 is in review (PR #78).
 **Priority:** P4
 **Dependencies:** f0012, f0007
 
@@ -67,6 +67,8 @@ The user decided on 2026-12-01:
 2. The `screenshots` section of the project file, and `hide` of each site.
 
 ## Step 1: two live sites
+
+PR #78.
 
 - `VisualCheck` has the field `limit` (default 100, as for a snapshot): the
   most page pairs with screenshots of a live old site.

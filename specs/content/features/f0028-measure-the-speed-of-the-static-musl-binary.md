@@ -18,7 +18,7 @@ related: [f0025, f0019]
 
 # F0028: Measure the speed of the static musl binary
 
-**Status:** In Progress. Step 1 is in review (PR #81).
+**Status:** In Progress. Step 1 is done (PR #81). Step 2 is in review.
 **Priority:** P4
 **Dependencies:** f0025, f0019
 
@@ -78,6 +78,37 @@ PR #81.
   (`glibc-VERSION`, `musl-VERSION`) are not semver, so `compare` never
   takes them for a release. The run of a release tag does not time them,
   until step 3 decides.
+
+### The measurement of step 1
+
+The Benchmark workflow on `main` (9e948a3), run 46594903126 on 2026-12-01,
+with the input `musl`. Both binaries have the profile `dist`, and the
+runner is GitHub Actions ubuntu24 with 4 CPUs and rustc 1.100.1. Each value
+is the mean of 10 runs of `webdiff site` on the generated sites:
+
+| Benchmark | glibc | musl | Change |
+|-----------|-------|------|--------|
+| site/100 wall time | 42.1 ms (± 4.2 ms) | 136.0 ms (± 2.5 ms) | +223 % |
+| site/1000 wall time | 226.3 ms (± 2.2 ms) | 1.003 s (± 34.7 ms) | +343 % |
+| site/100 peak memory | 24.4 MB | 18.5 MB | −25 % |
+| site/1000 peak memory | 39.3 MB | 32.4 MB | −18 % |
+
+The musl binary is 3.2 to 4.4 times slower, far over the 10 percent of
+step 2. The spread of the runs is small, so the difference is real. A
+slower binary that uses less memory fits an allocator that serializes the
+threads.
+
+## Step 2: mimalloc for musl
+
+- `cli/Cargo.toml` has `mimalloc` 0.1 for `cfg(target_env = "musl")` only,
+  and `cli/src/main.rs` sets it as the `#[global_allocator]` there. The
+  glibc and macOS builds keep the allocator of the system.
+- Its C code needs the C compiler of musl. dist installs `musl-tools` for
+  the musl builds, and so does the Benchmark workflow.
+- The checks: a dist dry run of the release on the pull request
+  (`pr-run-mode = "upload"`, back to `"skip"` before the merge) builds both
+  musl targets, and a Benchmark run of the branch with `musl=true` measures
+  again.
 
 ## Acceptance criteria
 

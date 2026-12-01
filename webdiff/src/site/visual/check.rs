@@ -58,15 +58,16 @@ impl Prepared {
 /// - With a snapshot, it takes the screenshots out of the snapshot, and
 ///   starts Chrome with the widths and the hidden elements of the snapshot,
 ///   and the access of `new`.
-/// - With a live old site, it starts one Chrome for each site, each with
-///   the access of its site, and the widths and the hidden elements of
+/// - With a live old site, it starts one Chrome for each site. Each Chrome
+///   has the access of its site, and the widths and the hidden elements of
 ///   `settings`. The pace is the stricter pace of the two sites.
 ///
 /// # Errors
 ///
 /// Returns [`Error::Visual`] when the threshold is not from 0 to 1, when
 /// the snapshot has no screenshots, when the new site is a snapshot, and
-/// when Chrome does not start.
+/// when Chrome does not start. With a live old site, it also returns it for
+/// a limit of 0 and for no width: then the check could compare no pair.
 pub(in crate::site) async fn prepare(
     settings: VisualCheck,
     (old, old_snapshot): (&Site, Option<&mut Snapshot>),
@@ -96,6 +97,14 @@ pub(in crate::site) async fn prepare(
         })?),
         None => None,
     };
+    if taken.is_none() {
+        if settings.limit == 0 {
+            return Err(fail("the limit of the page pairs must be 1 or more"));
+        }
+        if settings.options.widths.is_empty() {
+            return Err(fail("the screenshots need one width or more"));
+        }
+    }
     let mut options = settings.options;
     if let Some(taken) = &taken {
         options.widths.clone_from(&taken.settings.widths);
@@ -114,11 +123,11 @@ pub(in crate::site) async fn prepare(
         ),
         None => {
             pace = pace.stricter(Pace::of(&screenshots, old));
-            // The first error stops the other launch.
-            let (old_browser, browser) = tokio::try_join!(
-                Browser::launch(snapshot::browser_options(old, &options)),
-                Browser::launch(new_options)
-            )?;
+            let (old_browser, browser) = visual::launch_two(
+                ("old site", snapshot::browser_options(old, &options)),
+                ("new site", new_options),
+            )
+            .await?;
             let baseline = Baseline::Live {
                 browser: Box::new(old_browser),
                 limit: settings.limit,
@@ -299,7 +308,7 @@ async fn old_png(
         Baseline::Live { browser, .. } => browser
             .screenshot(&job.old, width)
             .await
-            .map_err(|error| snapshot::reason_of(error, &job.old)),
+            .map_err(|error| format!("the old page: {}", snapshot::reason_of(error, &job.old))),
     }
 }
 
@@ -342,7 +351,14 @@ async fn pair(
     let new = match browser.screenshot(&job.new, width).await {
         Ok(png) => png,
         Err(error) => {
-            failed(&job.new, snapshot::reason_of(error, &job.new), &mut pair);
+            let reason = snapshot::reason_of(error, &job.new);
+            // With a live old site, both reasons name their page. With a
+            // snapshot, the reason of the old page names the snapshot.
+            let reason = match baseline {
+                Baseline::Live { .. } => format!("the new page: {reason}"),
+                Baseline::Snapshot(_) => reason,
+            };
+            failed(&job.new, reason, &mut pair);
             return pair;
         }
     };

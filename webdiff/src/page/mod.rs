@@ -149,7 +149,7 @@ impl PageCheck {
     /// `Error::Threshold` for a threshold that is not from 0 to 1.
     ///
     /// With the screenshots, returns `Error::Visual` before a request for a
-    /// visual threshold that is not from 0 to 1. After the fetch, it returns
+    /// visual threshold that is not from 0 to 1, and for no width. After the fetch, it returns
     /// `Error::Visual` for a width of 0 or above `visual::MAX_WIDTH`, for a
     /// header or a user agent that is not valid, for a selector of
     /// `Options::hide` that is not valid, and when Chrome is not found or
@@ -165,12 +165,18 @@ impl PageCheck {
         // As the visual check of a site: a threshold above 1, for example a
         // percent, would let no width count as changed.
         #[cfg(feature = "visual")]
-        if let Some(check) = &self.visual
-            && !(0.0..=1.0).contains(&check.threshold)
-        {
-            return Err(Error::Visual {
-                reason: format!("the threshold must be from 0 to 1, not {}", check.threshold),
-            });
+        if let Some(check) = &self.visual {
+            if !(0.0..=1.0).contains(&check.threshold) {
+                return Err(Error::Visual {
+                    reason: format!("the threshold must be from 0 to 1, not {}", check.threshold),
+                });
+            }
+            // With no width, the check could compare nothing.
+            if check.options.widths.is_empty() {
+                return Err(Error::Visual {
+                    reason: "the screenshots need one width or more".to_owned(),
+                });
+            }
         }
         let (old, new) = tokio::join!(fetch(&self.old), fetch(&self.new));
         let ((old, old_body), (new, new_body)) = (old?, new?);

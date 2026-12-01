@@ -80,7 +80,8 @@ impl Default for VisualCheck {
 #[derive(Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Images {
-    /// The screenshot of the old page, from the snapshot.
+    /// The screenshot of the old page, from the snapshot or from the live old
+    /// site.
     pub old: Vec<u8>,
     /// The screenshot of the new page.
     pub new: Vec<u8>,
@@ -109,8 +110,8 @@ pub struct VisualPair {
     pub new: Url,
     /// The viewport width, in CSS pixels.
     pub width: u32,
-    /// The name of the images, as the screenshot of the old page in the
-    /// snapshot, with the width: for example
+    /// The name of the images: the name of the screenshot of the old page,
+    /// as in a snapshot, with the width. For example
     /// `de-produkte_9e2b5f4a3c1d7e60_375`.
     pub name: String,
     /// The share of different pixels, from 0 to 1, or `None` when the pair

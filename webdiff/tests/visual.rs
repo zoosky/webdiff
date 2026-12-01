@@ -803,7 +803,7 @@ async fn the_visual_check_finds_its_errors_before_the_crawl() {
 
     let dir = tempfile::tempdir().unwrap();
     let server = three_pages(dir.path(), "plain", "#16a34a");
-    // Chrome does not start for these errors: they come first.
+    // `/no/chrome` does not start. Each error comes before a request.
     let check = || VisualCheck {
         options: Options {
             chrome: Some("/no/chrome".into()),
@@ -826,6 +826,31 @@ async fn the_visual_check_finds_its_errors_before_the_crawl() {
         "{:?}",
         server.requested_paths()
     );
+    // A limit of 0 or no width could compare no pair.
+    for settings in [
+        VisualCheck {
+            limit: 0,
+            ..check()
+        },
+        VisualCheck {
+            options: Options {
+                widths: Vec::new(),
+                ..check().options
+            },
+            ..check()
+        },
+    ] {
+        let error = Check::new(site(), site(), Default::default())
+            .with_screenshots(settings)
+            .run()
+            .await
+            .unwrap_err();
+        let text = error.to_string();
+        assert!(
+            text.contains("1 or more") || text.contains("one width"),
+            "{text}"
+        );
+    }
 
     let snapshot = Snapshot::take(site()).run().await.unwrap();
     let error = Check::new(snapshot.site(), site(), Default::default())

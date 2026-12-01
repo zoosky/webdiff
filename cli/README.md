@@ -249,10 +249,14 @@ webdiff site https://www.example.com/ https://staging.example.com/ --screenshots
   --hide '#cookie-banner' --screenshot-limit 50 --fail-on missing,visual
 ```
 
-Each site gets its own Chrome, with the access of its site: the old site that of `--old-header`, `--old-cookie`,
-and `sites.old`, and the new site that of `--header`, `--cookie`, and `sites.new`. The check takes the first
-`--screenshot-limit` matched pairs (default 100), sorted by the old URL, whose two pages give a 2xx status and
-HTML. With a delay of the crawl, the screenshots of a pair come one after the other.
+Each site gets its own Chrome, with the access of its site:
+
+- The old site gets the access of `--old-header`, `--old-cookie`, and `sites.old`.
+- The new site gets the access of `--header`, `--cookie`, and `sites.new`.
+
+The check takes the first `--screenshot-limit` matched pairs (default 100), sorted by the old URL. The two pages
+of each pair must give a 2xx status and HTML. With a delay of the crawl, the screenshots of a pair come one after
+the other. A reason of a failed screenshot names the old page or the new page.
 
 A pair counts as visually changed when more than `--visual-threshold` percent of its pixels differ, after a
 tolerance for anti-aliasing. The default is 0.1. A redesign changes each page, so the check is for a regression

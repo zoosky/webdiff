@@ -276,8 +276,9 @@ impl Check {
                 value: settings.threshold,
             });
         }
-        // The visual check takes the screenshots out of the snapshot, and
-        // starts Chrome before the crawl.
+        // The visual check takes the screenshots out of the snapshot of the
+        // old site, or starts a Chrome for the live old site. It starts
+        // Chrome for the new site before the crawl.
         #[cfg(feature = "visual")]
         if visual.is_none() && options.fail_on.contains(&FailClass::Visual) {
             return Err(Error::Visual {

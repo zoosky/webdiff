@@ -62,8 +62,9 @@ The user decided on 2026-12-01:
 ## Steps
 
 1. `webdiff site OLD NEW --screenshots` with two live sites. The project
-   file section needs it: a `screenshots` section turns on the visual check
-   of `webdiff site`, and that check needed a snapshot of the old site.
+   file section needs it. A `screenshots` section activates the visual
+   check of `webdiff site`, and that check needed a snapshot of the old
+   site.
 2. The `screenshots` section of the project file, and `hide` of each site.
 
 ## Step 1: two live sites

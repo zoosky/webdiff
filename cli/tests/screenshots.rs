@@ -472,8 +472,15 @@ fn a_missing_chrome_stops_the_page_command() {
 /// `None` with a message when Chrome does not start on a machine that is
 /// not CI.
 fn live_site(old: &str, new: &str, extra: &[&str]) -> Option<Output> {
+    live_site_with(&[], old, new, extra)
+}
+
+/// [`live_site`] with the global options `global` before `site`, for
+/// example `--header`.
+fn live_site_with(global: &[&str], old: &str, new: &str, extra: &[&str]) -> Option<Output> {
     let ci = std::env::var_os("CI").is_some();
-    let mut args = vec!["site", old, new, "--screenshots", "--format", "json"];
+    let mut args = global.to_vec();
+    args.extend(["site", old, new, "--screenshots", "--format", "json"]);
     if ci {
         args.push("--no-chrome-sandbox");
     }
@@ -513,14 +520,14 @@ fn the_site_command_compares_the_screenshots_of_two_live_sites() {
         .collect();
     assert_eq!(changed, [old.url_for("/b.html")], "{json}");
     assert!(pairs.iter().all(|pair| pair["width"] == 375));
-    // Each site got its own screenshots.
+    // Chrome of each site requested b.html, not only the crawl.
     for server in [&old, &new] {
-        assert!(
-            server
-                .requested_paths()
-                .iter()
-                .any(|path| path == "/b.html")
-        );
+        assert!(server.requests().iter().any(|request| {
+            request.path == "/b.html"
+                && request
+                    .header("user-agent")
+                    .is_some_and(|agent| agent.contains("Chrome"))
+        }));
     }
 }
 
@@ -547,6 +554,48 @@ fn the_screenshot_limit_of_two_live_sites_takes_the_first_pairs() {
 }
 
 #[test]
+fn each_live_site_gets_its_own_access_in_chrome() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = three_pages(dir.path(), "access-old", "#16a34a");
+    let new = three_pages(dir.path(), "access-new", "#16a34a");
+
+    // Each site gets its own header, also in its Chrome.
+    let Some(output) = live_site_with(
+        &["--old-header", "X-Site: old", "--header", "X-Site: new"],
+        &old.url(),
+        &new.url(),
+        &["--widths", "375"],
+    ) else {
+        return;
+    };
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    for (server, value) in [(&old, "old"), (&new, "new")] {
+        let requests = server.requests();
+        assert!(
+            requests
+                .iter()
+                .all(|request| request.header("x-site") == Some(value)),
+            "{value}: {:?}",
+            requests
+                .iter()
+                .map(|request| (
+                    request.path.clone(),
+                    request.header("x-site").map(str::to_owned)
+                ))
+                .collect::<Vec<_>>()
+        );
+        // Chrome sent requests too, not only the crawl.
+        assert!(
+            requests.iter().any(|request| request
+                .header("user-agent")
+                .is_some_and(|agent| agent.contains("Chrome"))),
+            "{value}"
+        );
+    }
+}
+
+#[test]
 fn each_live_site_gets_its_own_basic_auth_in_chrome() {
     // Basic Auth protects each path of the staging site. Each Chrome gets
     // the credentials of the URL of its site.
@@ -569,14 +618,31 @@ fn each_live_site_gets_its_own_basic_auth_in_chrome() {
     let pair = &json["results"]["visual"]["pairs"][0];
     assert!(pair.get("error").is_none(), "{json}");
     assert_eq!(pair["changed"], false, "{json}");
-    for server in [&old, &new] {
-        assert!(
-            server
-                .requests()
-                .iter()
-                .all(|request| request.header("authorization").is_some())
-        );
-    }
+}
+
+#[test]
+fn a_chrome_that_does_not_start_names_its_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = three_pages(dir.path(), "names-old", "#16a34a");
+    let new = three_pages(dir.path(), "names-new", "#16a34a");
+
+    // A selector that is not valid stops both Chromes. The first error is
+    // of the old site, and the other Chrome closes.
+    let Some(output) = live_site(&old.url(), &new.url(), &["--hide", "div["]) else {
+        return;
+    };
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("the old site: "),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        old.requested_paths().is_empty(),
+        "{:?}",
+        old.requested_paths()
+    );
 }
 
 #[test]

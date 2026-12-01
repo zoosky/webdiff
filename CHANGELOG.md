@@ -12,7 +12,8 @@
 
 ### Changed
 
-- The library: `site::visual::VisualCheck` has the field `limit`, the most page pairs of two live sites.
+- The library (a breaking change): `site::visual::VisualCheck` has the field `limit`, the most page pairs of two
+  live sites. A struct literal with each field needs `limit`, or `..Default::default()`.
 
 ## 0.3.0 - 2026-12-01
 

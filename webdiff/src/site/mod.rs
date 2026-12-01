@@ -153,10 +153,16 @@ impl Check {
     }
 
     /// Compares the screenshots of the matched pages of the new site with the
-    /// screenshots of the snapshot of [`Check::with_old_snapshot`] (f0012).
-    /// The new screenshots use the widths and the hidden elements of the
-    /// snapshot, and the access of the new site. Chrome starts before the
+    /// screenshots of the old site (f0012, f0026). Chrome starts before the
     /// crawl. [`Report::visual`] gives the results.
+    ///
+    /// - With [`Check::with_old_snapshot`], the old screenshots come from the
+    ///   snapshot. The new screenshots use its widths and its hidden
+    ///   elements, and the access of the new site.
+    /// - With a live old site, each site gets its own Chrome, with its own
+    ///   access, and the widths and the hidden elements of `settings`. The
+    ///   check takes the first `settings.limit` matched pairs, sorted by the
+    ///   old URL, whose two pages give a 2xx status and HTML.
     #[cfg(feature = "visual")]
     pub fn with_screenshots(mut self, settings: visual::VisualCheck) -> Self {
         self.visual = Some(settings);
@@ -232,7 +238,7 @@ impl Check {
     /// `visual`, returns `Error::Visual` before a request when
     /// [`Options::fail_on`] has `Visual` with no screenshots, and for
     /// `Check::with_screenshots` when the threshold is not from 0 to 1, when
-    /// the old site is not a snapshot with screenshots, when the new site is
+    /// the snapshot of the old site has no screenshots, when the new site is
     /// a snapshot, or when Chrome does not start.
     pub async fn run(self) -> Result<Report, Error> {
         let Self {
@@ -270,8 +276,9 @@ impl Check {
                 value: settings.threshold,
             });
         }
-        // The visual check takes the screenshots out of the snapshot, and
-        // starts Chrome before the crawl.
+        // The visual check takes the screenshots out of the snapshot of the
+        // old site, or starts a Chrome for the live old site. It starts
+        // Chrome for the new site before the crawl.
         #[cfg(feature = "visual")]
         if visual.is_none() && options.fail_on.contains(&FailClass::Visual) {
             return Err(Error::Visual {
@@ -284,7 +291,7 @@ impl Check {
             Some(settings) => Some(
                 visual::prepare(
                     settings,
-                    old_snapshot.as_mut(),
+                    (&old, old_snapshot.as_mut()),
                     &new,
                     new_snapshot.is_some(),
                 )

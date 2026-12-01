@@ -233,7 +233,7 @@ nav, footer, and aside.</p>
 <h2 id="visual-title">Visual changes</h2>
 <p class="legend">The visual check compared {{ results.visual.compared }}
 {% if results.visual.compared == 1 %}page pair{% else %}page pairs{% endif %} at their widths with the screenshots of the
-snapshot of the old site. A pair with more than {{ results.visual.threshold_percent }} % different pixels is changed.
+old site, from a snapshot or from the live site. A pair with more than {{ results.visual.threshold_percent }} % different pixels is changed.
 {%- if not page.visual.images %} Give <code>--visual-diff DIR</code> for the images of the changed pairs.{% endif %}</p>
 {%- if results.visual.pairs %}
 <table class="results">

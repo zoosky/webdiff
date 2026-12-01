@@ -56,6 +56,16 @@ pub(crate) struct Pace {
 }
 
 impl Pace {
+    /// The stricter pace of `self` and `other`: the fewer pages at the same
+    /// time, and the longer wait. Two live sites in one check get it, so
+    /// each site gets at most its own pace (f0026).
+    pub(crate) fn stricter(self, other: Self) -> Self {
+        Self {
+            parallel: self.parallel.min(other.parallel),
+            delay: self.delay.max(other.delay),
+        }
+    }
+
     /// The pace of `settings` for `site`: at most the concurrency of the
     /// crawl, and one page at a time with a delay of the crawl.
     pub(crate) fn of(settings: &Screenshots, site: &Site) -> Self {

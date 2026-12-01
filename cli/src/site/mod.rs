@@ -81,6 +81,13 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     if let Some(dir) = &args.screenshots.visual_diff {
         visual::check(dir)?;
     }
+    if args.old_snapshot.is_some()
+        && let Some(flag) = args.screenshots.live_flag()
+    {
+        return Err(format!(
+            "{flag} is for a live old site. The snapshot of the old site has its own widths, hidden elements, and pages."
+        ));
+    }
     if let Some(path) = &args.content_diff {
         check_output_dir(path, "--content-diff")?;
         // The page would replace the report in the same file.

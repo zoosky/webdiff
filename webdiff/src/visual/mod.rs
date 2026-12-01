@@ -368,6 +368,44 @@ impl Browser {
     }
 }
 
+/// Starts two headless Chromes at the same time: one with `first.1`, and
+/// one with `second.1`. The labels `first.0` and `second.0`, for example
+/// `old site`, start the reason of an error, so the user knows which Chrome
+/// failed. When one Chrome does not start, the other one closes cleanly
+/// before the error returns, so no profile directory stays.
+///
+/// # Errors
+///
+/// Returns [`Error::Visual`] as [`Browser::launch`] does, with the label in
+/// front of the reason. The error of `first` comes first.
+// The comparisons of two sites and of two pages use it, and they need the
+// features `crawl` and `seo`.
+#[cfg(all(feature = "crawl", feature = "seo"))]
+pub(crate) async fn launch_two(
+    first: (&str, Options),
+    second: (&str, Options),
+) -> Result<(Browser, Browser), Error> {
+    let label = |name: &str, error: Error| match error {
+        Error::Visual { reason } => Error::Visual {
+            reason: format!("the {name}: {reason}"),
+        },
+        other => other,
+    };
+    let (a, b) = tokio::join!(Browser::launch(first.1), Browser::launch(second.1));
+    match (a, b) {
+        (Ok(a), Ok(b)) => Ok((a, b)),
+        (Ok(a), Err(error)) => {
+            a.close().await;
+            Err(label(second.0, error))
+        }
+        (Err(error), Ok(b)) => {
+            b.close().await;
+            Err(label(first.0, error))
+        }
+        (Err(error), Err(_)) => Err(label(first.0, error)),
+    }
+}
+
 /// Checks a viewport width: from 1 to [`MAX_WIDTH`]. Chrome takes a width of
 /// 0 as no width, and uses its own.
 fn check_width(width: u32) -> Result<(), String> {

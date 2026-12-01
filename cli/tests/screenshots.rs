@@ -205,18 +205,28 @@ fn three_pages(dir: &Path, name: &str, color: &str) -> FixtureServer {
 }
 
 #[test]
-fn the_visual_check_of_the_site_command_needs_a_snapshot() {
+fn the_visual_check_of_the_site_command_checks_its_flags_before_the_crawl() {
+    // Two live sites need no snapshot (f0026). Chrome starts before the
+    // crawl, so a missing Chrome stops the check with no request.
+    let server = FixtureServer::start("site-a").unwrap();
     let output = webdiff(&[
         "site",
-        "http://127.0.0.1:9/",
-        "http://127.0.0.1:9/",
+        &server.url(),
+        &server.url(),
         "--screenshots",
+        "--chrome",
+        "/no/chrome",
     ]);
     assert_eq!(output.status.code(), Some(2));
     assert!(
-        stderr(&output).contains("need a snapshot"),
+        stderr(&output).contains("Chrome cannot start"),
         "{}",
         stderr(&output)
+    );
+    assert!(
+        server.requested_paths().is_empty(),
+        "{:?}",
+        server.requested_paths()
     );
 
     let output = webdiff(&[
@@ -456,4 +466,204 @@ fn a_missing_chrome_stops_the_page_command() {
         "{}",
         stderr(&output)
     );
+}
+
+/// `webdiff site OLD NEW --screenshots --format json` with `extra`, or
+/// `None` with a message when Chrome does not start on a machine that is
+/// not CI.
+fn live_site(old: &str, new: &str, extra: &[&str]) -> Option<Output> {
+    live_site_with(&[], old, new, extra)
+}
+
+/// [`live_site`] with the global options `global` before `site`, for
+/// example `--header`.
+fn live_site_with(global: &[&str], old: &str, new: &str, extra: &[&str]) -> Option<Output> {
+    let ci = std::env::var_os("CI").is_some();
+    let mut args = global.to_vec();
+    args.extend(["site", old, new, "--screenshots", "--format", "json"]);
+    if ci {
+        args.push("--no-chrome-sandbox");
+    }
+    args.extend(extra);
+    let output = webdiff(&args);
+    if !ci && stderr(&output).contains("Chrome cannot start") {
+        eprintln!("no Chrome, so the test does not run: {}", stderr(&output));
+        return None;
+    }
+    Some(output)
+}
+
+#[test]
+fn the_site_command_compares_the_screenshots_of_two_live_sites() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = three_pages(dir.path(), "live-old", "#16a34a");
+    let new = three_pages(dir.path(), "live-new", "#dc2626");
+
+    // No snapshot: both sites are live (f0026).
+    let Some(output) = live_site(
+        &old.url(),
+        &new.url(),
+        &["--widths", "375", "--fail-on", "visual"],
+    ) else {
+        return;
+    };
+
+    // Only the square of b.html changed its color.
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let pairs = json["results"]["visual"]["pairs"].as_array().unwrap();
+    assert_eq!(pairs.len(), 3, "{json}");
+    let changed: Vec<&str> = pairs
+        .iter()
+        .filter(|pair| pair["changed"] == true)
+        .map(|pair| pair["old"].as_str().unwrap())
+        .collect();
+    assert_eq!(changed, [old.url_for("/b.html")], "{json}");
+    assert!(pairs.iter().all(|pair| pair["width"] == 375));
+    // Chrome of each site requested b.html, not only the crawl.
+    for server in [&old, &new] {
+        assert!(server.requests().iter().any(|request| {
+            request.path == "/b.html"
+                && request
+                    .header("user-agent")
+                    .is_some_and(|agent| agent.contains("Chrome"))
+        }));
+    }
+}
+
+#[test]
+fn the_screenshot_limit_of_two_live_sites_takes_the_first_pairs() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = three_pages(dir.path(), "limit-old", "#16a34a");
+    let new = three_pages(dir.path(), "limit-new", "#dc2626");
+
+    let Some(output) = live_site(
+        &old.url(),
+        &new.url(),
+        &["--widths", "375", "--screenshot-limit", "1"],
+    ) else {
+        return;
+    };
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let pairs = json["results"]["visual"]["pairs"].as_array().unwrap();
+    // The pairs are sorted by the old URL, so the first is /, then a.html.
+    assert_eq!(pairs.len(), 1, "{json}");
+    assert_eq!(pairs[0]["old"], old.url_for("/"), "{json}");
+}
+
+#[test]
+fn each_live_site_gets_its_own_access_in_chrome() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = three_pages(dir.path(), "access-old", "#16a34a");
+    let new = three_pages(dir.path(), "access-new", "#16a34a");
+
+    // Each site gets its own header, also in its Chrome.
+    let Some(output) = live_site_with(
+        &["--old-header", "X-Site: old", "--header", "X-Site: new"],
+        &old.url(),
+        &new.url(),
+        &["--widths", "375"],
+    ) else {
+        return;
+    };
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    for (server, value) in [(&old, "old"), (&new, "new")] {
+        let requests = server.requests();
+        assert!(
+            requests
+                .iter()
+                .all(|request| request.header("x-site") == Some(value)),
+            "{value}: {:?}",
+            requests
+                .iter()
+                .map(|request| (
+                    request.path.clone(),
+                    request.header("x-site").map(str::to_owned)
+                ))
+                .collect::<Vec<_>>()
+        );
+        // Chrome sent requests too, not only the crawl.
+        assert!(
+            requests.iter().any(|request| request
+                .header("user-agent")
+                .is_some_and(|agent| agent.contains("Chrome"))),
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn each_live_site_gets_its_own_basic_auth_in_chrome() {
+    // Basic Auth protects each path of the staging site. Each Chrome gets
+    // the credentials of the URL of its site.
+    let (old, new) = (
+        FixtureServer::start("staging").unwrap(),
+        FixtureServer::start("staging").unwrap(),
+    );
+    let auth = |server: &FixtureServer| server.url().replace("http://", "http://review:fixture@");
+
+    let Some(output) = live_site(
+        &auth(&old),
+        &auth(&new),
+        &["--widths", "375", "--screenshot-limit", "1"],
+    ) else {
+        return;
+    };
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let pair = &json["results"]["visual"]["pairs"][0];
+    assert!(pair.get("error").is_none(), "{json}");
+    assert_eq!(pair["changed"], false, "{json}");
+}
+
+#[test]
+fn a_chrome_that_does_not_start_names_its_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = three_pages(dir.path(), "names-old", "#16a34a");
+    let new = three_pages(dir.path(), "names-new", "#16a34a");
+
+    // A selector that is not valid stops both Chromes. The first error is
+    // of the old site, and the other Chrome closes.
+    let Some(output) = live_site(&old.url(), &new.url(), &["--hide", "div["]) else {
+        return;
+    };
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("the old site: "),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        old.requested_paths().is_empty(),
+        "{:?}",
+        old.requested_paths()
+    );
+}
+
+#[test]
+fn a_flag_for_a_live_old_site_is_an_error_with_a_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = format!("snapshot:{}", dir.path().display());
+
+    for flag in [
+        ["--widths", "375"],
+        ["--hide", ".banner"],
+        ["--screenshot-limit", "5"],
+    ] {
+        let mut args = vec!["site", &old, "http://127.0.0.1:9/", "--screenshots"];
+        args.extend(flag);
+        let output = webdiff(&args);
+
+        assert_eq!(output.status.code(), Some(2), "{flag:?}");
+        assert!(
+            stderr(&output).contains(&format!("{} is for a live old site", flag[0])),
+            "{}",
+            stderr(&output)
+        );
+    }
 }

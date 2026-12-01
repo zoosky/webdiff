@@ -226,8 +226,10 @@ links    redirected link https://www.new.example/old-contact.html (redirects to 
 
 ### Visual check
 
-`--screenshots` compares the screenshots of the matched pages of the new site with the screenshots of a snapshot
-of the old site (f0012). Take the snapshot with `webdiff snapshot --screenshots` (see [Screenshots](#screenshots)):
+`--screenshots` compares the screenshots of the matched pages of the new site with the screenshots of the old
+site (f0012). The old screenshots come from a snapshot, or from the live old site (f0026).
+
+With a snapshot, take it with `webdiff snapshot --screenshots` (see [Screenshots](#screenshots)):
 
 ```bash
 webdiff snapshot https://www.example.com/ --output before --screenshots --hide '#cookie-banner'
@@ -237,22 +239,45 @@ webdiff site snapshot:before https://www.example.com/ --screenshots --visual-dif
 ```
 
 The new screenshots use the widths and the hidden elements of the snapshot, and Chrome gets the access of the
-new site, as for `webdiff snapshot`. A pair counts as visually changed when more than `--visual-threshold`
-percent of its pixels differ, after a tolerance for anti-aliasing. The default is 0.1. A redesign changes each
-page, so the check is for a regression of a site against an earlier state of itself.
+new site, as for `webdiff snapshot`.
+
+With two live sites, for example a staging site against the production site before a release, both sites get
+screenshots:
+
+```bash
+webdiff site https://www.example.com/ https://staging.example.com/ --screenshots --widths 375,1280 \
+  --hide '#cookie-banner' --screenshot-limit 50 --fail-on missing,visual
+```
+
+Each site gets its own Chrome, with the access of its site:
+
+- The old site gets the access of `--old-header`, `--old-cookie`, and `sites.old`.
+- The new site gets the access of `--header`, `--cookie`, and `sites.new`.
+
+The check takes the first `--screenshot-limit` matched pairs (default 100), sorted by the old URL. The two pages
+of each pair must give a 2xx status and HTML. With a delay of the crawl, the screenshots of a pair come one after
+the other. A reason of a failed screenshot names the old page or the new page.
+
+A pair counts as visually changed when more than `--visual-threshold` percent of its pixels differ, after a
+tolerance for anti-aliasing. The default is 0.1. A redesign changes each page, so the check is for a regression
+of a site against an earlier state of itself, or of a staging site against the live site.
 
 | Option | Effect |
 |--------|--------|
 | `--visual-threshold <PERCENT>` | The share of different pixels above which a pair is changed, from 0 to 100. The default is 0.1 |
+| `--widths <PX,...>` | With a live old site: the viewport widths. The default is 375,768,1280 |
+| `--hide <SELECTOR>` | With a live old site: the elements to hide, for example a cookie banner. Give it one time for each selector |
+| `--screenshot-limit <N>` | With a live old site: the most page pairs with screenshots. The default is 100 |
 | `--visual-diff <DIR>` | Write the images of each changed pair into this directory: `NAME-old.png`, `NAME-new.png`, and `NAME-diff.png`. The diff image is the new screenshot in light gray, with each different pixel in red. The HTML report links to them |
 | `--chrome <PATH>`, `--no-chrome-sandbox` | As for `webdiff snapshot` |
 
-- The old site must be `snapshot:DIR` with screenshots, and the new site a live site. Chrome starts before the
-  crawl, so a missing Chrome or a snapshot with no screenshots stops the command before a request.
+- The new site must be a live site. Chrome starts before the crawl, so a missing Chrome or a snapshot with no
+  screenshots stops the command before a request.
+- With a snapshot, `--widths`, `--hide`, and `--screenshot-limit` are an error: the snapshot has its own.
 - `--fail-on visual` needs `--screenshots`, also in the project file. With no visual check, no pair could fail.
 - The images stay in memory only with `--visual-diff`, so a change of each page of a large site needs no
   memory for them.
-- `NAME` is the name of the screenshot in the snapshot, with the width, for example
+- `NAME` is the name of the screenshot of the old page, as in a snapshot, with the width, for example
   `de-produkte_9e2b5f4a3c1d7e60_375`.
 - A pair with no comparison, for example because the new page does not load, gives a line on stderr, and the
   report gives its reason. It does not count for `--fail-on visual`.

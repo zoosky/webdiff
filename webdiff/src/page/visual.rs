@@ -16,7 +16,7 @@ use crate::Error;
 use crate::site::Site;
 use crate::site::snapshot::{browser_options, pair_name, reason_of};
 use crate::site::visual::{Images, VisualCheck, VisualPair, VisualResults};
-use crate::visual::{Browser, DEFAULT_TOLERANCE, compare};
+use crate::visual::{Browser, DEFAULT_TOLERANCE, compare, launch_two};
 
 /// The screenshots of `old_url` with the access of `old`, and of `new_url`
 /// with the access of `new`, at each width of `check`, and their
@@ -30,7 +30,8 @@ use crate::visual::{Browser, DEFAULT_TOLERANCE, compare};
 /// # Errors
 ///
 /// Returns [`Error::Visual`] when a browser cannot start, as
-/// [`Browser::launch`] says. The first error stops the other browser.
+/// [`Browser::launch`] says, with the page in front of the reason. The
+/// other browser then closes cleanly.
 pub(super) async fn run(
     (old, old_url): (&Site, &Url),
     (new, new_url): (&Site, &Url),
@@ -44,10 +45,17 @@ pub(super) async fn run(
         .copied()
         .filter(|width| seen.insert(*width))
         .collect();
-    let (old_shots, new_shots) = tokio::try_join!(
-        shots(old, old_url, &widths, check),
-        shots(new, new_url, &widths, check)
-    )?;
+    let (old_browser, new_browser) = launch_two(
+        ("old page", browser_options(old, &check.options)),
+        ("new page", browser_options(new, &check.options)),
+    )
+    .await?;
+    let (old_shots, new_shots) = tokio::join!(
+        shots(&old_browser, old_url, &widths),
+        shots(&new_browser, new_url, &widths)
+    );
+    old_browser.close().await;
+    new_browser.close().await;
     let name = pair_name(old_url, new_url);
     let pairs = widths
         .iter()
@@ -60,21 +68,14 @@ pub(super) async fn run(
     })
 }
 
-/// The screenshots of `url` at each of `widths`, in a browser with the
-/// access of `site`. Each screenshot gives its PNG or its error.
-async fn shots(
-    site: &Site,
-    url: &Url,
-    widths: &[u32],
-    check: &VisualCheck,
-) -> Result<Vec<Result<Vec<u8>, Error>>, Error> {
-    let browser = Browser::launch(browser_options(site, &check.options)).await?;
+/// The screenshots of `url` at each of `widths`, with `browser`. Each
+/// screenshot gives its PNG or its error.
+async fn shots(browser: &Browser, url: &Url, widths: &[u32]) -> Vec<Result<Vec<u8>, Error>> {
     let mut shots = Vec::new();
     for &width in widths {
         shots.push(browser.screenshot(url, width).await);
     }
-    browser.close().await;
-    Ok(shots)
+    shots
 }
 
 /// The pair of the screenshots of the old page and the new page at `width`.

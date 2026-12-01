@@ -58,16 +58,26 @@ benchmarks (f0019) measure only the glibc and macOS binaries.
 
 PR #81.
 
-- `webdiff-bench run --target TRIPLE` builds the CLI with `cargo build
-  --target TRIPLE`, and times `TARGET/TRIPLE/release/webdiff`. The default
-  stays the host.
+- `webdiff-bench run --profile NAME --target TRIPLE` builds the CLI with
+  that profile and target (`bench/src/build.rs`). The path of the binary
+  comes from the JSON messages of `cargo build`, so it is right also with
+  `CARGO_BUILD_TARGET` and with the file extension of the target.
+- `--target` needs `--skip-library`, because the library benchmarks run on
+  the host. A build that is not the default adds its profile and its
+  target to the name of the default result file, and the environment of
+  the result file records them. `compare` names a different build in its
+  note.
+- `compare --cli-only` compares only the CLI benchmarks, so the library
+  benchmarks of the baseline give no warning.
 - The Benchmark workflow has the input `musl` for a run on demand (default
-  false). With it, the job also installs `musl-tools` and the target
-  `x86_64-unknown-linux-musl`, as dist does for the release, and times the
-  musl binary with `--skip-library`. `compare` then compares the musl
-  result with the glibc result of the same run, as its `--baseline`, and
-  the job uploads both result files. The run of a release tag does not
-  time it, until step 3 decides.
+  false). With it, the job installs `musl-tools` and the target
+  `x86_64-unknown-linux-musl`, as dist does. It builds the glibc binary and
+  the musl binary with the profile `dist`, the profile of the released
+  binaries. Then it times them one after the other, compares them with
+  `--cli-only`, and uploads both result files. Their names
+  (`glibc-VERSION`, `musl-VERSION`) are not semver, so `compare` never
+  takes them for a release. The run of a release tag does not time them,
+  until step 3 decides.
 
 ## Acceptance criteria
 

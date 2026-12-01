@@ -43,9 +43,19 @@ cargo run -p webdiff-fixture-server -- --sites-dir /tmp/sites --site new --port 
 ```
 
 `run --help` shows the other options, for example `--articles`, `--runs` (2
-or more), `--skip-cli`, and `--skip-library`. `--target TRIPLE` builds and
-times the CLI for an other target, for example the static musl binary
-`x86_64-unknown-linux-musl` (f0028). The target must be installed. `compare` reads the results of
+or more), `--skip-cli`, and `--skip-library`. Two options choose the build
+of the CLI (f0028):
+
+- `--profile NAME`, for example `dist`, the profile of the released
+  binaries. The default is `release`.
+- `--target TRIPLE`, for example the static musl binary
+  `x86_64-unknown-linux-musl`. The target must be installed. The library
+  benchmarks run on the host, so it needs `--skip-library`.
+
+A build that is not the default adds its profile and its target to the name
+of the default result file, and the result file records them. `compare
+--cli-only` compares only the CLI benchmarks, for two builds with
+`--skip-library`. `compare` reads the results of
 the releases from `benchmarks/results/` in the workspace, or from
 `--results-dir`. It warns about a result file of an other schema version,
 and about a benchmark of the baseline that the current run does not have.
@@ -57,9 +67,10 @@ The Benchmark workflow (`.github/workflows/benchmark.yml`) runs `run` and
 uploads the result file as an artifact, and the release steps in
 `AGENTS.md` commit it to `benchmarks/results/vX.Y.Z.json`.
 
-A run on demand with the input `musl` also times the static musl binary, in
-the same job, so on the same runner (f0028). It compares the musl result with
-the glibc result of the run, and uploads both result files:
+A run on demand with the input `musl` also builds the glibc binary and the
+static musl binary with the profile `dist` (f0028). It times them one after
+the other in the same job, so on the same runner, compares them with
+`--cli-only`, and uploads both result files:
 
 ```bash
 gh workflow run benchmark.yml -f musl=true

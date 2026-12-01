@@ -48,6 +48,15 @@ pub struct Environment {
     /// The CI runner image (for example `GitHub Actions ubuntu24`), or
     /// `local`.
     pub runner: String,
+    /// The target triple of the CLI, for example `x86_64-unknown-linux-musl`,
+    /// or no field for the default target (f0028). A file of an earlier
+    /// version has no field, and reads as the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// The cargo profile of the CLI, for example `dist`, or no field for
+    /// `release`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
 }
 
 /// Summary statistics of a set of measurements.
@@ -252,6 +261,19 @@ pub fn utc_date(seconds: u64) -> String {
 pub(crate) mod tests {
     use super::*;
 
+    #[test]
+    fn a_file_with_no_build_reads_as_the_default_build() {
+        let mut json = serde_json::to_value(sample("v0.3.0")).unwrap();
+        let environment = json["environment"].as_object_mut().unwrap();
+        assert!(!environment.contains_key("target"), "{json}");
+        environment.remove("profile");
+
+        let results: Results = serde_json::from_value(json).unwrap();
+
+        assert_eq!(results.environment.target, None);
+        assert_eq!(results.environment.profile, None);
+    }
+
     /// A result file of the version `version`.
     pub(crate) fn sample(version: &str) -> Results {
         Results {
@@ -265,6 +287,8 @@ pub(crate) mod tests {
                 cpus: 4,
                 rustc: "rustc 1.100.1".to_owned(),
                 runner: "GitHub Actions ubuntu24".to_owned(),
+                target: None,
+                profile: None,
             },
             cli: vec![CliResult {
                 name: "site/1000".to_owned(),

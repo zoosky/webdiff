@@ -32,8 +32,8 @@ The machines differ much more than the 10 to 20 percent that
 
 The release 0.4.0 showed it on 2026-12-01. The module `inventory` and its
 benchmarks did not change between v0.3.0 and v0.4.0, and the toolchain and
-the number of CPUs were the same. Its timings still moved by 37 to 92
-percent:
+the number of CPUs were the same. Its four timings still moved by 7 to 92
+percent across the two attempts:
 
 | Run | site/1000 | inventory/key/1000 | inventory/map/1000 |
 |-----|-----------|--------------------|--------------------|

@@ -18,7 +18,7 @@ related: [f0025, f0019]
 
 # F0028: Measure the speed of the static musl binary
 
-**Status:** In Progress. Step 1 is done (PR #81). Step 2 is in review.
+**Status:** In Progress. Step 1 is done (PR #81). Step 2 is in review (PR #82).
 **Priority:** P4
 **Dependencies:** f0025, f0019
 
@@ -99,6 +99,8 @@ slower binary that uses less memory fits an allocator that serializes the
 threads.
 
 ## Step 2: mimalloc for musl
+
+PR #82.
 
 - `cli/Cargo.toml` has `mimalloc` 0.1 for `cfg(target_env = "musl")` only,
   and `cli/src/main.rs` sets it as the `#[global_allocator]` there. The

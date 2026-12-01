@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-01
+
 ### Added
 
 - `webdiff site OLD NEW --screenshots` compares the screenshots of two live sites, for example a staging site
@@ -16,7 +18,6 @@
   - A flag overrides its key, and `--no-screenshots` overrides the section.
   - A notice on stderr says that the project file takes screenshots in Chrome.
   - The section has no key for the Chrome executable, so a project file cannot run a program.
-
 - The benchmarks (`webdiff-bench`, f0028, step 1): `run --profile` and `run --target` time an other build of
   the CLI, for example the static musl binary with the profile of the release. `compare --cli-only` compares
   only the CLI benchmarks. A run on demand of the Benchmark workflow with the input `musl` compares the musl

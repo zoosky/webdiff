@@ -17,6 +17,11 @@
   - A notice on stderr says that the project file takes screenshots in Chrome.
   - The section has no key for the Chrome executable, so a project file cannot run a program.
 
+- The benchmarks (`webdiff-bench`, f0028, step 1): `run --profile` and `run --target` time an other build of
+  the CLI, for example the static musl binary with the profile of the release. `compare --cli-only` compares
+  only the CLI benchmarks. A run on demand of the Benchmark workflow with the input `musl` compares the musl
+  binary with the glibc binary on the same runner.
+
 ### Changed
 
 - The library (a breaking change): `site::visual::VisualCheck` has the field `limit`, the most page pairs of two

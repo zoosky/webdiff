@@ -6,6 +6,9 @@
 //! percent between two runs of the same code.
 
 use std::fmt::Write as _;
+use std::fs::OpenOptions;
+use std::io::Write as _;
+use std::path::Path;
 
 use crate::results::Results;
 
@@ -171,6 +174,25 @@ pub fn environment_note(baseline: &Results, current: &Results) -> Option<String>
     if a.rustc != b.rustc {
         differences.push(format!("the toolchain ({}, then {})", a.rustc, b.rustc));
     }
+    // The build of the CLI (f0028): a comparison of two builds is the point
+    // of such a run, so the note names them.
+    let build = |environment: &crate::results::Environment| {
+        format!(
+            "{} with the profile {}",
+            environment
+                .target
+                .as_deref()
+                .unwrap_or("the default target"),
+            environment.profile.as_deref().unwrap_or("release")
+        )
+    };
+    if (&a.target, &a.profile) != (&b.target, &b.profile) {
+        differences.push(format!(
+            "the build of the CLI ({}, then {})",
+            build(a),
+            build(b)
+        ));
+    }
     (!differences.is_empty()).then(|| {
         format!(
             "The two runs differ in {}. A change can come from this difference.",
@@ -251,6 +273,140 @@ pub fn markdown_table(rows: &[Row], threshold: f64) -> String {
     text
 }
 
+/// True when the process runs in GitHub Actions.
+fn in_github_actions() -> bool {
+    std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+}
+
+/// Prints a warning, also as an annotation in GitHub Actions.
+fn warn(message: &str) {
+    println!("Warning: {message}");
+    if in_github_actions() {
+        println!("::warning title=Benchmark::{message}");
+    }
+}
+
+/// Appends `text` to the job summary of GitHub Actions, when there is one.
+fn add_to_job_summary(text: &str) -> Result<(), String> {
+    let Ok(summary) = std::env::var("GITHUB_STEP_SUMMARY") else {
+        return Ok(());
+    };
+    let mut file = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&summary)
+        .map_err(|error| format!("{summary} cannot be opened: {error}"))?;
+    file.write_all(text.as_bytes())
+        .map_err(|error| format!("{summary} cannot be written: {error}"))
+}
+
+/// Compares `current` with `baseline`, or with the previous release in
+/// `results_dir`, and prints the table. A change above `threshold` percent
+/// gives a warning. With `cli_only`, the library benchmarks do not count.
+///
+/// In GitHub Actions, each worse metric and each warning also gives an
+/// annotation, and the job summary gets the table. A run with no earlier
+/// release gets a job summary that says so.
+///
+/// # Errors
+///
+/// Returns a message for the user when a result file cannot be read, when
+/// `results_dir` does not exist, or when the job summary cannot be written.
+pub(crate) fn compare_files(
+    current: &Path,
+    baseline: Option<&Path>,
+    results_dir: &Path,
+    (threshold, cli_only): (f64, bool),
+) -> Result<(), String> {
+    let mut now = Results::read(current).map_err(|error| error.to_string())?;
+    let then = match baseline {
+        Some(path) => Some((
+            path.to_path_buf(),
+            Results::read(path).map_err(|error| error.to_string())?,
+        )),
+        None => {
+            let previous = now.previous_in(results_dir)?;
+            for path in &previous.incompatible {
+                warn(&format!(
+                    "{} has an other schema version, so the comparison ignores it.",
+                    path.display()
+                ));
+            }
+            previous.found
+        }
+    };
+    let Some((then_path, mut then)) = then else {
+        let message = format!(
+            "No earlier release has a result file in {}. This run is the first baseline.",
+            results_dir.display()
+        );
+        println!("{message}");
+        return add_to_job_summary(&format!("## Benchmark: {}\n\n{message}\n", now.version));
+    };
+
+    // With only the CLI, the library parts do not count.
+    if cli_only {
+        then.library.clear();
+        now.library.clear();
+    }
+    let fraction = threshold / 100.0;
+    let rows = rows(&then, &now);
+    let title = format!(
+        "{} ({}) against {} ({})",
+        now.version,
+        short(&now.commit),
+        then.version,
+        then_path.display()
+    );
+    println!("Benchmark: {title}");
+    let note = environment_note(&then, &now);
+    if let Some(note) = &note {
+        println!("Note: {note}");
+    }
+    for name in missing_benchmarks(&then, &now) {
+        warn(&format!(
+            "{} has the benchmark {name}, but the current run does not. Its regressions stay hidden.",
+            then.version
+        ));
+    }
+    if rows.is_empty() {
+        warn("No metric of the two runs compares.");
+    }
+    print!("{}", text_table(&rows, fraction));
+    let worse: Vec<&Row> = rows
+        .iter()
+        .filter(|row| row.verdict(fraction) == Verdict::Worse)
+        .collect();
+    println!(
+        "{} of {} metrics are worse by more than {threshold}%.",
+        worse.len(),
+        rows.len()
+    );
+    if in_github_actions() {
+        for row in &worse {
+            println!(
+                "::warning title=Benchmark regression::{} {} is {} against {}",
+                row.benchmark,
+                row.metric,
+                row.change_text(),
+                then.version
+            );
+        }
+    }
+
+    let mut text = format!("## Benchmark: {title}\n\n");
+    if let Some(note) = &note {
+        text.push_str(&format!("{note}\n\n"));
+    }
+    text.push_str(&markdown_table(&rows, fraction));
+    add_to_job_summary(&text)
+}
+
+/// The first 7 characters of a commit hash.
+fn short(commit: &str) -> &str {
+    commit.get(..7).unwrap_or(commit)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -329,6 +485,23 @@ mod tests {
         assert_eq!(
             missing_benchmarks(&baseline, &current),
             ["site/1000", "inventory/compare/1000"]
+        );
+    }
+
+    #[test]
+    fn a_different_build_of_the_cli_gives_a_note() {
+        let baseline = sample("glibc-unreleased");
+        let mut current = sample("musl-unreleased");
+        current.environment.target = Some("x86_64-unknown-linux-musl".to_owned());
+        current.environment.profile = Some("dist".to_owned());
+
+        let note = environment_note(&baseline, &current).unwrap();
+
+        assert!(
+            note.contains(
+                "the build of the CLI (the default target with the profile release, then x86_64-unknown-linux-musl with the profile dist)"
+            ),
+            "{note}"
         );
     }
 

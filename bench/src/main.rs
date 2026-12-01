@@ -15,13 +15,12 @@
 //! and `compare` for each release tag. A release commits the result file to
 //! `benchmarks/results/`.
 
+mod build;
 mod compare;
 mod criterion;
 mod hyperfine;
 mod results;
 
-use std::fs::OpenOptions;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -63,6 +62,22 @@ enum Commands {
         /// Do not run the library benchmarks.
         #[arg(long)]
         skip_library: bool,
+        /// Build and time the CLI for this target triple, for example
+        /// x86_64-unknown-linux-musl, the static Linux binary (f0028). The
+        /// default is the target of the cargo settings, usually the host. The
+        /// target must be installed. The library benchmarks run on the host,
+        /// so give --skip-library with it.
+        #[arg(
+            long,
+            value_name = "TRIPLE",
+            conflicts_with = "skip_cli",
+            requires = "skip_library"
+        )]
+        target: Option<String>,
+        /// The cargo profile of the CLI, for example `dist`, the profile of the
+        /// released binaries.
+        #[arg(long, value_name = "NAME", default_value = build::DEFAULT_PROFILE, conflicts_with = "skip_cli")]
+        profile: String,
     },
     /// Compare a result file with the result file of the previous release.
     Compare {
@@ -79,6 +94,11 @@ enum Commands {
         /// The change, in percent, that gives a warning.
         #[arg(long, default_value_t = 10.0)]
         threshold: f64,
+        /// Compare only the CLI benchmarks, for example of two builds of the
+        /// CLI with --skip-library (f0028). The library benchmarks of the
+        /// baseline then give no warning.
+        #[arg(long)]
+        cli_only: bool,
     },
     /// Write the generated old site and new site into a directory, for a
     /// look by hand with the fixture server.
@@ -102,17 +122,27 @@ fn main() -> ExitCode {
             runs,
             skip_cli,
             skip_library,
-        } => run(&version, output, &articles, runs, skip_cli, skip_library),
+            target,
+            profile,
+        } => run(
+            &version,
+            output,
+            &articles,
+            runs,
+            (skip_cli, skip_library),
+            &build::Build { profile, target },
+        ),
         Commands::Compare {
             current,
             baseline,
             results_dir,
             threshold,
-        } => compare_files(
+            cli_only,
+        } => compare::compare_files(
             &current,
             baseline.as_deref(),
             &results_dir.unwrap_or_else(|| workspace_root().join("benchmarks").join("results")),
-            threshold,
+            (threshold, cli_only),
         ),
         Commands::Generate { dir, articles } => site::generate(&dir, articles)
             .map(|expected| println!("Wrote the sites to {}: {expected:?}", dir.display()))
@@ -153,14 +183,19 @@ fn output_line(program: &str, args: &[&str], dir: &Path) -> Option<String> {
         .then(|| text.lines().next().unwrap_or_default().trim().to_owned())
 }
 
-/// Runs the benchmarks and writes the result file.
+/// Runs the benchmarks and writes the result file. `skip_cli` and
+/// `skip_library` skip the CLI benchmarks and the library benchmarks. The CLI
+/// benchmarks time the CLI of `build`: its profile and its target. A build
+/// that is not the default adds its profile and its target to the name of
+/// the default result file, so it does not replace the file of a default
+/// run.
 fn run(
     version: &str,
     output: Option<PathBuf>,
     articles: &[usize],
     runs: u64,
-    skip_cli: bool,
-    skip_library: bool,
+    (skip_cli, skip_library): (bool, bool),
+    build: &build::Build,
 ) -> Result<(), String> {
     let workspace = workspace_root();
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
@@ -176,17 +211,18 @@ fn run(
         commit: output_line("git", &["rev-parse", "HEAD"], &workspace)
             .unwrap_or_else(|| "unknown".to_owned()),
         date: results::utc_date(seconds),
-        environment: environment(&workspace),
+        environment: Environment {
+            target: build.target.clone(),
+            profile: (build.profile != build::DEFAULT_PROFILE).then(|| build.profile.clone()),
+            ..environment(&workspace)
+        },
         cli: Vec::new(),
         library: Vec::new(),
     };
 
     if !skip_cli {
         hyperfine::check_version()?;
-        cargo_build_cli(&cargo, &workspace)?;
-        let webdiff = target
-            .join("release")
-            .join(format!("webdiff{}", std::env::consts::EXE_SUFFIX));
+        let webdiff = build.run(&cargo, &workspace)?;
         for &count in articles {
             results
                 .cli
@@ -197,8 +233,11 @@ fn run(
         results.library = criterion::run(&cargo, &workspace, &work.path().join("criterion"))?;
     }
 
-    let output =
-        output.unwrap_or_else(|| target.join("bench-results").join(format!("{version}.json")));
+    let output = output.unwrap_or_else(|| {
+        target
+            .join("bench-results")
+            .join(format!("{version}{}.json", build.suffix()))
+    });
     results
         .write(&output)
         .map_err(|error| format!("{} cannot be written: {error}", output.display()))?;
@@ -228,20 +267,6 @@ fn target_dir(cargo: &str, workspace: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| "cargo metadata gives no target directory".to_owned())
 }
 
-/// Builds the release binary of the CLI.
-fn cargo_build_cli(cargo: &str, workspace: &Path) -> Result<(), String> {
-    let status = Command::new(cargo)
-        .args(["build", "--release", "--locked", "-p", "webdiff_cli"])
-        .current_dir(workspace)
-        .status()
-        .map_err(|error| format!("cargo build cannot start: {error}"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("cargo build of the CLI failed: {status}"))
-    }
-}
-
 /// The machine and the toolchain of this run.
 fn environment(workspace: &Path) -> Environment {
     let runner = if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
@@ -259,6 +284,8 @@ fn environment(workspace: &Path) -> Environment {
         rustc: output_line("rustc", &["--version"], workspace)
             .unwrap_or_else(|| "unknown".to_owned()),
         runner,
+        target: None,
+        profile: None,
     }
 }
 
@@ -348,134 +375,6 @@ fn counts(stdout: &str) -> Option<(usize, usize, usize, usize, usize)> {
         value("Missing:")?,
         value("New:")?,
     ))
-}
-
-/// True when the process runs in GitHub Actions.
-fn in_github_actions() -> bool {
-    std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
-}
-
-/// Prints a warning, also as an annotation in GitHub Actions.
-fn warn(message: &str) {
-    println!("Warning: {message}");
-    if in_github_actions() {
-        println!("::warning title=Benchmark::{message}");
-    }
-}
-
-/// Appends `text` to the job summary of GitHub Actions, when there is one.
-fn add_to_job_summary(text: &str) -> Result<(), String> {
-    let Ok(summary) = std::env::var("GITHUB_STEP_SUMMARY") else {
-        return Ok(());
-    };
-    let mut file = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(&summary)
-        .map_err(|error| format!("{summary} cannot be opened: {error}"))?;
-    file.write_all(text.as_bytes())
-        .map_err(|error| format!("{summary} cannot be written: {error}"))
-}
-
-/// Compares `current` with `baseline`, or with the previous release in
-/// `results_dir`, and prints the table.
-///
-/// In GitHub Actions, each worse metric and each warning also gives an
-/// annotation, and the job summary gets the table. A run with no earlier
-/// release gets a job summary that says so.
-///
-/// # Errors
-///
-/// Returns a message for the user when a result file cannot be read, when
-/// `results_dir` does not exist, or when the job summary cannot be written.
-fn compare_files(
-    current: &Path,
-    baseline: Option<&Path>,
-    results_dir: &Path,
-    threshold: f64,
-) -> Result<(), String> {
-    let now = Results::read(current).map_err(|error| error.to_string())?;
-    let then = match baseline {
-        Some(path) => Some((
-            path.to_path_buf(),
-            Results::read(path).map_err(|error| error.to_string())?,
-        )),
-        None => {
-            let previous = now.previous_in(results_dir)?;
-            for path in &previous.incompatible {
-                warn(&format!(
-                    "{} has an other schema version, so the comparison ignores it.",
-                    path.display()
-                ));
-            }
-            previous.found
-        }
-    };
-    let Some((then_path, then)) = then else {
-        let message = format!(
-            "No earlier release has a result file in {}. This run is the first baseline.",
-            results_dir.display()
-        );
-        println!("{message}");
-        return add_to_job_summary(&format!("## Benchmark: {}\n\n{message}\n", now.version));
-    };
-
-    let fraction = threshold / 100.0;
-    let rows = compare::rows(&then, &now);
-    let title = format!(
-        "{} ({}) against {} ({})",
-        now.version,
-        short(&now.commit),
-        then.version,
-        then_path.display()
-    );
-    println!("Benchmark: {title}");
-    let note = compare::environment_note(&then, &now);
-    if let Some(note) = &note {
-        println!("Note: {note}");
-    }
-    for name in compare::missing_benchmarks(&then, &now) {
-        warn(&format!(
-            "{} has the benchmark {name}, but the current run does not. Its regressions stay hidden.",
-            then.version
-        ));
-    }
-    if rows.is_empty() {
-        warn("No metric of the two runs compares.");
-    }
-    print!("{}", compare::text_table(&rows, fraction));
-    let worse: Vec<&compare::Row> = rows
-        .iter()
-        .filter(|row| row.verdict(fraction) == compare::Verdict::Worse)
-        .collect();
-    println!(
-        "{} of {} metrics are worse by more than {threshold}%.",
-        worse.len(),
-        rows.len()
-    );
-    if in_github_actions() {
-        for row in &worse {
-            println!(
-                "::warning title=Benchmark regression::{} {} is {} against {}",
-                row.benchmark,
-                row.metric,
-                row.change_text(),
-                then.version
-            );
-        }
-    }
-
-    let mut text = format!("## Benchmark: {title}\n\n");
-    if let Some(note) = &note {
-        text.push_str(&format!("{note}\n\n"));
-    }
-    text.push_str(&compare::markdown_table(&rows, fraction));
-    add_to_job_summary(&text)
-}
-
-/// The first 7 characters of a commit hash.
-fn short(commit: &str) -> &str {
-    commit.get(..7).unwrap_or(commit)
 }
 
 #[cfg(test)]

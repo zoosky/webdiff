@@ -9,6 +9,11 @@
 # The job uploads the result file as an artifact. The release steps in
 # AGENTS.md commit it to benchmarks/results/ in a pull request, because a
 # workflow of this repository cannot open a pull request.
+#
+# A run on demand with the input `musl` also builds the glibc binary and the
+# static musl binary with the profile of the release (f0028). It times them
+# one after the other in the same job, so on the same runner, and compares
+# them. The run of a release tag does not time them.
 
 name: Benchmark
 
@@ -16,6 +21,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      musl:
+        description: Also time the static musl binary, and compare it with the glibc binary (f0028)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -112,4 +122,55 @@ jobs:
         with:
           name: benchmark-${{ steps.version.outputs.version }}
           path: results/${{ steps.version.outputs.version }}.json
+          if-no-files-found: error
+
+      # The static musl binary (f0028). dist builds it with musl-tools for
+      # the C code of the dependencies, so this run does the same.
+      - name: Install the musl target (f0028)
+        if: inputs.musl
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup target add x86_64-unknown-linux-musl
+
+      # The binaries that the users get: the profile `dist` of the release.
+      # Both builds come first, so the two timings below come one after the
+      # other, and a drift of the runner touches both alike.
+      - name: Build the glibc and the musl binary (f0028)
+        if: inputs.musl
+        run: |
+          cargo build --locked --profile dist -p webdiff_cli
+          cargo build --locked --profile dist -p webdiff_cli --target x86_64-unknown-linux-musl
+
+      # Only the CLI: the library benchmarks do not depend on the binary.
+      # The names are not semver, so `compare` never takes them for a
+      # release.
+      - name: Time the glibc and the musl binary (f0028)
+        id: musl-run
+        if: inputs.musl
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          target/release/webdiff-bench run --version "glibc-$VERSION" \
+            --profile dist --skip-library --output "results/glibc-$VERSION.json"
+          target/release/webdiff-bench run --version "musl-$VERSION" \
+            --profile dist --target x86_64-unknown-linux-musl --skip-library \
+            --output "results/musl-$VERSION.json"
+
+      - name: Compare the musl binary with the glibc binary (f0028)
+        if: inputs.musl
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          target/release/webdiff-bench compare "results/musl-$VERSION.json" \
+            --baseline "results/glibc-$VERSION.json" --cli-only
+
+      - name: Upload the result files of the two binaries (f0028)
+        if: ${{ inputs.musl && !cancelled() && steps.musl-run.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-${{ steps.version.outputs.version }}-musl
+          path: |
+            results/glibc-${{ steps.version.outputs.version }}.json
+            results/musl-${{ steps.version.outputs.version }}.json
           if-no-files-found: error

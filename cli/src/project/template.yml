@@ -12,6 +12,9 @@ sites:
     # content:
     #   main_selector: "#content"
     #   exclude: [".cookie-banner"]
+    # The elements to hide in the screenshots of this site.
+    # screenshots:
+    #   hide: [".carousel"]
   # The site after the migration, for example a staging host.
   new:
     url: https://staging.new.example/
@@ -58,6 +61,16 @@ crawl:
 # The comparison of the text of each page pair.
 # content:
 #   threshold: 0.95       # A pair with a lower score is `changed`.
+# The screenshots of `webdiff snapshot`, `webdiff site`, and `webdiff page`,
+# in headless Chrome. The section activates them, and --no-screenshots stops
+# them. Chrome runs the scripts of the pages, so use it for sites you trust.
+# screenshots:
+#   widths: [375, 768, 1280]
+#   hide: ["#cookie-banner"]  # The elements to hide on both sites.
+#   limit: 100                # The most pages, or page pairs of two sites.
+#   threshold_percent: 0.1    # A pair with more different pixels is changed.
+#   diff: visual              # The directory of the images of a change.
+
 # The options of `webdiff site`.
 site:
   fail_on: [missing]      # missing, new, seo, content, links, or none

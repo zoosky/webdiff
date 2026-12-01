@@ -2,7 +2,10 @@
 //! ([`webdiff::site`]): the page inventories, the SEO metadata and the text
 //! of each page pair, and the `robots.txt` files and the sitemaps.
 
+mod dispatch;
 pub(crate) mod visual;
+
+pub use dispatch::dispatch;
 
 use std::path::PathBuf;
 
@@ -74,7 +77,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     }
     if fail_on.contains(&FailClass::Visual) && !args.screenshots.screenshots {
         return Err(
-            "--fail-on visual needs --screenshots, the visual check. With no check, no pair can fail."
+            "--fail-on visual needs the visual check: give --screenshots, or a `screenshots` section in the project file. With no check, no pair can fail."
                 .to_owned(),
         );
     }
@@ -131,9 +134,7 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
     if let Some(threshold) = args.content_threshold {
         check = check.with_content_threshold(threshold);
     }
-    if let Some(settings) = args.screenshots.settings() {
-        check = check.with_screenshots(settings);
-    }
+    let mut visual_check = args.screenshots.settings();
     // A snapshot replaces the crawl of its site (f0013).
     let read = |dir: &std::path::Path| {
         site::snapshot::Snapshot::read(dir).map_err(|error| crawl::error_message(&error))
@@ -146,6 +147,16 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
             shown(snapshot.start()),
             snapshot.created()
         );
+        // A check that only the project file activates needs a snapshot
+        // with screenshots. Without, the comparison runs with no check, as
+        // before the file had the section (f0026).
+        if args.screenshots.from_file && snapshot.screenshot_settings().is_none() {
+            eprintln!(
+                "webdiff: the snapshot {} has no screenshots, so the `screenshots` section of the project file gives no visual check.",
+                dir.display()
+            );
+            visual_check = None;
+        }
         check = check.with_old_snapshot(snapshot);
     }
     if let Some(dir) = args.new_snapshot {
@@ -158,11 +169,19 @@ pub async fn run(args: &SiteArgs<'_>) -> Result<bool, String> {
         );
         check = check.with_new_snapshot(snapshot);
     }
+    if let Some(settings) = visual_check {
+        check = check.with_screenshots(settings);
+    }
     let mut report = check
         .run()
         .await
         .map_err(|error| crawl::error_message(&error))?;
-    if let Some(dir) = &args.screenshots.visual_diff {
+    if let Some(dir) = args
+        .screenshots
+        .visual_diff
+        .as_ref()
+        .filter(|_| report.visual().is_some())
+    {
         let written = visual::write_images(dir, report.visual())?;
         eprintln!(
             "webdiff: {} has the images of {written} visually changed {}.",

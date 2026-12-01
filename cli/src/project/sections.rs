@@ -15,24 +15,39 @@ use super::{Crawl, RedirectsSection, SiteSection};
 use crate::options::access;
 use crate::options::sub_command::{FailClass, RedirectClass};
 
+/// One site of the project file, `sites.old` or `sites.new`.
+pub(super) struct SiteEntry {
+    /// The start URL, with the credentials of its `basic_auth`.
+    pub url: Url,
+    /// The `crawl` section, which overrides the `crawl` section of the file
+    /// for this site (f0008).
+    pub crawl: Crawl,
+    /// The selectors of the `content` section (f0010).
+    pub selectors: Option<Selectors>,
+    /// The elements to hide in the screenshots, `screenshots.hide` (f0026).
+    pub hide: Vec<String>,
+}
+
 /// One site: its `url`, with the credentials of its `basic_auth`, its
-/// `crawl` section, which overrides the `crawl` section of the file for this
-/// site (f0008), and its `content` section (f0010).
-pub(super) fn read_site(
-    reader: &Reader<'_>,
-    node: &Node<'_>,
-) -> Result<(Url, Crawl, Option<Selectors>), String> {
+/// `crawl` section, its `content` section, and its `screenshots` section.
+pub(super) fn read_site(reader: &Reader<'_>, node: &Node<'_>) -> Result<SiteEntry, String> {
     let mut url = None;
     let mut auth = None;
     let mut crawl = Crawl::default();
     let mut selectors = None;
-    for (key, node) in reader.mapping(node, &["url", "basic_auth", "crawl", "content"])? {
+    let mut hide = Vec::new();
+    for (key, node) in reader.mapping(
+        node,
+        &["url", "basic_auth", "crawl", "content", "screenshots"],
+    )? {
         if key == "url" {
             url = Some((read_url(reader, &node)?, node));
         } else if key == "crawl" {
             crawl = read_crawl(reader, &node)?;
         } else if key == "content" {
             selectors = Some(read_selectors(reader, &node)?);
+        } else if key == "screenshots" {
+            hide = super::screenshots::read_site_screenshots(reader, &node)?;
         } else {
             let mut user = None;
             let mut password = None;
@@ -74,7 +89,12 @@ pub(super) fn read_site(
                 .as_deref(),
         );
     }
-    Ok((url, crawl, selectors))
+    Ok(SiteEntry {
+        url,
+        crawl,
+        selectors,
+        hide,
+    })
 }
 
 /// An `http` or `https` URL.

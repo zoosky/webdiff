@@ -254,7 +254,7 @@ fn the_visual_check_of_the_site_command_checks_its_flags_before_the_crawl() {
     ]);
     assert_eq!(output.status.code(), Some(2));
     assert!(
-        stderr(&output).contains("--fail-on visual needs --screenshots"),
+        stderr(&output).contains("--fail-on visual needs the visual check"),
         "{}",
         stderr(&output)
     );
@@ -666,4 +666,49 @@ fn a_flag_for_a_live_old_site_is_an_error_with_a_snapshot() {
             stderr(&output)
         );
     }
+}
+
+#[test]
+fn the_project_file_gives_the_screenshots_of_a_snapshot() {
+    let server = FixtureServer::start("site-a").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("webdiff.yml");
+    std::fs::write(&config, "screenshots:\n  widths: [375]\n  limit: 1\n").unwrap();
+    let ci = std::env::var_os("CI").is_some();
+    let run = |out: &Path, extra: &[&str]| {
+        let url = server.url();
+        let mut args = vec![
+            "--config",
+            config.to_str().unwrap(),
+            "snapshot",
+            &url,
+            "--output",
+            out.to_str().unwrap(),
+        ];
+        if ci {
+            args.push("--no-chrome-sandbox");
+        }
+        args.extend(extra);
+        webdiff(&args)
+    };
+
+    // The section activates the screenshots, with no flag (f0026).
+    let first = dir.path().join("first");
+    let output = run(&first, &[]);
+    if !ci && stderr(&output).contains("Chrome cannot start") {
+        eprintln!("no Chrome, so the test does not run: {}", stderr(&output));
+        return;
+    }
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let shots = files(&first);
+    assert_eq!(shots.len(), 1, "{shots:?}");
+    assert!(shots[0].ends_with("_375.png"), "{shots:?}");
+
+    // A flag overrides a key of the section.
+    let second = dir.path().join("second");
+    let output = run(&second, &["--widths", "400"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let shots = files(&second);
+    assert_eq!(shots.len(), 1, "{shots:?}");
+    assert!(shots[0].ends_with("_400.png"), "{shots:?}");
 }

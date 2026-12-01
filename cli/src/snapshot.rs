@@ -91,11 +91,13 @@ pub async fn dispatch(
         );
     };
     let options = crate::site_options(project, cli, &[(Some(which), Some(&url))])?;
+    // The `screenshots` section of the project file (f0026).
+    let screenshots = screenshots.resolve(project)?;
     let args = SnapshotArgs {
         url: &url,
         output,
         selectors: selectors.unwrap_or_default(),
-        screenshots,
+        screenshots: &screenshots,
     };
     run(&options[0], &args).await.map(|()| false)
 }

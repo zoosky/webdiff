@@ -27,7 +27,7 @@ const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
 pub fn check(dir: &Path) -> Result<(), String> {
     match fs::symlink_metadata(dir) {
         Ok(meta) if !meta.is_dir() => Err(format!(
-            "--visual-diff {} is not a directory. Give a new or an existing directory.",
+            "The directory of the images {} (--visual-diff or `screenshots.diff`) is not a directory. Give a new or an existing directory.",
             dir.display()
         )),
         _ => Ok(()),
@@ -45,7 +45,12 @@ pub fn check(dir: &Path) -> Result<(), String> {
 /// Returns a message for the user when `dir` or an image cannot be written.
 pub fn write_images(dir: &Path, results: Option<&VisualResults>) -> Result<usize, String> {
     check(dir)?;
-    fs::create_dir_all(dir).map_err(|error| format!("--visual-diff {}: {error}", dir.display()))?;
+    fs::create_dir_all(dir).map_err(|error| {
+        format!(
+            "The directory of the images {} (--visual-diff or `screenshots.diff`): {error}",
+            dir.display()
+        )
+    })?;
     let Some(visual) = results else {
         return Ok(0);
     };

@@ -10,7 +10,7 @@ mod site;
 mod snapshot;
 
 use clap::Parser;
-use options::sub_command::{FailClass, Format, RedirectClass, SiteFormat};
+use options::sub_command::{Format, RedirectClass};
 use options::{Cli, Commands};
 use std::process::ExitCode;
 
@@ -67,112 +67,7 @@ async fn main() -> ExitCode {
             page::dispatch(&project, &cli, (old, new), rules, files).await
         }
         Commands::Crawl { url } => listing::dispatch(&project, &cli, url).await,
-        Commands::Site {
-            old,
-            new,
-            map,
-            strict_trailing_slash,
-            format,
-            output,
-            content_diff,
-            fail_on,
-            staging_host,
-            check_external,
-            screenshots,
-        } => {
-            let (Some(old), Some(new)) = (
-                old.clone().or_else(|| project.old.clone()),
-                new.clone().or_else(|| project.new.clone()),
-            ) else {
-                eprintln!(
-                    "webdiff site needs OLD and NEW: give them, or give sites.old and sites.new in the project file."
-                );
-                return ExitCode::from(2);
-            };
-            let rules = rules(map, project.map.as_ref());
-            let staging_hosts = if staging_host.is_empty() {
-                project.site.staging_hosts.clone().unwrap_or_default()
-            } else {
-                staging_host.clone()
-            };
-            let fail_on = fail_on
-                .clone()
-                .or_else(|| project.site.fail_on.clone())
-                .unwrap_or_else(|| vec![FailClass::Missing]);
-            let output = match output_of(output.as_ref(), project.site.output.as_ref(), &project) {
-                Ok(output) => output,
-                Err(message) => {
-                    eprintln!("{message}");
-                    return ExitCode::from(2);
-                }
-            };
-            let content_diff = match output_of(
-                content_diff.as_ref(),
-                project.site.content_diff.as_ref(),
-                &project,
-            ) {
-                Ok(path) => path,
-                Err(message) => {
-                    eprintln!("{message}");
-                    return ExitCode::from(2);
-                }
-            };
-            let (old_dir, new_dir) = (snapshot::snapshot_dir(&old), snapshot::snapshot_dir(&new));
-            let placeholder = cli.clone();
-            let args = site::SiteArgs {
-                old_snapshot: old_dir.as_deref(),
-                new_snapshot: new_dir.as_deref(),
-                old_options: &placeholder,
-                new_options: &placeholder,
-                old: &old,
-                new: &new,
-                rules: &rules,
-                strict_trailing_slash: *strict_trailing_slash
-                    || project.site.strict_trailing_slash.unwrap_or(false),
-                format: format.or(project.site.format).unwrap_or(SiteFormat::Text),
-                output,
-                content_diff,
-                selectors: (
-                    project.old_selectors.clone().unwrap_or_default(),
-                    project.new_selectors.clone().unwrap_or_default(),
-                ),
-                content_threshold: project.content.threshold,
-                fail_on: &fail_on,
-                staging_hosts: &staging_hosts,
-                check_external: *check_external || project.site.check_external.unwrap_or(false),
-                screenshots,
-            };
-            let options = match site_options(
-                &project,
-                &cli,
-                // A snapshot side sends no request, so its settings and their
-                // notices of the project file do not count.
-                &[
-                    if args.old_snapshot.is_some() {
-                        (None, None)
-                    } else {
-                        (Some(project::Site::Old), Some(&old))
-                    },
-                    if args.new_snapshot.is_some() {
-                        (None, None)
-                    } else {
-                        (Some(project::Site::New), Some(&new))
-                    },
-                ],
-            ) {
-                Ok(options) => options,
-                Err(message) => {
-                    eprintln!("{message}");
-                    return ExitCode::from(2);
-                }
-            };
-            let args = site::SiteArgs {
-                old_options: &options[0],
-                new_options: &options[1],
-                ..args
-            };
-            site::run(&args).await
-        }
+        Commands::Site(command) => site::dispatch(&project, &cli, command).await,
         Commands::Redirects {
             from,
             host,
@@ -318,7 +213,7 @@ async fn main() -> ExitCode {
 ///
 /// Returns a message for the user when the output of the file leaves its
 /// directory.
-fn output_of(
+pub(crate) fn output_of(
     flag: Option<&std::path::PathBuf>,
     file: Option<&std::path::PathBuf>,
     project: &project::Project,
@@ -477,7 +372,7 @@ fn check_resolve(resolve: &[options::access::Resolve]) -> Result<(), String> {
 }
 
 /// The mapping rules: those of `--map`, else those of the project file.
-fn rules(
+pub(crate) fn rules(
     flags: &[webdiff::inventory::MapRule],
     file: Option<&Vec<webdiff::inventory::MapRule>>,
 ) -> Vec<webdiff::inventory::MapRule> {

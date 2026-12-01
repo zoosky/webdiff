@@ -25,6 +25,7 @@ mod apply;
 mod content;
 mod paths;
 mod reader;
+mod screenshots;
 mod sections;
 
 use std::path::{Path, PathBuf};
@@ -38,6 +39,8 @@ use crate::options::sub_command::{FailClass, Format, RedirectClass, SiteFormat};
 pub use apply::Site;
 use content::read_content;
 use reader::{Node, Reader};
+pub use screenshots::ScreenshotsSection;
+use screenshots::read_screenshots;
 use sections::{read_crawl, read_redirects, read_rule, read_site, read_site_section};
 
 /// The name of the file that `webdiff init` writes with no `--output`.
@@ -81,6 +84,13 @@ pub struct Project {
     pub site: SiteSection,
     /// The settings of `webdiff redirects`.
     pub redirects: RedirectsSection,
+    /// The `screenshots` section (f0026), or `None` with no section. The
+    /// section activates the screenshots.
+    pub screenshots: Option<ScreenshotsSection>,
+    /// The elements to hide on the old site, `sites.old.screenshots.hide`.
+    pub old_hide: Vec<String>,
+    /// The elements to hide on the new site, `sites.new.screenshots.hide`.
+    pub new_hide: Vec<String>,
 }
 
 /// The `crawl` section: the global crawl options.
@@ -221,6 +231,12 @@ pub fn load(path: &Path) -> Result<Project, String> {
             *output = Some(dir.join(relative));
         }
     }
+    // The directory of the images of the visual check too (f0026).
+    if let Some(section) = &mut project.screenshots
+        && let Some(relative) = section.diff.take()
+    {
+        section.diff = Some(dir.join(relative));
+    }
     // A source path of the file is relative to the directory of the file
     // too, and it must stay in it, as an output must.
     // The test of `paths::read_from`: a URL with the scheme in capitals
@@ -248,23 +264,37 @@ fn read_project(reader: &Reader<'_>, root: &Node<'_>) -> Result<Project, String>
     let mut project = Project::default();
     for (key, node) in reader.mapping(
         root,
-        &["sites", "map", "crawl", "content", "site", "redirects"],
+        &[
+            "sites",
+            "map",
+            "crawl",
+            "content",
+            "site",
+            "redirects",
+            "screenshots",
+        ],
     )? {
         match key {
             "sites" => {
                 for (site, node) in reader.mapping(&node, &["old", "new"])? {
-                    let (url, crawl, selectors) = read_site(reader, &node)?;
+                    let entry = read_site(reader, &node)?;
                     if site == "old" {
-                        project.old = Some(url);
-                        project.old_crawl = crawl;
-                        project.old_selectors = selectors;
+                        project.old = Some(entry.url);
+                        project.old_crawl = entry.crawl;
+                        project.old_selectors = entry.selectors;
+                        project.old_hide = entry.hide;
                     } else {
-                        project.new = Some(url);
-                        project.new_crawl = crawl;
-                        project.new_selectors = selectors;
+                        project.new = Some(entry.url);
+                        project.new_crawl = entry.crawl;
+                        project.new_selectors = entry.selectors;
+                        project.new_hide = entry.hide;
                     }
                 }
             }
+            // A `screenshots:` line with each key in a comment is no
+            // section, as for each other section: it does not start Chrome.
+            "screenshots" if matches!(node.value, yqr::Value::Null) => {}
+            "screenshots" => project.screenshots = Some(read_screenshots(reader, &node)?),
             "content" => project.content = read_content(reader, &node)?,
             "map" => {
                 let rules = reader
@@ -332,6 +362,58 @@ impl Project {
         Ok(())
     }
 
+    /// Checks a directory of the file before the write, for example
+    /// `screenshots.diff` (f0026), and gives it with no final separator. The
+    /// directory and its parents can be new: the write makes them.
+    ///
+    /// - `reports/` and `reports/.` name `reports`, so a final separator
+    ///   cannot hide a symbolic link from the check.
+    /// - Below the directory of the file, the path has only names: no `..`
+    ///   and no root. The reader of the file refuses them too, but a `..`
+    ///   after a new directory would pass the check of the deepest part
+    ///   that exists, and the write would follow it.
+    /// - The deepest part of the path that exists must be in the directory
+    ///   of the file, also through a symbolic link.
+    /// - The directory itself cannot be a symbolic link.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message for the user when the directory leaves the
+    /// directory of the file.
+    pub fn check_output_dir(&self, dir: &Path) -> Result<PathBuf, String> {
+        let leaves = |dir: &Path| {
+            format!(
+                "The path {} of the project file leaves the directory of the file, for example through a symbolic link.",
+                dir.display()
+            )
+        };
+        let dir: PathBuf = dir.components().collect();
+        let base: PathBuf = self.dir.components().collect();
+        let names_only = dir.strip_prefix(&base).is_ok_and(|below| {
+            below
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)))
+        });
+        if !names_only {
+            return Err(leaves(&dir));
+        }
+        let mut existing = dir.as_path();
+        while !existing.exists() {
+            match existing.parent() {
+                Some(parent) if !parent.as_os_str().is_empty() => existing = parent,
+                _ => {
+                    existing = Path::new(".");
+                    break;
+                }
+            }
+        }
+        self.check_inside(existing)?;
+        if std::fs::symlink_metadata(&dir).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err(leaves(&dir));
+        }
+        Ok(dir)
+    }
+
     /// Checks that the real path of `path` stays in the directory of the
     /// project file: each symbolic link of it counts, also one that a
     /// trailing `/` or `/.` hides from [`Project::check_output`]. A path that
@@ -371,6 +453,28 @@ impl Project {
 mod tests {
     use super::sections::{escape_equals, expand_with};
     use super::*;
+
+    #[test]
+    fn a_directory_of_the_file_has_only_names_below_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = Project {
+            dir: dir.path().to_path_buf(),
+            ..Project::default()
+        };
+
+        // `new` does not exist, so the deepest part that exists is inside,
+        // but the write would follow the `..` out of the directory.
+        for path in ["new/../../elsewhere", "visual/..", "/tmp/visual"] {
+            let error = project.check_output_dir(&dir.path().join(path));
+            assert!(error.is_err(), "{path}");
+        }
+        assert_eq!(
+            project
+                .check_output_dir(&dir.path().join("out/visual/"))
+                .unwrap(),
+            dir.path().join("out/visual")
+        );
+    }
 
     /// The project of `text`, from a temporary file `webdiff.yml`.
     fn load_text(text: &str) -> Result<Project, String> {

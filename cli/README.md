@@ -7,7 +7,9 @@ Use webdiff as command line program. To install it, see [Install](../README.md#i
 ```bash
 webdiff site [<OLD> <NEW>] [--map <RULE>]... [--strict-trailing-slash]
              [--format text|json|html] [--output <FILE>] [--content-diff <FILE>] [--fail-on <CLASSES>]
-             [--screenshots [--visual-threshold <PERCENT>] [--visual-diff <DIR>]]
+             [--screenshots | --no-screenshots] [--widths <PX,...>] [--hide <SELECTOR>]...
+             [--screenshot-limit <N>] [--visual-threshold <PERCENT>] [--visual-diff <DIR>]
+             [--chrome <PATH>] [--no-chrome-sandbox]
 ```
 
 The command crawls the old site and the new site at the same time, with the same crawl settings. Then it
@@ -268,13 +270,15 @@ of a site against an earlier state of itself, or of a staging site against the l
 | `--widths <PX,...>` | With a live old site: the viewport widths. The default is 375,768,1280 |
 | `--hide <SELECTOR>` | With a live old site: the elements to hide, for example a cookie banner. Give it one time for each selector |
 | `--screenshot-limit <N>` | With a live old site: the most page pairs with screenshots. The default is 100 |
+| `--no-screenshots` | Make no visual check, also with a `screenshots` section in the project file |
 | `--visual-diff <DIR>` | Write the images of each changed pair into this directory: `NAME-old.png`, `NAME-new.png`, and `NAME-diff.png`. The diff image is the new screenshot in light gray, with each different pixel in red. The HTML report links to them |
 | `--chrome <PATH>`, `--no-chrome-sandbox` | As for `webdiff snapshot` |
 
 - The new site must be a live site. Chrome starts before the crawl, so a missing Chrome or a snapshot with no
   screenshots stops the command before a request.
 - With a snapshot, `--widths`, `--hide`, and `--screenshot-limit` are an error: the snapshot has its own.
-- `--fail-on visual` needs `--screenshots`, also in the project file. With no visual check, no pair could fail.
+- `--fail-on visual` needs the visual check: `--screenshots`, or a `screenshots` section in the project file.
+  With no visual check, no pair could fail.
 - The images stay in memory only with `--visual-diff`, so a change of each page of a large site needs no
   memory for them.
 - `NAME` is the name of the screenshot of the old page, as in a snapshot, with the width, for example
@@ -686,9 +690,11 @@ webdiff snapshot https://www.example.com/ --output before-redesign --screenshots
 | `--screenshot-limit <N>` | The most pages with screenshots: the first HTML pages with a 2xx status, sorted by URL. The default is 100 |
 | `--chrome <PATH>` | The Chrome executable. The default is a search in the usual places |
 | `--no-chrome-sandbox` | Start Chrome with no sandbox, for example in a container with no user namespaces |
+| `--no-screenshots` | Take no screenshots, also with a `screenshots` section in the project file |
 
-Each flag needs `--screenshots`. Chrome starts before the crawl, so a missing Chrome stops the command before
-it sends a request. For each page, at each width, webdiff:
+Each flag needs the screenshots: `--screenshots`, or a `screenshots` section in the project file (see
+[Screenshots in the project file](#screenshots-in-the-project-file)). Chrome starts before the crawl, so a missing
+Chrome stops the command before it sends a request. For each page, at each width, webdiff:
 
 1. Opens the page in a new browser context, with no cookie or cache of an earlier page.
 2. Loads the lazy images at once, and scrolls through the page once, for the content that a script loads.
@@ -731,8 +737,8 @@ Chrome runs the scripts of the pages, so take screenshots of sites that you trus
 
 ```bash
 webdiff page <OLD> <NEW> [--map <RULE>]... [--format text|json|html] [--output <FILE>] [--content-diff <FILE>]
-             [--screenshots [--widths <PX,...>] [--hide <SELECTOR>]... [--visual-threshold <PERCENT>]
-             [--visual-diff <DIR>] [--chrome <PATH>] [--no-chrome-sandbox]]
+             [--screenshots | --no-screenshots] [--widths <PX,...>] [--hide <SELECTOR>]...
+             [--visual-threshold <PERCENT>] [--visual-diff <DIR>] [--chrome <PATH>] [--no-chrome-sandbox]
 ```
 
 `webdiff page` fetches two single pages, with no crawl of their sites, and compares them (f0020):
@@ -798,6 +804,8 @@ access of its site, also its headers and its `basic_auth`.
 - The JSON report has the object `visual`, in the form of the visual check of `webdiff site`.
 - webdiff takes the screenshots only when both pages give a 2xx status and HTML. Else `visual` is `null`.
 - A failed screenshot gives a width with no comparison, and a line on stderr. It is no difference.
+- A `screenshots` section in the project file also activates the screenshots, and `--no-screenshots` stops
+  them (see [Screenshots in the project file](#screenshots-in-the-project-file)).
 
 Chrome runs the scripts of the pages, so take screenshots of sites that you trust.
 
@@ -878,12 +886,46 @@ redirects:
 
 | Key | Content |
 |-----|---------|
-| `sites.old`, `sites.new` | `url`, an optional `basic_auth` with `user` and `password`, an optional `crawl` with the keys of `crawl`, and an optional `content` with `main_selector` and `exclude` (see [Page content](#page-content)). `site` compares the two sites |
+| `sites.old`, `sites.new` | `url`, an optional `basic_auth` with `user` and `password`, an optional `crawl` with the keys of `crawl`, an optional `content` with `main_selector` and `exclude` (see [Page content](#page-content)), and an optional `screenshots` with `hide`. `site` compares the two sites |
 | `map` | The mapping rules, in order. Each rule has `prefix` or `regex`, and `to`. A regular expression starts with `^` |
 | `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` and `include` (lists of regular expressions), `accept_invalid_certs`, `concurrency`, `user_agent`, `ignore_robots`, `from_sitemap`, `headers` (a mapping of names to values), `cookie` (a list), and `resolve` (a list), as the global options. A value of `headers` or `cookie` can have a placeholder `${NAME}` |
 | `content` | `threshold`: the score below which a page pair is `changed`, from 0 to 1. The default is 0.95 |
+| `screenshots` | `widths`, `hide`, `limit`, `threshold_percent`, and `diff`, as `--widths`, `--hide`, `--screenshot-limit`, `--visual-threshold`, and `--visual-diff`. The section activates the screenshots. See [Screenshots in the project file](#screenshots-in-the-project-file) |
 | `site` | `strict_trailing_slash`, `format`, `output`, `content_diff`, `fail_on`, `staging_hosts` (a list, as `--staging-host`), and `check_external`, as the options of `site`. A path of `output` and `content_diff` is relative to the directory of the project file, and it must stay in it |
 | `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. `from` can be `snapshot:DIR`, with `DIR` relative to the directory of the project file. A `host` on the origin of `sites.new` gets its `basic_auth` |
+
+### Screenshots in the project file
+
+A `screenshots` section activates the screenshots of `webdiff snapshot`, `webdiff site`, and `webdiff page`
+(f0026). A notice on stderr says so, because Chrome runs the scripts of the pages.
+
+```yaml
+screenshots:
+  widths: [375, 1280]
+  hide: ["#cookie-banner"]
+  limit: 50                # The most pages of a snapshot, or page pairs of two live sites.
+  threshold_percent: 0.5   # As --visual-threshold.
+  diff: visual             # A directory, relative to the project file, as --visual-diff.
+sites:
+  old:
+    url: https://www.example.com/
+    screenshots:
+      hide: [".carousel"]
+```
+
+- A flag of the command line overrides its key. `--hide` replaces each `hide` of the file.
+- `--no-screenshots` overrides the section.
+- The `hide` of the section and the `hide` of each site join, and they apply to the screenshots of both sites.
+  So `webdiff snapshot`, two live sites, and `webdiff page` hide the same elements.
+- `threshold_percent` is in percent, as `--visual-threshold`. `content.threshold` is a share from 0 to 1.
+- A `screenshots:` line with each key in a comment is no section.
+- With a snapshot of the old site, `webdiff site` takes the widths, the hidden elements, and the pages from the
+  snapshot, not from the file. When only the file activates the check, it gives no check, with a notice, in two
+  cases: the new site is a snapshot, or the snapshot of the old site has no screenshots. So an offline
+  comparison of two snapshots still works.
+- The `diff` directory and its parents can be new. Its real path must stay in the directory of the file.
+- The section has no key for the Chrome executable. A project file can come from an other person, and such a
+  key could run any program. Give `--chrome` on the command line.
 
 The `crawl` section of a site, for example `sites.old.crawl`, overrides the `crawl` section for that site, key
 by key. A header of it overrides the header with the same name. The credentials of the `crawl` section, a

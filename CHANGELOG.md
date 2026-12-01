@@ -524,4 +524,7 @@ From the examples:
 - Two clippy errors in the `webdiff` crate, and a doc comment on the `CaseInsensitiveString` re-export that
   described a different item.
 
-## 0.1.0
+## 0.1.0 - 2024-06-29 [YANKED]
+
+The owner yanked `webdiff` 0.1.0 and `webdiff_cli` 0.1.0 on crates.io on 2026-12-01 (f0029). Use 0.2.0 or a later
+version.

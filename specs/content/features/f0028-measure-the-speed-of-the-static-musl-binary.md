@@ -2,7 +2,7 @@
 title: 'F0028: Measure the speed of the static musl binary'
 uid: 01a22e66-c8fa-7282-80bc-47f41dfb9d23
 alias: f0028
-state: in_progress
+state: done
 priority: p4
 group: library_and_distribution
 complexity: low
@@ -18,7 +18,7 @@ related: [f0025, f0019]
 
 # F0028: Measure the speed of the static musl binary
 
-**Status:** In Progress. Step 1 is done (PR #81). Step 2 is in review (PR #82).
+**Status:** Done. Step 1 is PR #81, and steps 2 and 3 are PR #82.
 **Priority:** P4
 **Dependencies:** f0025, f0019
 
@@ -111,17 +111,51 @@ PR #82.
   `libmimalloc-sys` does not set it. `.cargo/config.toml` sets it with the
   flags variable of the `cc` crate for each musl target, so the release
   build of dist has it too.
-- The checks on the pull request, which go away before the merge:
-  - A dist dry run of the release (`pr-run-mode = "upload"`) builds both
-    musl targets.
-  - A temporary workflow builds the musl binary on its native runner,
-    x86_64 and ARM. It checks the define in the build log, and runs
-    `webdiff site` on generated sites.
-  - A Benchmark run of the branch with `musl=true` measures again.
+- The checks on the pull request:
+  - A dist dry run of the release (`pr-run-mode = "upload"`) built each
+    target of the release, also both musl targets. The PR set `"skip"`
+    again before the merge, and `release.yml` equals the one of `main`.
+  - A temporary workflow built the musl binary on its native runner,
+    x86_64 and ARM. It found the define in the build log, checked that the
+    binary is static, and ran `webdiff site` on generated sites of 1,000
+    articles. The PR removed it before the merge.
+  - Benchmark runs of the branch with `musl=true` measured again.
+
+### The measurement of step 2
+
+The Benchmark runs 46597214575 (mimalloc v3) and 46599085140 (mimalloc v2,
+on the branch `exp/f0028-mimalloc-v2`) on 2026-12-01. Each run compares the
+musl binary with the glibc binary of the same run. Both have the profile
+`dist`:
+
+| Benchmark | glibc | musl, v3 | musl, v2 |
+|-----------|-------|----------|----------|
+| site/100 wall time | 39.5 ms | 40.7 ms (+3 %) | 38.1 ms (−8 %) |
+| site/1000 wall time | 224.2 ms | 171.0 ms (−24 %) | 163.9 ms (−26 %) |
+| site/100 peak memory | 24.1 MB | 71.9 MB (+198 %) | 68.4 MB (+182 %) |
+| site/1000 peak memory | 38.9 MB | 106.8 MB (+175 %) | 88.1 MB (+124 %) |
+
+The glibc column is of the v3 run. The glibc binary of the v2 run had
+41.7 ms, 220.6 ms, 24.3 MB, and 39.3 MB. mimalloc removes the slowdown: the
+musl binary is as fast as the glibc binary, or faster. It needs about two
+to three times the memory of the glibc binary.
+
+## Decisions
+
+The user decided on 2026-12-01:
+
+- **The allocator.** The musl binaries use mimalloc v3, the default of the
+  `mimalloc` crate. It is as fast as v2. Its peak memory is higher, and the
+  user accepts that.
+- **A release.** The fix goes out in a release when it is merged, so the
+  users of the static binary get it.
+- **Step 3: the benchmark of a release.** A release does not time the musl
+  binary. A run on demand is enough: `gh workflow run benchmark.yml -f
+  musl=true`.
 
 ## Acceptance criteria
 
 - [x] A measurement of the glibc binary and of the musl binary, on the same
       runner, is in this spec (step 1).
-- [ ] When the musl binary is more than 10 percent slower, a change makes
-      the difference smaller, and a second measurement shows it.
+- [x] When the musl binary is more than 10 percent slower, a change makes
+      the difference smaller, and a second measurement shows it (step 2).

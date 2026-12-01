@@ -18,7 +18,7 @@ related: [f0012, f0013, f0007]
 
 # F0026: Screenshots in the project file and of a live old site
 
-**Status:** Done. Step 1 is PR #78, and step 2 is in review.
+**Status:** Done. Step 1 is PR #78, and step 2 is PR #79.
 **Priority:** P4
 **Dependencies:** f0012, f0007
 
@@ -86,6 +86,8 @@ PR #78.
   come from the snapshot, so these flags are an error.
 
 ## Step 2: the project file
+
+PR #79.
 
 - The `screenshots` section of the file (`cli/src/project/screenshots.rs`)
   has `widths`, `hide`, `limit`, `threshold` (in percent, as the flag), and

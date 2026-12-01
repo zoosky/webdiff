@@ -30,8 +30,10 @@
 ### Fixed
 
 - The static Linux binaries (musl) use the allocator mimalloc (f0028). With the allocator of musl, `webdiff site`
-  was 3 to 4 times slower than with the glibc binary on the same runner. The glibc and macOS binaries keep the
-  allocator of the system.
+  was 3 to 4 times slower than with the glibc binary on the same runner. Now it is as fast. The glibc and macOS
+  binaries keep the allocator of the system.
+  - The musl binaries need more memory: a comparison of two sites of 1,000 pages has a peak of about 107 MB,
+    against 39 MB of the glibc binary.
 
 ## 0.3.0 - 2026-12-01
 

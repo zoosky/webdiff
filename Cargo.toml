@@ -45,7 +45,7 @@ publish-jobs = ["homebrew"]
 install-updater = false
 # The workflow does not run on a pull request. The job `release` of ci.sh
 # checks it. A dry run of the build on a pull request: set "upload".
-pr-run-mode = "upload"
+pr-run-mode = "skip"
 
 # The glibc and macOS builds need no system package: no crate uses OpenSSL
 # (f0025), and aws-lc-sys and zstd-sys need only the C compiler of the

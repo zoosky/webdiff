@@ -62,7 +62,9 @@ pub async fn dispatch(
         // The page would replace the report in the same file.
         two_files(files.output, path)?;
     }
-    let visual_diff = files.screenshots.visual_diff.as_ref();
+    // The `screenshots` section of the project file (f0026).
+    let screenshots = files.screenshots.resolve(project)?;
+    let visual_diff = screenshots.visual_diff.as_ref();
     if let Some(dir) = visual_diff {
         visual::check(dir)?;
     }
@@ -92,7 +94,7 @@ pub async fn dispatch(
     if let Some(threshold) = project.content.threshold {
         check = check.with_content_threshold(threshold);
     }
-    if let Some(settings) = files.screenshots.settings() {
+    if let Some(settings) = screenshots.settings() {
         check = check.with_screenshots(settings);
     }
     let mut report = check.run().await.map_err(|error| message(&error))?;

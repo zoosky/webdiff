@@ -118,6 +118,15 @@ async fn main() -> ExitCode {
                 }
             };
             let (old_dir, new_dir) = (snapshot::snapshot_dir(&old), snapshot::snapshot_dir(&new));
+            // The `screenshots` section of the project file (f0026). A
+            // snapshot of the old site has its own widths and hidden elements.
+            let screenshots = match screenshots.resolve(&project, old_dir.is_some()) {
+                Ok(screenshots) => screenshots,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::from(2);
+                }
+            };
             let placeholder = cli.clone();
             let args = site::SiteArgs {
                 old_snapshot: old_dir.as_deref(),
@@ -140,7 +149,7 @@ async fn main() -> ExitCode {
                 fail_on: &fail_on,
                 staging_hosts: &staging_hosts,
                 check_external: *check_external || project.site.check_external.unwrap_or(false),
-                screenshots,
+                screenshots: &screenshots,
             };
             let options = match site_options(
                 &project,

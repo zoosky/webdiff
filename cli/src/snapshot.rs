@@ -91,11 +91,18 @@ pub async fn dispatch(
         );
     };
     let options = crate::site_options(project, cli, &[(Some(which), Some(&url))])?;
+    // The `screenshots` section of the project file, with the hidden
+    // elements of this site (f0026).
+    let site_hide = match which {
+        crate::project::Site::Old => &project.old_hide,
+        crate::project::Site::New => &project.new_hide,
+    };
+    let screenshots = screenshots.resolve(project, site_hide)?;
     let args = SnapshotArgs {
         url: &url,
         output,
         selectors: selectors.unwrap_or_default(),
-        screenshots,
+        screenshots: &screenshots,
     };
     run(&options[0], &args).await.map(|()| false)
 }

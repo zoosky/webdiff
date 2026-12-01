@@ -2,7 +2,7 @@
 title: 'F0026: Screenshots in the project file and of a live old site'
 uid: 01a22e0c-3ea9-711b-924d-f60e5997d869
 alias: f0026
-state: in_progress
+state: done
 priority: p4
 group: visual_and_regression
 complexity: medium
@@ -10,6 +10,7 @@ dependencies: [f0012, f0007]
 acceptance: []
 file_refs:
   - cli/src/options/screenshots.rs
+  - cli/src/project/screenshots.rs
   - cli/src/project/sections.rs
   - webdiff/src/site/visual/
 related: [f0012, f0013, f0007]
@@ -17,7 +18,7 @@ related: [f0012, f0013, f0007]
 
 # F0026: Screenshots in the project file and of a live old site
 
-**Status:** In Progress. Step 1 is in review (PR #78).
+**Status:** Done. Step 1 is PR #78, and step 2 is in review.
 **Priority:** P4
 **Dependencies:** f0012, f0007
 
@@ -84,10 +85,35 @@ PR #78.
   for a live old site. With a snapshot, the widths and the hidden elements
   come from the snapshot, so these flags are an error.
 
+## Step 2: the project file
+
+- The `screenshots` section of the file (`cli/src/project/screenshots.rs`)
+  has `widths`, `hide`, `limit`, `threshold` (in percent, as the flag), and
+  `diff` (a directory in the directory of the file). Each site has
+  `screenshots.hide`.
+- The section activates the screenshots of `webdiff snapshot`, `webdiff
+  site`, and `webdiff page`, and a notice on stderr says so. Chrome runs
+  the scripts of the pages, and a project file can come from an other
+  person.
+- The flags have no clap default now. `resolve` of each flag struct fills
+  in the file, and `settings` the defaults. A flag overrides its key,
+  `--hide` replaces each `hide` of the file, and `--no-screenshots`
+  overrides the section. A flag of the screenshots with no screenshots is
+  an error, as `requires` of clap was.
+- The `hide` of the section and of each site join. A snapshot takes the
+  `hide` of its site. Two live sites and `webdiff page` take the hidden
+  elements of both sites, for both sites.
+- With a snapshot of the old site, `webdiff site` takes no widths, hidden
+  elements, or limit from the file.
+- **A change of the proposal:** the section has no `chrome` key. A project
+  file can come from an other person, and the key would let it run any
+  program. `--chrome` stays a flag of the command line.
+
 ## Acceptance criteria
 
-- [ ] A project file with a `screenshots` section takes the screenshots of
-      `webdiff snapshot` with no flag, and a flag overrides a key.
+- [x] A project file with a `screenshots` section takes the screenshots of
+      `webdiff snapshot` with no flag, and a flag overrides a key (step 2,
+      `cli/tests/screenshots.rs`).
 - [x] `webdiff site OLD NEW --screenshots` with two live fixture sites marks
       only the changed pair as visually changed (step 1,
       `cli/tests/screenshots.rs`).

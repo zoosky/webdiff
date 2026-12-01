@@ -25,6 +25,7 @@ mod apply;
 mod content;
 mod paths;
 mod reader;
+mod screenshots;
 mod sections;
 
 use std::path::{Path, PathBuf};
@@ -38,6 +39,8 @@ use crate::options::sub_command::{FailClass, Format, RedirectClass, SiteFormat};
 pub use apply::Site;
 use content::read_content;
 use reader::{Node, Reader};
+pub use screenshots::ScreenshotsSection;
+use screenshots::read_screenshots;
 use sections::{read_crawl, read_redirects, read_rule, read_site, read_site_section};
 
 /// The name of the file that `webdiff init` writes with no `--output`.
@@ -81,6 +84,13 @@ pub struct Project {
     pub site: SiteSection,
     /// The settings of `webdiff redirects`.
     pub redirects: RedirectsSection,
+    /// The `screenshots` section (f0026), or `None` with no section. The
+    /// section activates the screenshots.
+    pub screenshots: Option<ScreenshotsSection>,
+    /// The elements to hide on the old site, `sites.old.screenshots.hide`.
+    pub old_hide: Vec<String>,
+    /// The elements to hide on the new site, `sites.new.screenshots.hide`.
+    pub new_hide: Vec<String>,
 }
 
 /// The `crawl` section: the global crawl options.
@@ -221,6 +231,12 @@ pub fn load(path: &Path) -> Result<Project, String> {
             *output = Some(dir.join(relative));
         }
     }
+    // The directory of the images of the visual check too (f0026).
+    if let Some(section) = &mut project.screenshots
+        && let Some(relative) = section.diff.take()
+    {
+        section.diff = Some(dir.join(relative));
+    }
     // A source path of the file is relative to the directory of the file
     // too, and it must stay in it, as an output must.
     // The test of `paths::read_from`: a URL with the scheme in capitals
@@ -248,23 +264,34 @@ fn read_project(reader: &Reader<'_>, root: &Node<'_>) -> Result<Project, String>
     let mut project = Project::default();
     for (key, node) in reader.mapping(
         root,
-        &["sites", "map", "crawl", "content", "site", "redirects"],
+        &[
+            "sites",
+            "map",
+            "crawl",
+            "content",
+            "site",
+            "redirects",
+            "screenshots",
+        ],
     )? {
         match key {
             "sites" => {
                 for (site, node) in reader.mapping(&node, &["old", "new"])? {
-                    let (url, crawl, selectors) = read_site(reader, &node)?;
+                    let entry = read_site(reader, &node)?;
                     if site == "old" {
-                        project.old = Some(url);
-                        project.old_crawl = crawl;
-                        project.old_selectors = selectors;
+                        project.old = Some(entry.url);
+                        project.old_crawl = entry.crawl;
+                        project.old_selectors = entry.selectors;
+                        project.old_hide = entry.hide;
                     } else {
-                        project.new = Some(url);
-                        project.new_crawl = crawl;
-                        project.new_selectors = selectors;
+                        project.new = Some(entry.url);
+                        project.new_crawl = entry.crawl;
+                        project.new_selectors = entry.selectors;
+                        project.new_hide = entry.hide;
                     }
                 }
             }
+            "screenshots" => project.screenshots = Some(read_screenshots(reader, &node)?),
             "content" => project.content = read_content(reader, &node)?,
             "map" => {
                 let rules = reader

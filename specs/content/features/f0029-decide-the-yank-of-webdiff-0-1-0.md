@@ -14,7 +14,7 @@ related: [f0016]
 
 # F0029: Decide the yank of webdiff 0.1.0
 
-**Status:** Done (2026-12-01)
+**Status:** Done (2026-12-01, PR #83)
 **Priority:** P4
 **Dependencies:** f0016
 

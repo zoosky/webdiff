@@ -2,7 +2,7 @@
 # The binary is `webdiff` ([[bin]] below). The package has the name of the
 # crate on crates.io, and dist names the release archives after it (f0016).
 name = "webdiff_cli"
-version = "0.3.0"
+version = "0.4.0"
 authors = [
     "Zoo Sky <zoosky@gmail.com>"
 ]
@@ -34,7 +34,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # features `crawl` and `seo` give the module `webdiff::site`. The feature
 # `visual` gives the screenshots of `--screenshots` (f0012). It needs Chrome
 # only when a command takes screenshots.
-webdiff = { path = "../webdiff", version = "0.3.0", features = ["visual"] }
+webdiff = { path = "../webdiff", version = "0.4.0", features = ["visual"] }
 # The patterns of --exclude for the redirect check and the sitemap reader.
 regex = "1"
 # The decoded user name and password of a URL of the project file.

@@ -113,6 +113,15 @@ feature `visual`, `Take::with_screenshots` also takes a full-page screenshot of 
 Chrome (f0012). `Snapshot::screenshots` lists them, `Snapshot::screenshot` gives the PNG of a page at a width,
 and `Snapshot::screenshot_settings` gives the widths and the hidden selectors.
 
+With the feature `visual`, `Check::with_screenshots` compares the screenshots of the matched pages of the two
+sites (`site::visual::VisualCheck`):
+
+- With `Check::with_old_snapshot`, the old screenshots come from the snapshot, with its widths and hidden
+  elements.
+- With a live old site (f0026), each site gets its own Chrome, with the widths and the hidden elements of the
+  settings. `VisualCheck::limit` sets the most page pairs (default 100).
+- `Report::visual` gives the share of different pixels of each pair at each width.
+
 `page::PageCheck` compares two single pages, with no crawl (f0020): their HTTP status, their redirect, their SEO
 metadata, and their main text. `PageReport` gives the differences as text (`PageReport::text`), as JSON
 (`PageReport::to_json`), or with the feature `html` as an HTML report (`PageReport::to_html`) and a content diff

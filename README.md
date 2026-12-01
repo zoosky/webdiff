@@ -108,7 +108,8 @@ then compares the new site with it, for example after the cutover, when the old 
 
 ## Check the look of the pages
 
-The visual check comes with version 0.3.0. Version 0.2.0 does not have it.
+The visual check comes with version 0.3.0. Version 0.2.0 does not have it. The comparison of two live sites and
+the `screenshots` section of the project file come with version 0.4.0.
 
 `webdiff snapshot --screenshots` also saves a full-page screenshot of each HTML page, in headless Chrome, at the
 widths of a phone, a tablet, and a desktop. It takes at most 100 pages by default (`--screenshot-limit`).

@@ -10,7 +10,10 @@
   against the production site (f0026, step 1). Before, the old site had to be a snapshot.
   - Each site gets its own Chrome, with the access of its site.
   - The check takes the first `--screenshot-limit` matched pairs (default 100) of HTML pages with a 2xx status.
-  - `--widths` and `--hide` set the screenshots. With a snapshot, these flags are an error.
+  - `--widths`, `--hide`, and `--screenshot-limit` set the screenshots. With a snapshot, these flags are an
+    error.
+  - The library: `Check::with_screenshots` accepts a live old site. Before, `Check::run` returned
+    `Error::Visual` for it.
 - The project file has a `screenshots` section (f0026, step 2). It activates the screenshots of `webdiff
   snapshot`, `webdiff site`, and `webdiff page`, with `widths`, `hide`, `limit`, `threshold_percent`, and
   `diff`.
@@ -27,6 +30,10 @@
 
 - The library (a breaking change): `site::visual::VisualCheck` has the field `limit`, the most page pairs of two
   live sites. A struct literal with each field needs `limit`, or `..Default::default()`.
+- The library: `PageCheck::run` returns `Error::Visual` for screenshots with no width. Before, it compared
+  nothing and found no difference. With two live sites, `Check::run` also refuses a limit of 0.
+- The library: when Chrome does not start for a check of two pages or two live sites, the reason of the error
+  starts with the page or the site, for example "the old site: ". The other Chrome then closes cleanly.
 
 ### Fixed
 

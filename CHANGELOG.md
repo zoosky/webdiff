@@ -2,12 +2,6 @@
 
 ## Unreleased
 
-### Fixed
-
-- The static Linux binaries (musl) use the allocator mimalloc (f0028). With the allocator of musl, `webdiff site`
-  was 3 to 4 times slower than with the glibc binary on the same runner. The glibc and macOS binaries keep the
-  allocator of the system.
-
 ### Added
 
 - `webdiff site OLD NEW --screenshots` compares the screenshots of two live sites, for example a staging site
@@ -32,6 +26,12 @@
 
 - The library (a breaking change): `site::visual::VisualCheck` has the field `limit`, the most page pairs of two
   live sites. A struct literal with each field needs `limit`, or `..Default::default()`.
+
+### Fixed
+
+- The static Linux binaries (musl) use the allocator mimalloc (f0028). With the allocator of musl, `webdiff site`
+  was 3 to 4 times slower than with the glibc binary on the same runner. The glibc and macOS binaries keep the
+  allocator of the system.
 
 ## 0.3.0 - 2026-12-01
 

@@ -1,0 +1,11 @@
+# The C flags of the static musl builds (f0028). mimalloc, the allocator of
+# these builds, asks for the define MI_LIBC_MUSL when it links with musl.
+# Its crate libmimalloc-sys compiles it with the cc crate, and does not set
+# the define. So the flags variable of cc for each musl target sets it. Each
+# cargo build reads this file, also the release build of dist.
+#
+# The define changes how mimalloc reads the thread id. The other C code of a
+# musl build does not use it.
+[env]
+CFLAGS_x86_64_unknown_linux_musl = "-DMI_LIBC_MUSL=1"
+CFLAGS_aarch64_unknown_linux_musl = "-DMI_LIBC_MUSL=1"

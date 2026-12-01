@@ -44,7 +44,7 @@ percent-encoding = "2"
 # library only, with no CLI and no JSON Schema stack.
 yqr = { version = "0.15", default-features = false }
 
-# The allocator of musl serializes the threads of a crawl: the static Linux
+# The allocator of musl serializes the threads of a crawl. The static Linux
 # binary was 3 to 4 times slower than the glibc binary on the same runner
 # (f0028). mimalloc replaces it only there. Its C code needs the C compiler
 # of musl, which dist installs for the musl builds (musl-tools).

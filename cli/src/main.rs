@@ -15,7 +15,7 @@ use options::{Cli, Commands};
 use std::process::ExitCode;
 
 /// The allocator of the static Linux binaries (f0028). The allocator of musl
-/// takes one lock for the threads of a crawl, so the musl binary was 3 to 4
+/// takes one lock for the threads of a crawl. So the musl binary was 3 to 4
 /// times slower than the glibc binary. The glibc and macOS builds keep the
 /// allocator of the system.
 #[cfg(target_env = "musl")]

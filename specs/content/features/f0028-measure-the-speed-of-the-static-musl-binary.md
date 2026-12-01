@@ -90,7 +90,7 @@ is the mean of 10 runs of `webdiff site` on the generated sites:
 |-----------|-------|------|--------|
 | site/100 wall time | 42.1 ms (± 4.2 ms) | 136.0 ms (± 2.5 ms) | +223 % |
 | site/1000 wall time | 226.3 ms (± 2.2 ms) | 1.003 s (± 34.7 ms) | +343 % |
-| site/100 peak memory | 24.4 MB | 18.5 MB | −25 % |
+| site/100 peak memory | 24.4 MB | 18.5 MB | −24 % |
 | site/1000 peak memory | 39.3 MB | 32.4 MB | −18 % |
 
 The musl binary is 3.2 to 4.4 times slower, far over the 10 percent of
@@ -107,14 +107,21 @@ PR #82.
   glibc and macOS builds keep the allocator of the system.
 - Its C code needs the C compiler of musl. dist installs `musl-tools` for
   the musl builds, and so does the Benchmark workflow.
-- The checks: a dist dry run of the release on the pull request
-  (`pr-run-mode = "upload"`, back to `"skip"` before the merge) builds both
-  musl targets, and a Benchmark run of the branch with `musl=true` measures
-  again.
+- mimalloc asks for the define `MI_LIBC_MUSL` with musl, and
+  `libmimalloc-sys` does not set it. `.cargo/config.toml` sets it with the
+  flags variable of the `cc` crate for each musl target, so the release
+  build of dist has it too.
+- The checks on the pull request, which go away before the merge:
+  - A dist dry run of the release (`pr-run-mode = "upload"`) builds both
+    musl targets.
+  - A temporary workflow builds the musl binary on its native runner,
+    x86_64 and ARM. It checks the define in the build log, and runs
+    `webdiff site` on generated sites.
+  - A Benchmark run of the branch with `musl=true` measures again.
 
 ## Acceptance criteria
 
-- [ ] A measurement of the glibc binary and of the musl binary, on the same
-      runner, is in this spec.
+- [x] A measurement of the glibc binary and of the musl binary, on the same
+      runner, is in this spec (step 1).
 - [ ] When the musl binary is more than 10 percent slower, a change makes
       the difference smaller, and a second measurement shows it.

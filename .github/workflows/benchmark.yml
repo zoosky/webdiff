@@ -9,6 +9,11 @@
 # The job uploads the result file as an artifact. The release steps in
 # AGENTS.md commit it to benchmarks/results/ in a pull request, because a
 # workflow of this repository cannot open a pull request.
+#
+# A run on demand with the input `musl` also times the static musl binary
+# (f0028), in the same job, so on the same runner. It compares the musl
+# result with the glibc result of the run. The run of a release tag does not
+# time it.
 
 name: Benchmark
 
@@ -16,6 +21,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      musl:
+        description: Also time the static musl binary, and compare it with the glibc binary (f0028)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -112,4 +122,39 @@ jobs:
         with:
           name: benchmark-${{ steps.version.outputs.version }}
           path: results/${{ steps.version.outputs.version }}.json
+          if-no-files-found: error
+
+      # The static musl binary (f0028). dist builds it with musl-tools for
+      # the C code of the dependencies, so this run does the same.
+      - name: Install the musl target (f0028)
+        if: inputs.musl
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          rustup target add x86_64-unknown-linux-musl
+
+      # Only the CLI: the library benchmarks do not depend on the binary.
+      - name: Time the musl binary (f0028)
+        if: inputs.musl
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          target/release/webdiff-bench run --version "$VERSION-musl" \
+            --target x86_64-unknown-linux-musl --skip-library \
+            --output "results/$VERSION-musl.json"
+
+      - name: Compare the musl binary with the glibc binary (f0028)
+        if: inputs.musl
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          target/release/webdiff-bench compare "results/$VERSION-musl.json" \
+            --baseline "results/$VERSION.json"
+
+      - name: Upload the result file of the musl binary (f0028)
+        if: ${{ inputs.musl && !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-${{ steps.version.outputs.version }}-musl
+          path: results/${{ steps.version.outputs.version }}-musl.json
           if-no-files-found: error

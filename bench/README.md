@@ -43,7 +43,9 @@ cargo run -p webdiff-fixture-server -- --sites-dir /tmp/sites --site new --port 
 ```
 
 `run --help` shows the other options, for example `--articles`, `--runs` (2
-or more), `--skip-cli`, and `--skip-library`. `compare` reads the results of
+or more), `--skip-cli`, and `--skip-library`. `--target TRIPLE` builds and
+times the CLI for an other target, for example the static musl binary
+`x86_64-unknown-linux-musl` (f0028). The target must be installed. `compare` reads the results of
 the releases from `benchmarks/results/` in the workspace, or from
 `--results-dir`. It warns about a result file of an other schema version,
 and about a benchmark of the baseline that the current run does not have.
@@ -54,6 +56,14 @@ The Benchmark workflow (`.github/workflows/benchmark.yml`) runs `run` and
 `compare` for each release tag on the runner image `ubuntu-24.04`. It
 uploads the result file as an artifact, and the release steps in
 `AGENTS.md` commit it to `benchmarks/results/vX.Y.Z.json`.
+
+A run on demand with the input `musl` also times the static musl binary, in
+the same job, so on the same runner (f0028). It compares the musl result with
+the glibc result of the run, and uploads both result files:
+
+```bash
+gh workflow run benchmark.yml -f musl=true
+```
 
 A change of more than 10 percent gives a warning, not a failure. Shared
 runners can differ by 10 to 20 percent between two runs of the same code.

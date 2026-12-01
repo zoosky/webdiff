@@ -63,6 +63,11 @@ enum Commands {
         /// Do not run the library benchmarks.
         #[arg(long)]
         skip_library: bool,
+        /// Build and time the CLI for this target triple, for example
+        /// x86_64-unknown-linux-musl, the static Linux binary (f0028). The
+        /// default is the host. The target must be installed.
+        #[arg(long, value_name = "TRIPLE")]
+        target: Option<String>,
     },
     /// Compare a result file with the result file of the previous release.
     Compare {
@@ -102,7 +107,15 @@ fn main() -> ExitCode {
             runs,
             skip_cli,
             skip_library,
-        } => run(&version, output, &articles, runs, skip_cli, skip_library),
+            target,
+        } => run(
+            &version,
+            output,
+            &articles,
+            runs,
+            (skip_cli, skip_library),
+            target.as_deref(),
+        ),
         Commands::Compare {
             current,
             baseline,
@@ -153,14 +166,16 @@ fn output_line(program: &str, args: &[&str], dir: &Path) -> Option<String> {
         .then(|| text.lines().next().unwrap_or_default().trim().to_owned())
 }
 
-/// Runs the benchmarks and writes the result file.
+/// Runs the benchmarks and writes the result file. `skip` tells if the
+/// CLI benchmarks and the library benchmarks are skipped. With `triple`, the
+/// CLI benchmarks build and time the CLI for that target, not for the host.
 fn run(
     version: &str,
     output: Option<PathBuf>,
     articles: &[usize],
     runs: u64,
-    skip_cli: bool,
-    skip_library: bool,
+    (skip_cli, skip_library): (bool, bool),
+    triple: Option<&str>,
 ) -> Result<(), String> {
     let workspace = workspace_root();
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
@@ -183,10 +198,14 @@ fn run(
 
     if !skip_cli {
         hyperfine::check_version()?;
-        cargo_build_cli(&cargo, &workspace)?;
-        let webdiff = target
-            .join("release")
-            .join(format!("webdiff{}", std::env::consts::EXE_SUFFIX));
+        cargo_build_cli(&cargo, &workspace, triple)?;
+        // Cargo puts the build of an other target into a directory of its
+        // own, `TARGET/TRIPLE/release`.
+        let release = match triple {
+            Some(triple) => target.join(triple).join("release"),
+            None => target.join("release"),
+        };
+        let webdiff = release.join(format!("webdiff{}", std::env::consts::EXE_SUFFIX));
         for &count in articles {
             results
                 .cli
@@ -228,10 +247,15 @@ fn target_dir(cargo: &str, workspace: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| "cargo metadata gives no target directory".to_owned())
 }
 
-/// Builds the release binary of the CLI.
-fn cargo_build_cli(cargo: &str, workspace: &Path) -> Result<(), String> {
+/// Builds the release binary of the CLI, for the target `triple` or for
+/// the host.
+fn cargo_build_cli(cargo: &str, workspace: &Path, triple: Option<&str>) -> Result<(), String> {
+    let mut args = vec!["build", "--release", "--locked", "-p", "webdiff_cli"];
+    if let Some(triple) = triple {
+        args.extend(["--target", triple]);
+    }
     let status = Command::new(cargo)
-        .args(["build", "--release", "--locked", "-p", "webdiff_cli"])
+        .args(args)
         .current_dir(workspace)
         .status()
         .map_err(|error| format!("cargo build cannot start: {error}"))?;

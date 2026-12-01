@@ -5,7 +5,7 @@ alias: b0026
 state: resolved
 priority: p4
 affects: the step "Install the pinned dist" of the CI workflow
-fixed_in: 'this pull request'
+fixed_in: 'PR #80'
 file_refs:
   - .github/workflows/ci.yml
 related: [f0016, f0026]
@@ -13,7 +13,7 @@ related: [f0016, f0026]
 
 # B0026: The CI install of dist passes when its download fails
 
-**Status:** Resolved (2026-12-01)
+**Status:** Resolved (2026-12-01, PR #80)
 **Priority:** P4. Only the message of a failed CI job is unclear. A rerun
 of the job passes.
 **Affects:** the step "Install the pinned dist (cargo-dist-version of

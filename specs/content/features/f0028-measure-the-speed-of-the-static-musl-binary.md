@@ -18,7 +18,7 @@ related: [f0025, f0019]
 
 # F0028: Measure the speed of the static musl binary
 
-**Status:** In Progress. Step 1 is in review (PR #81).
+**Status:** In Progress. Step 1 is done (PR #81). Step 2 is in review (PR #82).
 **Priority:** P4
 **Dependencies:** f0025, f0019
 
@@ -79,9 +79,49 @@ PR #81.
   takes them for a release. The run of a release tag does not time them,
   until step 3 decides.
 
+### The measurement of step 1
+
+The Benchmark workflow on `main` (9e948a3), run 46594903126 on 2026-12-01,
+with the input `musl`. Both binaries have the profile `dist`, and the
+runner is GitHub Actions ubuntu24 with 4 CPUs and rustc 1.100.1. Each value
+is the mean of 10 runs of `webdiff site` on the generated sites:
+
+| Benchmark | glibc | musl | Change |
+|-----------|-------|------|--------|
+| site/100 wall time | 42.1 ms (± 4.2 ms) | 136.0 ms (± 2.5 ms) | +223 % |
+| site/1000 wall time | 226.3 ms (± 2.2 ms) | 1.003 s (± 34.7 ms) | +343 % |
+| site/100 peak memory | 24.4 MB | 18.5 MB | −24 % |
+| site/1000 peak memory | 39.3 MB | 32.4 MB | −18 % |
+
+The musl binary is 3.2 to 4.4 times slower, far over the 10 percent of
+step 2. The spread of the runs is small, so the difference is real. A
+slower binary that uses less memory fits an allocator that serializes the
+threads.
+
+## Step 2: mimalloc for musl
+
+PR #82.
+
+- `cli/Cargo.toml` has `mimalloc` 0.1 for `cfg(target_env = "musl")` only,
+  and `cli/src/main.rs` sets it as the `#[global_allocator]` there. The
+  glibc and macOS builds keep the allocator of the system.
+- Its C code needs the C compiler of musl. dist installs `musl-tools` for
+  the musl builds, and so does the Benchmark workflow.
+- mimalloc asks for the define `MI_LIBC_MUSL` with musl, and
+  `libmimalloc-sys` does not set it. `.cargo/config.toml` sets it with the
+  flags variable of the `cc` crate for each musl target, so the release
+  build of dist has it too.
+- The checks on the pull request, which go away before the merge:
+  - A dist dry run of the release (`pr-run-mode = "upload"`) builds both
+    musl targets.
+  - A temporary workflow builds the musl binary on its native runner,
+    x86_64 and ARM. It checks the define in the build log, and runs
+    `webdiff site` on generated sites.
+  - A Benchmark run of the branch with `musl=true` measures again.
+
 ## Acceptance criteria
 
-- [ ] A measurement of the glibc binary and of the musl binary, on the same
-      runner, is in this spec.
+- [x] A measurement of the glibc binary and of the musl binary, on the same
+      runner, is in this spec (step 1).
 - [ ] When the musl binary is more than 10 percent slower, a change makes
       the difference smaller, and a second measurement shows it.

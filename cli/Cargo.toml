@@ -44,6 +44,13 @@ percent-encoding = "2"
 # library only, with no CLI and no JSON Schema stack.
 yqr = { version = "0.15", default-features = false }
 
+# The allocator of musl serializes the threads of a crawl. The static Linux
+# binary was 3 to 4 times slower than the glibc binary on the same runner
+# (f0028). mimalloc replaces it only there. Its C code needs the C compiler
+# of musl, which dist installs for the musl builds (musl-tools).
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = "0.1"
+
 # The name of the app in the release notes and the shell installer of dist
 # (f0016). The archives keep the name of the package.
 [package.metadata.dist]

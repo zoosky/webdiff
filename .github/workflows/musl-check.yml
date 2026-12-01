@@ -1,0 +1,68 @@
+# A temporary check of f0028 step 2 (PR #82): it builds the static musl
+# binary on its native runner, x86_64 and ARM, and runs it. The PR removes
+# this file before the merge.
+
+name: musl check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  musl:
+    name: musl ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Install the toolchain, the musl target, and musl-tools
+        run: |
+          rustup toolchain install "$(.github/scripts/ci.sh --toolchain)" --profile minimal
+          rustup target add "${{ matrix.target }}"
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      # -vv prints each command of cc, so the log shows the define of
+      # .cargo/config.toml.
+      - name: Build the static binary with the profile of the release
+        shell: bash
+        run: |
+          cargo build --locked --profile dist -p webdiff_cli --target "${{ matrix.target }}" -vv 2>&1 \
+            | tee build.log | tail -3
+          grep -q "MI_LIBC_MUSL=1" build.log
+          echo "mimalloc has MI_LIBC_MUSL=1"
+
+      - name: Check that the binary is static, and starts
+        run: |
+          bin="target/${{ matrix.target }}/dist/webdiff"
+          file "$bin"
+          # `file` says "statically linked" or "static-pie linked".
+          file "$bin" | grep -Eq "statically linked|static-pie linked"
+          "$bin" --version
+
+      # A crawl of two sites with many threads: the work that was slow with
+      # the allocator of musl.
+      - name: Compare two generated sites with the binary
+        run: |
+          cargo build --locked --release -p webdiff-bench -p webdiff-fixture-server
+          target/release/webdiff-bench generate sites --articles 1000
+          target/release/webdiff-fixture-server --sites-dir sites --site old --port 9001 &
+          target/release/webdiff-fixture-server --sites-dir sites --site new --port 9002 &
+          sleep 3
+          time "target/${{ matrix.target }}/dist/webdiff" site http://127.0.0.1:9001/ http://127.0.0.1:9002/ \
+            --map /section-0/=/area-0/ --fail-on none --format json --output report.json
+          python3 -c "import json; print(json.load(open('report.json'))['summary'])"

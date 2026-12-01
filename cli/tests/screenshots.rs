@@ -254,7 +254,7 @@ fn the_visual_check_of_the_site_command_checks_its_flags_before_the_crawl() {
     ]);
     assert_eq!(output.status.code(), Some(2));
     assert!(
-        stderr(&output).contains("--fail-on visual needs --screenshots"),
+        stderr(&output).contains("--fail-on visual needs the visual check"),
         "{}",
         stderr(&output)
     );

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{Subcommand, ValueEnum};
+use clap::{Args, Subcommand, ValueEnum};
 use webdiff::inventory::MapRule;
 use webdiff::url::Url;
 
@@ -49,66 +49,7 @@ pub enum Commands {
     /// The command crawls the two sites at the same time. It maps each page
     /// of the old site to its expected URL on the new site, and prints the
     /// missing pages and the new pages.
-    Site {
-        /// The start URL of the old site, or `snapshot:DIR` for a snapshot of
-        /// `webdiff snapshot`. The default is `sites.old` of the project
-        /// file.
-        #[clap(value_parser = parse_site_or_snapshot)]
-        old: Option<Url>,
-        /// The start URL of the new site. The mapping replaces the scheme,
-        /// the host, and the port of each old URL with those of this URL.
-        /// When this URL redirects to an other origin, the mapping uses that
-        /// origin. Or `snapshot:DIR`. The default is `sites.new` of the
-        /// project file.
-        #[clap(value_parser = parse_site_or_snapshot)]
-        new: Option<Url>,
-        /// A rule that changes the path of the old URLs, in the form FROM=TO.
-        /// A FROM that starts with `/` is a path prefix (`/de/produkte/=/de/products/`).
-        /// A FROM that starts with `^` is a regular expression, and TO can use
-        /// its groups (`^/news/(\d+)/(.*)$=/blog/$1-$2`). The first rule that
-        /// matches applies. Give the option one time for each rule.
-        #[clap(long = "map", value_name = "RULE")]
-        map: Vec<MapRule>,
-        /// Treat `/blog/` and `/blog` as different pages. By default, a
-        /// trailing slash does not change the page.
-        #[clap(long)]
-        strict_trailing_slash: bool,
-        /// The format of the result: a short text summary (the default), the
-        /// full JSON report, or the HTML report, one page for a browser.
-        #[clap(long, value_enum)]
-        format: Option<SiteFormat>,
-        /// Write the result into this file, not to stdout.
-        #[clap(long, value_name = "FILE")]
-        output: Option<PathBuf>,
-        /// Also write an HTML page into this file. It shows the page pairs
-        /// whose text changed, with the removed and the added words marked,
-        /// and the mojibake of the new site. The page loads nothing, so it
-        /// opens with no network access.
-        #[clap(long, value_name = "FILE")]
-        content_diff: Option<PathBuf>,
-        /// The result classes that give exit status 1, separated by commas:
-        /// `missing`, `new`, `seo` (the SEO metadata), `content` (the text
-        /// of the pages), `links` (the links and the assets of the new
-        /// site), and `visual` (the screenshots, with --screenshots). The
-        /// default is `missing`. `none` gives exit status 0 for
-        /// each complete comparison.
-        #[clap(long, value_enum, value_delimiter = ',', value_name = "CLASSES")]
-        fail_on: Option<Vec<FailClass>>,
-        /// A staging host: a link or an asset of the new site on it gives
-        /// the link result `to_staging`. A host, or a host and a port, for
-        /// example `staging.new.example`. Give the option one time for each
-        /// host.
-        #[clap(long, value_name = "HOST")]
-        staging_host: Vec<String>,
-        /// Also check the links and the assets on other hosts. These
-        /// requests go to third parties. They go one at a time for each
-        /// host, at least 1 s apart, with no header and no credentials.
-        #[clap(long)]
-        check_external: bool,
-        /// The visual check (f0012).
-        #[clap(flatten)]
-        screenshots: super::screenshots::SiteScreenshotArgs,
-    },
+    Site(SiteCommand),
     /// Check that each old URL reaches its page with a permanent redirect.
     ///
     /// The command sends the path of each old URL to --host, and follows
@@ -214,6 +155,69 @@ pub enum Commands {
         #[clap(long, value_name = "FILE")]
         output: Option<PathBuf>,
     },
+}
+
+/// The arguments of `webdiff site`.
+#[derive(Args, Clone)]
+pub struct SiteCommand {
+    /// The start URL of the old site, or `snapshot:DIR` for a snapshot of
+    /// `webdiff snapshot`. The default is `sites.old` of the project
+    /// file.
+    #[clap(value_parser = parse_site_or_snapshot)]
+    pub old: Option<Url>,
+    /// The start URL of the new site. The mapping replaces the scheme,
+    /// the host, and the port of each old URL with those of this URL.
+    /// When this URL redirects to an other origin, the mapping uses that
+    /// origin. Or `snapshot:DIR`. The default is `sites.new` of the
+    /// project file.
+    #[clap(value_parser = parse_site_or_snapshot)]
+    pub new: Option<Url>,
+    /// A rule that changes the path of the old URLs, in the form FROM=TO.
+    /// A FROM that starts with `/` is a path prefix (`/de/produkte/=/de/products/`).
+    /// A FROM that starts with `^` is a regular expression, and TO can use
+    /// its groups (`^/news/(\d+)/(.*)$=/blog/$1-$2`). The first rule that
+    /// matches applies. Give the option one time for each rule.
+    #[clap(long = "map", value_name = "RULE")]
+    pub map: Vec<MapRule>,
+    /// Treat `/blog/` and `/blog` as different pages. By default, a
+    /// trailing slash does not change the page.
+    #[clap(long)]
+    pub strict_trailing_slash: bool,
+    /// The format of the result: a short text summary (the default), the
+    /// full JSON report, or the HTML report, one page for a browser.
+    #[clap(long, value_enum)]
+    pub format: Option<SiteFormat>,
+    /// Write the result into this file, not to stdout.
+    #[clap(long, value_name = "FILE")]
+    pub output: Option<PathBuf>,
+    /// Also write an HTML page into this file. It shows the page pairs
+    /// whose text changed, with the removed and the added words marked,
+    /// and the mojibake of the new site. The page loads nothing, so it
+    /// opens with no network access.
+    #[clap(long, value_name = "FILE")]
+    pub content_diff: Option<PathBuf>,
+    /// The result classes that give exit status 1, separated by commas:
+    /// `missing`, `new`, `seo` (the SEO metadata), `content` (the text
+    /// of the pages), `links` (the links and the assets of the new
+    /// site), and `visual` (the screenshots, with --screenshots). The
+    /// default is `missing`. `none` gives exit status 0 for
+    /// each complete comparison.
+    #[clap(long, value_enum, value_delimiter = ',', value_name = "CLASSES")]
+    pub fail_on: Option<Vec<FailClass>>,
+    /// A staging host: a link or an asset of the new site on it gives
+    /// the link result `to_staging`. A host, or a host and a port, for
+    /// example `staging.new.example`. Give the option one time for each
+    /// host.
+    #[clap(long, value_name = "HOST")]
+    pub staging_host: Vec<String>,
+    /// Also check the links and the assets on other hosts. These
+    /// requests go to third parties. They go one at a time for each
+    /// host, at least 1 s apart, with no header and no credentials.
+    #[clap(long)]
+    pub check_external: bool,
+    /// The visual check (f0012).
+    #[clap(flatten)]
+    pub screenshots: crate::options::screenshots::SiteScreenshotArgs,
 }
 
 /// A result of the `redirects` command that can give exit status 1

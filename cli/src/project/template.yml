@@ -68,7 +68,7 @@ crawl:
 #   widths: [375, 768, 1280]
 #   hide: ["#cookie-banner"]  # The elements to hide on both sites.
 #   limit: 100                # The most pages, or page pairs of two sites.
-#   threshold: 0.1            # In percent: a pair above it is changed.
+#   threshold_percent: 0.1    # A pair with more different pixels is changed.
 #   diff: visual              # The directory of the images of a change.
 
 # The options of `webdiff site`.

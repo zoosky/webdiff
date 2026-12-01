@@ -25,7 +25,8 @@ pub struct ScreenshotsSection {
     /// sites, as `--screenshot-limit`.
     pub limit: Option<u32>,
     /// The threshold of a visually changed pair, in percent, as
-    /// `--visual-threshold`.
+    /// `--visual-threshold`: the key `threshold_percent`. The name says the
+    /// unit, because `content.threshold` is a share from 0 to 1.
     pub threshold: Option<f64>,
     /// The directory of the images of the changed pairs, as `--visual-diff`.
     /// The reader of the file makes it relative to the directory of the file.
@@ -33,7 +34,7 @@ pub struct ScreenshotsSection {
 }
 
 /// The `screenshots` section of the file. A width is from 1 to 3840, the
-/// limit is 1 or more, and the threshold is a percent from 0 to 100. A
+/// limit is 1 or more, and `threshold_percent` is from 0 to 100. A
 /// value that is not valid is an error at its position in the file.
 ///
 /// The section has no key for the Chrome executable: a project file can come
@@ -44,7 +45,10 @@ pub(super) fn read_screenshots(
     node: &Node<'_>,
 ) -> Result<ScreenshotsSection, String> {
     let mut section = ScreenshotsSection::default();
-    for (key, value) in reader.mapping(node, &["widths", "hide", "limit", "threshold", "diff"])? {
+    for (key, value) in reader.mapping(
+        node,
+        &["widths", "hide", "limit", "threshold_percent", "diff"],
+    )? {
         match key {
             "widths" => {
                 let mut widths = Vec::new();
@@ -62,7 +66,7 @@ pub(super) fn read_screenshots(
             "limit" => {
                 section.limit = Some(to_u32(reader.number(&value, 1, i64::from(u32::MAX))?));
             }
-            "threshold" => section.threshold = Some(percent(reader, &value)?),
+            "threshold_percent" => section.threshold = Some(percent(reader, &value)?),
             _ => section.diff = Some(read_output(reader, &value)?),
         }
     }

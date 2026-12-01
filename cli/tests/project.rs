@@ -426,8 +426,8 @@ fn the_screenshots_section_names_a_value_that_is_not_valid() {
             "webdiff.yml:2:17: `screenshots.widths[1]` must be a whole number from 1 to 3840",
         ),
         (
-            "screenshots:\n  threshold: 200\n",
-            "`screenshots.threshold` must be a percent from 0 to 100",
+            "screenshots:\n  threshold_percent: 200\n",
+            "`screenshots.threshold_percent` must be a percent from 0 to 100",
         ),
         // A project file can come from an other person, so it names no
         // program to run (f0026).
@@ -538,4 +538,156 @@ fn the_diff_directory_of_the_file_stays_in_its_directory() {
         "{}",
         stderr(&output)
     );
+}
+
+#[test]
+fn the_screenshots_section_gives_no_check_that_two_snapshots_cannot_have() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = FixtureServer::start("site-a").unwrap();
+    // Two snapshots with no screenshots, with no project file.
+    for name in ["before", "after"] {
+        let output = webdiff_in(dir.path(), &["snapshot", &server.url(), "--output", name]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    }
+    std::fs::write(
+        dir.path().join("webdiff.yml"),
+        "screenshots:\n  widths: [375]\n",
+    )
+    .unwrap();
+
+    // The offline comparison of f0013 works as before: no visual check.
+    let output = webdiff_in(
+        dir.path(),
+        &[
+            "--config",
+            "webdiff.yml",
+            "site",
+            "snapshot:before",
+            "snapshot:after",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("the new site is a snapshot, so the `screenshots` section"),
+        "{}",
+        stderr(&output)
+    );
+
+    // A snapshot of the old site with no screenshots gives no check either,
+    // and the live new site gets no Chrome.
+    let output = webdiff_in(
+        dir.path(),
+        &[
+            "--config",
+            "webdiff.yml",
+            "site",
+            "snapshot:before",
+            &server.url(),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("has no screenshots"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn a_screenshots_line_with_no_key_is_no_section() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = FixtureServer::start("site-a").unwrap();
+    let page = server.url_for("/about.html");
+    std::fs::write(
+        dir.path().join("webdiff.yml"),
+        "screenshots:\n  # widths: [375]\n",
+    )
+    .unwrap();
+
+    let output = webdiff_in(
+        dir.path(),
+        &["--config", "webdiff.yml", "page", &page, &page],
+    );
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        !stderr(&output).contains("headless Chrome"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn the_diff_directory_of_the_file_can_be_new() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = FixtureServer::start("site-a").unwrap();
+    let page = server.url_for("/about.html");
+    std::fs::write(
+        dir.path().join("webdiff.yml"),
+        "screenshots:\n  diff: out/visual\n",
+    )
+    .unwrap();
+
+    // The check of the directory comes before Chrome, so the test needs no
+    // Chrome: a new `out/` passes, and then Chrome does not start.
+    let output = webdiff_in(
+        dir.path(),
+        &[
+            "--config",
+            "webdiff.yml",
+            "page",
+            &page,
+            &page,
+            "--chrome",
+            "/no/chrome",
+        ],
+    );
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        !stderr(&output).contains("does not exist"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(
+        stderr(&output).contains("Chrome cannot start"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// A final `/` cannot hide a symbolic link to an other directory.
+#[cfg(unix)]
+#[test]
+fn the_diff_directory_of_the_file_cannot_leave_through_a_link() {
+    let outside = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("reports")).unwrap();
+
+    for diff in ["reports", "reports/", "reports/.", "reports/visual"] {
+        std::fs::write(
+            dir.path().join("webdiff.yml"),
+            format!("screenshots:\n  diff: \"{diff}\"\n"),
+        )
+        .unwrap();
+
+        let output = webdiff_in(
+            dir.path(),
+            &[
+                "--config",
+                "webdiff.yml",
+                "page",
+                "http://127.0.0.1:9/a",
+                "http://127.0.0.1:9/b",
+            ],
+        );
+
+        assert_eq!(output.status.code(), Some(2), "{diff}");
+        assert!(
+            stderr(&output).contains("leaves the directory of the file"),
+            "{diff}: {}",
+            stderr(&output)
+        );
+    }
+    assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
 }

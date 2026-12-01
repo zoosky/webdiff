@@ -10,7 +10,8 @@
   - The check takes the first `--screenshot-limit` matched pairs (default 100) of HTML pages with a 2xx status.
   - `--widths` and `--hide` set the screenshots. With a snapshot, these flags are an error.
 - The project file has a `screenshots` section (f0026, step 2). It activates the screenshots of `webdiff
-  snapshot`, `webdiff site`, and `webdiff page`, with `widths`, `hide`, `limit`, `threshold`, and `diff`.
+  snapshot`, `webdiff site`, and `webdiff page`, with `widths`, `hide`, `limit`, `threshold_percent`, and
+  `diff`.
   - Each site can have `screenshots.hide` too.
   - A flag overrides its key, and `--no-screenshots` overrides the section.
   - A notice on stderr says that the project file takes screenshots in Chrome.

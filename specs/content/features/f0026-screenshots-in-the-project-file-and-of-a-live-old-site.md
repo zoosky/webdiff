@@ -90,26 +90,40 @@ PR #78.
 PR #79.
 
 - The `screenshots` section of the file (`cli/src/project/screenshots.rs`)
-  has `widths`, `hide`, `limit`, `threshold` (in percent, as the flag), and
-  `diff` (a directory in the directory of the file). Each site has
-  `screenshots.hide`.
+  has `widths`, `hide`, `limit`, `threshold_percent`, and `diff` (a
+  directory in the directory of the file). Each site has
+  `screenshots.hide`. A `screenshots:` line with each key in a comment is
+  no section.
 - The section activates the screenshots of `webdiff snapshot`, `webdiff
   site`, and `webdiff page`, and a notice on stderr says so. Chrome runs
   the scripts of the pages, and a project file can come from an other
   person.
-- The flags have no clap default now. `resolve` of each flag struct fills
-  in the file, and `settings` the defaults. A flag overrides its key,
+- The flags have no clap default now. `resolve` of each flag struct adds
+  the values of the file, and `settings` adds the defaults. A flag overrides its key,
   `--hide` replaces each `hide` of the file, and `--no-screenshots`
   overrides the section. A flag of the screenshots with no screenshots is
   an error, as `requires` of clap was.
-- The `hide` of the section and of each site join. A snapshot takes the
-  `hide` of its site. Two live sites and `webdiff page` take the hidden
-  elements of both sites, for both sites.
+- The `hide` of the section and of each site join, and they apply to the
+  screenshots of both sites: in `webdiff snapshot`, with two live sites,
+  and in `webdiff page`. So each flow hides the same elements.
 - With a snapshot of the old site, `webdiff site` takes no widths, hidden
-  elements, or limit from the file.
-- **A change of the proposal:** the section has no `chrome` key. A project
-  file can come from an other person, and the key would let it run any
-  program. `--chrome` stays a flag of the command line.
+  elements, or limit from the file. When only the file activates the
+  check, it gives no check, with a notice, when the new site is a snapshot
+  or the old snapshot has no screenshots. So the offline comparison of two
+  snapshots (f0013) still works.
+- `Project::check_output_dir` checks `diff`: it removes a final `/` or `.`,
+  the deepest part that exists must be inside the directory of the file,
+  and the directory cannot be a symbolic link. Its parents can be new.
+- The `site` arm of `cli/src/main.rs` moved to `cli/src/site/dispatch.rs`,
+  with the arguments in `SiteCommand` (500-line rule).
+- **Changes of the proposal:**
+  - The section has no `chrome` key. A project file can come from an
+    other person, and the key would let it run any program. `--chrome`
+    stays a flag of the command line.
+  - The key of the threshold is `threshold_percent`, not `threshold`.
+    `content.threshold` is a share from 0 to 1, and the same name with an
+    other unit would give a threshold 100 times too small. The JSON report
+    has the same name for the same value.
 
 ## Acceptance criteria
 

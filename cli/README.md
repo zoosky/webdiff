@@ -7,7 +7,9 @@ Use webdiff as command line program. To install it, see [Install](../README.md#i
 ```bash
 webdiff site [<OLD> <NEW>] [--map <RULE>]... [--strict-trailing-slash]
              [--format text|json|html] [--output <FILE>] [--content-diff <FILE>] [--fail-on <CLASSES>]
-             [--screenshots [--visual-threshold <PERCENT>] [--visual-diff <DIR>]]
+             [--screenshots | --no-screenshots] [--widths <PX,...>] [--hide <SELECTOR>]...
+             [--screenshot-limit <N>] [--visual-threshold <PERCENT>] [--visual-diff <DIR>]
+             [--chrome <PATH>] [--no-chrome-sandbox]
 ```
 
 The command crawls the old site and the new site at the same time, with the same crawl settings. Then it
@@ -735,8 +737,8 @@ Chrome runs the scripts of the pages, so take screenshots of sites that you trus
 
 ```bash
 webdiff page <OLD> <NEW> [--map <RULE>]... [--format text|json|html] [--output <FILE>] [--content-diff <FILE>]
-             [--screenshots [--widths <PX,...>] [--hide <SELECTOR>]... [--visual-threshold <PERCENT>]
-             [--visual-diff <DIR>] [--chrome <PATH>] [--no-chrome-sandbox]]
+             [--screenshots | --no-screenshots] [--widths <PX,...>] [--hide <SELECTOR>]...
+             [--visual-threshold <PERCENT>] [--visual-diff <DIR>] [--chrome <PATH>] [--no-chrome-sandbox]
 ```
 
 `webdiff page` fetches two single pages, with no crawl of their sites, and compares them (f0020):
@@ -888,7 +890,7 @@ redirects:
 | `map` | The mapping rules, in order. Each rule has `prefix` or `regex`, and `to`. A regular expression starts with `^` |
 | `crawl` | `limit`, `delay_ms`, `depth`, `tld`, `exclude` and `include` (lists of regular expressions), `accept_invalid_certs`, `concurrency`, `user_agent`, `ignore_robots`, `from_sitemap`, `headers` (a mapping of names to values), `cookie` (a list), and `resolve` (a list), as the global options. A value of `headers` or `cookie` can have a placeholder `${NAME}` |
 | `content` | `threshold`: the score below which a page pair is `changed`, from 0 to 1. The default is 0.95 |
-| `screenshots` | `widths`, `hide`, `limit`, `threshold` (in percent), and `diff`, as `--widths`, `--hide`, `--screenshot-limit`, `--visual-threshold`, and `--visual-diff`. The section activates the screenshots. See [Screenshots in the project file](#screenshots-in-the-project-file) |
+| `screenshots` | `widths`, `hide`, `limit`, `threshold_percent`, and `diff`, as `--widths`, `--hide`, `--screenshot-limit`, `--visual-threshold`, and `--visual-diff`. The section activates the screenshots. See [Screenshots in the project file](#screenshots-in-the-project-file) |
 | `site` | `strict_trailing_slash`, `format`, `output`, `content_diff`, `fail_on`, `staging_hosts` (a list, as `--staging-host`), and `check_external`, as the options of `site`. A path of `output` and `content_diff` is relative to the directory of the project file, and it must stay in it |
 | `redirects` | `from`, `host`, `target`, `max_redirects`, `strict_trailing_slash`, `format`, `output`, and `fail_on`, as the options of `redirects`. The default of `from` is a crawl of `sites.old`, and the default of `host` is `sites.new`. `from` can be `snapshot:DIR`, with `DIR` relative to the directory of the project file. A `host` on the origin of `sites.new` gets its `basic_auth` |
 
@@ -901,9 +903,9 @@ A `screenshots` section activates the screenshots of `webdiff snapshot`, `webdif
 screenshots:
   widths: [375, 1280]
   hide: ["#cookie-banner"]
-  limit: 50          # The most pages of a snapshot, or page pairs of two live sites.
-  threshold: 0.5     # In percent, as --visual-threshold.
-  diff: visual       # A directory, relative to the project file, as --visual-diff.
+  limit: 50                # The most pages of a snapshot, or page pairs of two live sites.
+  threshold_percent: 0.5   # As --visual-threshold.
+  diff: visual             # A directory, relative to the project file, as --visual-diff.
 sites:
   old:
     url: https://www.example.com/
@@ -913,10 +915,15 @@ sites:
 
 - A flag of the command line overrides its key. `--hide` replaces each `hide` of the file.
 - `--no-screenshots` overrides the section.
-- The `hide` of the section and the `hide` of each site join. For a snapshot, the `hide` of its site
-  applies. For two live sites and for `webdiff page`, the hidden elements of both sites apply to both.
+- The `hide` of the section and the `hide` of each site join, and they apply to the screenshots of both sites.
+  So `webdiff snapshot`, two live sites, and `webdiff page` hide the same elements.
+- `threshold_percent` is in percent, as `--visual-threshold`. `content.threshold` is a share from 0 to 1.
+- A `screenshots:` line with each key in a comment is no section.
 - With a snapshot of the old site, `webdiff site` takes the widths, the hidden elements, and the pages from the
-  snapshot, not from the file.
+  snapshot, not from the file. When only the file activates the check, it gives no check, with a notice, in two
+  cases: the new site is a snapshot, or the snapshot of the old site has no screenshots. So an offline
+  comparison of two snapshots still works.
+- The `diff` directory and its parents can be new. Its real path must stay in the directory of the file.
 - The section has no key for the Chrome executable. A project file can come from an other person, and such a
   key could run any program. Give `--chrome` on the command line.
 

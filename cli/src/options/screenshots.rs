@@ -4,8 +4,8 @@
 //! The `screenshots` section of the project file (f0026) gives the same
 //! settings. It activates the screenshots, a flag overrides its key, and
 //! `--no-screenshots` overrides the section. So the flags have no clap
-//! default: `resolve` fills in the file, and `settings` the defaults. A flag
-//! of the screenshots with no screenshots is an error. The file has no key
+//! default: `resolve` adds the values of the file, and `settings` adds the
+//! defaults. A flag of the screenshots with no screenshots is an error. The file has no key
 //! for the Chrome executable, so `--chrome` comes only from the command line.
 
 use std::path::PathBuf;
@@ -60,14 +60,16 @@ pub struct ScreenshotArgs {
 }
 
 impl ScreenshotArgs {
-    /// The flags with the `screenshots` section of `project` filled in, for a
-    /// snapshot of the site with the hidden elements `site_hide`.
+    /// The flags with the values of the `screenshots` section of `project`.
+    /// The hidden elements of both sites of the file apply, as for a check of
+    /// two live sites, so a later `webdiff site` with the snapshot hides the
+    /// same elements.
     ///
     /// # Errors
     ///
     /// Returns a message for the user for a flag of the screenshots with no
     /// screenshots.
-    pub fn resolve(&self, project: &Project, site_hide: &[String]) -> Result<Self, String> {
+    pub fn resolve(&self, project: &Project) -> Result<Self, String> {
         let file = project.screenshots.as_ref();
         let flag = given(&[
             ("--widths", self.widths.is_some()),
@@ -78,11 +80,12 @@ impl ScreenshotArgs {
         ]);
         let mut out = self.clone();
         out.screenshots = active(self.screenshots, self.no_screenshots, file, flag)?;
+        notice(out.screenshots && !self.screenshots);
         if out.screenshots {
             out.widths = out
                 .widths
                 .or_else(|| file.and_then(|file| file.widths.clone()));
-            out.hide = hide(&self.hide, file, &[site_hide]);
+            out.hide = hide(&self.hide, file, &[&project.old_hide, &project.new_hide]);
             out.screenshot_limit = out
                 .screenshot_limit
                 .or_else(|| file.and_then(|file| file.limit));
@@ -157,20 +160,32 @@ pub struct SiteScreenshotArgs {
     /// user namespaces. Use it only for sites that you trust.
     #[clap(long)]
     pub no_chrome_sandbox: bool,
+    /// True when only the `screenshots` section of the project file
+    /// activates the check, with no flag of the screenshots. Then a
+    /// snapshot of the old site with no screenshots skips the check, with a
+    /// notice. It is no flag.
+    #[clap(skip)]
+    pub from_file: bool,
 }
 
 impl SiteScreenshotArgs {
-    /// The flags with the `screenshots` section of `project` filled in. The
-    /// hidden elements of both sites of the file apply to both sites. With a
-    /// snapshot of the old site (`old_snapshot`), the file gives no widths,
-    /// hidden elements, or limit: the snapshot has its own.
+    /// The flags with the values of the `screenshots` section of `project`.
+    /// `snapshots` tells if the old site and the new site are snapshots.
+    ///
+    /// - The hidden elements of both sites of the file apply to both sites.
+    /// - With a snapshot of the old site, the file gives no widths, hidden
+    ///   elements, or limit: the snapshot has its own.
+    /// - When only the file activates the check, and the new site is a
+    ///   snapshot, the check stays off, with a notice: it needs a live new
+    ///   site. So an offline comparison of two snapshots still works.
     ///
     /// # Errors
     ///
     /// Returns a message for the user for a flag of the visual check with no
     /// check, and when the `diff` directory of the file leaves the
     /// directory of the file.
-    pub fn resolve(&self, project: &Project, old_snapshot: bool) -> Result<Self, String> {
+    pub fn resolve(&self, project: &Project, snapshots: (bool, bool)) -> Result<Self, String> {
+        let (old_snapshot, new_snapshot) = snapshots;
         let file = project.screenshots.as_ref();
         let flag = given(&[
             ("--widths", self.widths.is_some()),
@@ -183,6 +198,15 @@ impl SiteScreenshotArgs {
         ]);
         let mut out = self.clone();
         out.screenshots = active(self.screenshots, self.no_screenshots, file, flag)?;
+        out.from_file = out.screenshots && !self.screenshots && flag.is_none();
+        if out.from_file && new_snapshot {
+            eprintln!(
+                "webdiff: the new site is a snapshot, so the `screenshots` section of the project file gives no visual check. It needs a live new site."
+            );
+            out.screenshots = false;
+            out.from_file = false;
+        }
+        notice(out.screenshots && !self.screenshots);
         if !out.screenshots {
             return Ok(out);
         }
@@ -200,10 +224,7 @@ impl SiteScreenshotArgs {
             .or_else(|| file.and_then(|file| file.threshold));
         out.visual_diff = match (&out.visual_diff, file.and_then(|file| file.diff.as_ref())) {
             (Some(flag), _) => Some(flag.clone()),
-            (None, Some(dir)) => {
-                project.check_output(dir)?;
-                Some(dir.clone())
-            }
+            (None, Some(dir)) => Some(project.check_output_dir(dir)?),
             (None, None) => None,
         };
         Ok(out)
@@ -286,9 +307,9 @@ pub struct PageScreenshotArgs {
 }
 
 impl PageScreenshotArgs {
-    /// The flags with the `screenshots` section of `project` filled in. The
-    /// hidden elements of both sites of the file apply to both pages. A page
-    /// comparison has one pair, so the file `limit` does not apply.
+    /// The flags with the values of the `screenshots` section of `project`.
+    /// The hidden elements of both sites of the file apply to both pages. A
+    /// page comparison has one pair, so the file `limit` does not apply.
     ///
     /// # Errors
     ///
@@ -307,6 +328,7 @@ impl PageScreenshotArgs {
         ]);
         let mut out = self.clone();
         out.screenshots = active(self.screenshots, self.no_screenshots, file, flag)?;
+        notice(out.screenshots && !self.screenshots);
         if !out.screenshots {
             return Ok(out);
         }
@@ -319,10 +341,7 @@ impl PageScreenshotArgs {
             .or_else(|| file.and_then(|file| file.threshold));
         out.visual_diff = match (&out.visual_diff, file.and_then(|file| file.diff.as_ref())) {
             (Some(flag), _) => Some(flag.clone()),
-            (None, Some(dir)) => {
-                project.check_output(dir)?;
-                Some(dir.clone())
-            }
+            (None, Some(dir)) => Some(project.check_output_dir(dir)?),
             (None, None) => None,
         };
         Ok(out)
@@ -358,8 +377,7 @@ fn given(flags: &[(&'static str, bool)]) -> Option<&'static str> {
 }
 
 /// True when the screenshots are active: `--screenshots` or the section
-/// `file`, and no `--no-screenshots`. When only the file activates them, a
-/// notice on stderr says so.
+/// `file`, and no `--no-screenshots`.
 ///
 /// # Errors
 ///
@@ -376,16 +394,19 @@ fn active(
         Some(flag) if !active => Err(format!(
             "{flag} needs the screenshots: give --screenshots, or a `screenshots` section in the project file, with no --no-screenshots."
         )),
-        _ => {
-            // A project file can come from an other person, and Chrome runs
-            // the scripts of the pages. So the user must see it.
-            if active && !screenshots {
-                eprintln!(
-                    "webdiff: the project file takes screenshots in headless Chrome (`screenshots`). Give --no-screenshots for none."
-                );
-            }
-            Ok(active)
-        }
+        _ => Ok(active),
+    }
+}
+
+/// The notice when the project file, not `--screenshots`, activates the
+/// screenshots (`from_file`). A project file can come from an other
+/// person, and Chrome runs the scripts of the pages, so the user must see
+/// it.
+fn notice(from_file: bool) {
+    if from_file {
+        eprintln!(
+            "webdiff: the project file takes screenshots in headless Chrome (`screenshots`). Give --no-screenshots for none."
+        );
     }
 }
 

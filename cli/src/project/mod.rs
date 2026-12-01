@@ -291,6 +291,9 @@ fn read_project(reader: &Reader<'_>, root: &Node<'_>) -> Result<Project, String>
                     }
                 }
             }
+            // A `screenshots:` line with each key in a comment is no
+            // section, as for each other section: it does not start Chrome.
+            "screenshots" if matches!(node.value, yqr::Value::Null) => {}
             "screenshots" => project.screenshots = Some(read_screenshots(reader, &node)?),
             "content" => project.content = read_content(reader, &node)?,
             "map" => {
@@ -357,6 +360,42 @@ impl Project {
             return Err(leaves());
         }
         Ok(())
+    }
+
+    /// Checks a directory of the file before the write, for example
+    /// `screenshots.diff` (f0026), and gives it with no final separator. The
+    /// directory and its parents can be new: the write makes them.
+    ///
+    /// - `reports/` and `reports/.` name `reports`, so a final separator
+    ///   cannot hide a symbolic link from the check.
+    /// - The deepest part of the path that exists must be in the directory
+    ///   of the file, also through a symbolic link.
+    /// - The directory itself cannot be a symbolic link.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message for the user when the directory leaves the
+    /// directory of the file.
+    pub fn check_output_dir(&self, dir: &Path) -> Result<PathBuf, String> {
+        let dir: PathBuf = dir.components().collect();
+        let mut existing = dir.as_path();
+        while !existing.exists() {
+            match existing.parent() {
+                Some(parent) if !parent.as_os_str().is_empty() => existing = parent,
+                _ => {
+                    existing = Path::new(".");
+                    break;
+                }
+            }
+        }
+        self.check_inside(existing)?;
+        if std::fs::symlink_metadata(&dir).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err(format!(
+                "The path {} of the project file leaves the directory of the file, for example through a symbolic link.",
+                dir.display()
+            ));
+        }
+        Ok(dir)
     }
 
     /// Checks that the real path of `path` stays in the directory of the

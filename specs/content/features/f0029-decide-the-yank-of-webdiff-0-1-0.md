@@ -2,7 +2,7 @@
 title: 'F0029: Decide the yank of webdiff 0.1.0'
 uid: 01a22e75-fc3a-7195-a99d-6b511572f796
 alias: f0029
-state: proposed
+state: done
 priority: p4
 group: library_and_distribution
 complexity: low
@@ -14,7 +14,7 @@ related: [f0016]
 
 # F0029: Decide the yank of webdiff 0.1.0
 
-**Status:** Proposed
+**Status:** Done (2026-12-01, PR #83)
 **Priority:** P4
 **Dependencies:** f0016
 
@@ -37,10 +37,34 @@ The owner decides one of these:
   project with 0.1.0 in its `Cargo.lock` still builds.
 - Keep 0.1.0, and record the decision here.
 
-A yank is final for the users of the old version, so only the owner runs
-it.
+Only the owner runs the yank. `cargo yank --undo --version 0.1.0 <crate>`
+puts a yanked version back.
+
+## Decision
+
+On 2026-12-01, the owner yanked `webdiff` 0.1.0 and `webdiff_cli` 0.1.0.
+Versions 0.2.0 and 0.3.0 stay available.
+
+- A new project that asks for `0.1` gets no version. It must ask for `0.2`
+  or a later version.
+- A project with 0.1.0 in its `Cargo.lock` still builds.
+- crates.io keeps the files of 0.1.0, and docs.rs keeps its docs.
+
+The owner yanked the versions on the crates.io web page. The local token
+of the owner has no `yank` scope, so `cargo yank` failed with
+`403 Forbidden`. For a later yank, use the web page or a token with the
+`yank` scope.
+
+To check the state of each version:
+
+```bash
+for c in webdiff webdiff_cli; do
+  curl -s -A crate-check "https://crates.io/api/v1/crates/$c/versions" \
+    | jq -r --arg c "$c" '.versions[] | "\($c) \(.num) yanked=\(.yanked)"'
+done
+```
 
 ## Acceptance criteria
 
-- [ ] The decision of the owner is in this spec.
-- [ ] With a yank: crates.io shows 0.1.0 of each crate as yanked.
+- [x] The decision of the owner is in this spec.
+- [x] With a yank: crates.io shows 0.1.0 of each crate as yanked.

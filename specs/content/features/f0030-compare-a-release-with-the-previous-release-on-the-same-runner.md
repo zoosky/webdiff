@@ -2,7 +2,7 @@
 title: 'F0030: Compare a release with the previous release on the same runner'
 uid: 01a2339a-a432-7488-95f6-1b5d619849d0
 alias: f0030
-state: in_progress
+state: done
 priority: p3
 group: library_and_distribution
 complexity: medium
@@ -18,7 +18,7 @@ related: [f0019, f0028]
 
 # F0030: Compare a release with the previous release on the same runner
 
-**Status:** In Progress. In review.
+**Status:** Done. In review.
 **Priority:** P3
 **Dependencies:** f0019
 
@@ -80,8 +80,29 @@ more minutes for the Benchmark run of a release.
   `/proc/cpuinfo`, or `machdep.cpu.brand_string` on macOS. `compare` notes a
   different CPU when both files know theirs.
 
+## The test run
+
+The Benchmark run 47305276230 of the branch, on 2026-12-04, is not a
+release, so it took v0.4.0 as the previous release. It ran the bench of
+v0.4.0 in a worktree, then the current bench, on the same runner:
+
+| Benchmark | v0.4.0, same runner | branch | Change |
+|-----------|--------------------|--------|--------|
+| site/100 wall time | 41.9 ms | 38.1 ms | −9.0 % |
+| site/1000 wall time | 195.1 ms | 187.8 ms | −3.8 % |
+| inventory/compare/1000 | 2.38 ms | 2.38 ms | +0.3 % |
+| inventory/compare/10000 | 27.01 ms | 25.63 ms | −5.1 % |
+| inventory/key/1000 | 114.9 µs | 114.1 µs | −0.6 % |
+| inventory/map/1000 | 159.5 µs | 158.2 µs | −0.8 % |
+
+On the same runner, the unchanged module `inventory` differs by 0.3 to 5
+percent, against 7 to 92 percent between the runs of two releases. The
+comparison gave no warning. The peak memory was the same.
+
 ## Acceptance criteria
 
-- [ ] The Benchmark run of a release times the previous release on the same
-      runner, and compares the two results of that run.
-- [ ] A result file has the CPU model, and `compare` notes a different CPU.
+- [x] The Benchmark run of a release times the previous release on the same
+      runner, and compares the two results of that run (the test run
+      47305276230 runs the same steps).
+- [x] A result file has the CPU model, and `compare` notes a different CPU
+      (`bench/src/main.rs`, `bench/src/compare.rs`, with unit tests).

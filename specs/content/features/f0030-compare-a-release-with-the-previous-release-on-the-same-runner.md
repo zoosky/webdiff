@@ -18,7 +18,7 @@ related: [f0019, f0028]
 
 # F0030: Compare a release with the previous release on the same runner
 
-**Status:** Done. In review.
+**Status:** Done (PR #87).
 **Priority:** P3
 **Dependencies:** f0019
 

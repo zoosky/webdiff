@@ -67,13 +67,23 @@ The Benchmark workflow (`.github/workflows/benchmark.yml`) runs `run` and
 uploads the result file as an artifact, and the release steps in
 `AGENTS.md` commit it to `benchmarks/results/vX.Y.Z.json`.
 
-The baseline of the comparison comes from the same runner (f0030). Before
-the current run, the job checks out the previous release tag in a `git
-worktree`, and runs the bench of that release there: its CLI and its
-library benchmarks. A run on demand compares with the latest release. When
-the previous release cannot run, the comparison uses its result file in
-`benchmarks/results/`, with a line that says so. The job uploads the
-same-runner result as an artifact too, for the record.
+The baseline of the comparison comes from the same runner (f0030):
+
+- The job checks out the previous release tag in a `git worktree`, and
+  builds the bench of that release there, with its CLI and its library
+  benchmarks. Then it builds the current ones, so no timing comes right
+  after a cold build.
+- The previous release runs before and after the current run. The job
+  compares the current result with both. A real change shows in both
+  tables, and a drift of the runner shows with opposite signs.
+- The previous release is the highest final tag below the version of the
+  run. A run on demand uses the latest release. A pre-release tag is never
+  the previous release.
+- The bench of an older release can pin an other hyperfine version. Then
+  the job installs that version for it.
+- When the previous release cannot run, the comparison uses its result
+  file in `benchmarks/results/`, with a warning.
+- The job uploads the same-runner results as an artifact, for the record.
 
 A run on demand with the input `musl` also builds the glibc binary and the
 static musl binary with the profile `dist` (f0028). It times them one after
@@ -85,7 +95,7 @@ gh workflow run benchmark.yml -f musl=true
 ```
 
 A change of more than 10 percent gives a warning, not a failure. Two
-runners of the same image can differ much more for the same code: on
+runners of the same image can differ much more for the same code. On
 2026-12-01, the unchanged module `inventory` moved by 7 to 92 percent
 between the runs of v0.3.0 and v0.4.0. So only a comparison on the same
 runner can show a regression of 10 or 20 percent.

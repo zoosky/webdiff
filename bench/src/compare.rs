@@ -2,8 +2,9 @@
 //!
 //! For each metric of a benchmark that both files have, [`rows`] gives the
 //! value of the baseline and of the current run. A change over the threshold
-//! is a warning, not a failure: shared CI runners can differ by 10 to 20
-//! percent between two runs of the same code.
+//! is a warning, not a failure. Two shared CI runners of the same image can
+//! differ by 7 to 92 percent for the same code (f0030). So the Benchmark
+//! workflow compares with a run of the previous release on the same runner.
 
 use std::fmt::Write as _;
 use std::fs::OpenOptions;

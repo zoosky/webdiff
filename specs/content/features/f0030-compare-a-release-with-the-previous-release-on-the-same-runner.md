@@ -65,16 +65,26 @@ more minutes for the Benchmark run of a release.
 
 - The checkout of the Benchmark workflow fetches the whole history, so the
   tags are there.
-- A step finds the previous release: the highest tag below the version of
-  the run, or the highest tag for a run that is not a release.
-- The next step checks out that tag in a `git worktree`, and runs the bench
-  of that release there, with a target directory of its own. So the
-  previous release runs with its own CLI, its own library benchmarks, and
-  its own bench. The current run comes right after it.
-- `compare` takes the same-runner result as `--baseline`. When the previous
-  release cannot run (the step has `continue-on-error`), it uses the result
-  file in `benchmarks/results/`, with a line that says so.
-- The job uploads the same-runner result as an artifact, for the record.
+- A step finds the previous release: the highest final tag below the base
+  version of the run (v0.5.0 for v0.5.0-rc.1), with `sort -V`. A run that
+  is not a release uses the highest final tag. A pre-release tag is never
+  the previous release.
+- The job checks out that tag in a `git worktree`, with a target directory
+  of its own. It builds the bench, the CLI, and the library benchmarks of
+  that release, then those of the current release. So no timing comes
+  right after a cold build.
+- The bench of a release accepts only its own hyperfine version. When it
+  differs, the job installs that version for the steps of the previous
+  release.
+- The previous release runs before and after the current run, with the
+  bench of that release. `compare` compares the current result with both.
+  A real change shows in both tables. A drift of the runner, or a bias of
+  the order, shows with opposite signs.
+- A same-runner result that cannot be compared, for example with an other
+  schema version, gives a warning. With no same-runner result, the
+  comparison uses the result file in `benchmarks/results/`, with a warning.
+  The steps of the previous release have `continue-on-error` and a timeout.
+- The job uploads the same-runner results as an artifact, for the record.
   The release commits only its own result file, as before.
 - `Environment` has the field `cpu`: the first `model name` of
   `/proc/cpuinfo`, or `machdep.cpu.brand_string` on macOS. `compare` notes a

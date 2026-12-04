@@ -67,6 +67,24 @@ The Benchmark workflow (`.github/workflows/benchmark.yml`) runs `run` and
 uploads the result file as an artifact, and the release steps in
 `AGENTS.md` commit it to `benchmarks/results/vX.Y.Z.json`.
 
+The baseline of the comparison comes from the same runner (f0030):
+
+- The job checks out the previous release tag in a `git worktree`, and
+  builds the bench of that release there, with its CLI and its library
+  benchmarks. Then it builds the current ones, so no timing comes right
+  after a cold build.
+- The previous release runs before and after the current run. The job
+  compares the current result with both. A real change shows in both
+  tables, and a drift of the runner shows with opposite signs.
+- The previous release is the highest final tag below the version of the
+  run. A run on demand uses the latest release. A pre-release tag is never
+  the previous release.
+- The bench of an older release can pin an other hyperfine version. Then
+  the job installs that version for it.
+- When the previous release cannot run, the comparison uses its result
+  file in `benchmarks/results/`, with a warning.
+- The job uploads the same-runner results as an artifact, for the record.
+
 A run on demand with the input `musl` also builds the glibc binary and the
 static musl binary with the profile `dist` (f0028). It times them one after
 the other in the same job, so on the same runner, compares them with
@@ -76,9 +94,14 @@ the other in the same job, so on the same runner, compares them with
 gh workflow run benchmark.yml -f musl=true
 ```
 
-A change of more than 10 percent gives a warning, not a failure. Shared
-runners can differ by 10 to 20 percent between two runs of the same code.
-On a machine with access to the CPU counters, the instruction count
-changes less than the wall time, so look at it first. The GitHub runners
-give no access, so their result files have no instruction count. `compare`
-also says when the two runs come from different machines or toolchains.
+A change of more than 10 percent gives a warning, not a failure. Two
+runners of the same image can differ much more for the same code. On
+2026-12-01, the unchanged module `inventory` moved by 7 to 92 percent
+between the runs of v0.3.0 and v0.4.0. So only a comparison on the same
+runner can show a regression of 10 or 20 percent.
+
+A result file records the CPU model (f0030), and `compare` says when the two
+runs come from different CPUs, machines, or toolchains. On a machine with
+access to the CPU counters, the instruction count changes less than the
+wall time, so look at it first. The GitHub runners give no access, so their
+result files have no instruction count.

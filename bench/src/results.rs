@@ -57,6 +57,11 @@ pub struct Environment {
     /// `release`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
+    /// The CPU model, for example `AMD EPYC 7763 64-Core Processor`, or no
+    /// field when it is not known (f0030). The runners of one image can have
+    /// different CPUs, and their timings then differ much.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<String>,
 }
 
 /// Summary statistics of a set of measurements.
@@ -289,6 +294,7 @@ pub(crate) mod tests {
                 runner: "GitHub Actions ubuntu24".to_owned(),
                 target: None,
                 profile: None,
+                cpu: None,
             },
             cli: vec![CliResult {
                 name: "site/1000".to_owned(),

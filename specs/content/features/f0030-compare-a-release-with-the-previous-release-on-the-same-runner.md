@@ -2,7 +2,7 @@
 title: 'F0030: Compare a release with the previous release on the same runner'
 uid: 01a2339a-a432-7488-95f6-1b5d619849d0
 alias: f0030
-state: proposed
+state: done
 priority: p3
 group: library_and_distribution
 complexity: medium
@@ -18,7 +18,7 @@ related: [f0019, f0028]
 
 # F0030: Compare a release with the previous release on the same runner
 
-**Status:** Proposed
+**Status:** Done (PR #87).
 **Priority:** P3
 **Dependencies:** f0019
 
@@ -56,8 +56,71 @@ is the file of attempt 2.
   from `/proc/cpuinfo`), so the note of `compare` names a different CPU.
 - Correct the range of the runner noise in `bench/README.md`.
 
+## Decisions
+
+The user decided on 2026-12-01 to build f0030 as proposed, with about 10
+more minutes for the Benchmark run of a release.
+
+## Implementation
+
+- The checkout of the Benchmark workflow fetches the whole history, so the
+  tags are there.
+- A step finds the previous release: the highest final tag below the base
+  version of the run (v0.5.0 for v0.5.0-rc.1), with `sort -V`. A run that
+  is not a release uses the highest final tag. A pre-release tag is never
+  the previous release.
+- The job checks out that tag in a `git worktree`, with a target directory
+  of its own. It builds the bench, the CLI, and the library benchmarks of
+  that release, then those of the current release. So no timing comes
+  right after a cold build.
+- The bench of a release accepts only its own hyperfine version. When it
+  differs, the job installs that version for the steps of the previous
+  release.
+- The previous release runs before and after the current run, with the
+  bench of that release. `compare` compares the current result with both.
+  A real change shows in both tables. A drift of the runner, or a bias of
+  the order, shows with opposite signs.
+- A same-runner result that cannot be compared, for example with an other
+  schema version, gives a warning. With no same-runner result, the
+  comparison uses the result file in `benchmarks/results/`, with a warning.
+  The steps of the previous release have `continue-on-error` and a timeout.
+- The job uploads the same-runner results as an artifact, for the record.
+  The release commits only its own result file, as before.
+- `Environment` has the field `cpu`: the first `model name` of
+  `/proc/cpuinfo`, or `machdep.cpu.brand_string` on macOS. `compare` notes a
+  different CPU when both files know theirs.
+
+## The test runs
+
+The Benchmark runs of the branch on 2026-12-04 are not releases, so they
+took v0.4.0 as the previous release. The second run (47308753900) has the
+final layout: both builds first, then v0.4.0, the branch, and v0.4.0 again,
+on the same runner:
+
+| Benchmark | v0.4.0 before | branch | v0.4.0 after |
+|-----------|---------------|--------|--------------|
+| site/100 wall time | 49.1 ms | 50.1 ms | 52.4 ms |
+| site/1000 wall time | 264.7 ms | 265.6 ms | 267.8 ms |
+| inventory/compare/1000 | 2.33 ms | 2.41 ms | 2.33 ms |
+| inventory/compare/10000 | 25.72 ms | 27.79 ms | 25.71 ms |
+| inventory/key/1000 | 99.4 µs | 98.6 µs | 96.7 µs |
+| inventory/map/1000 | 219.9 µs | 216.4 µs | 226.2 µs |
+
+- The two runs of v0.4.0 enclose the branch, so the order gives no bias.
+- Neither comparison gives a warning. The largest gap is
+  `inventory/compare/10000`, 8 percent in both tables, with the same code:
+  that is the noise that stays on one runner.
+- Between the runs of two releases, the same code moved by 7 to 92
+  percent.
+
+The first run (47305276230) had v0.4.0 only before the branch, right after
+its cold build. It showed −9 percent for site/100, which the second layout
+does not show.
+
 ## Acceptance criteria
 
-- [ ] The Benchmark run of a release times the previous release on the same
-      runner, and compares the two results of that run.
-- [ ] A result file has the CPU model, and `compare` notes a different CPU.
+- [x] The Benchmark run of a release times the previous release on the same
+      runner, and compares the two results of that run (the test run
+      47308753900 runs the same steps).
+- [x] A result file has the CPU model, and `compare` notes a different CPU
+      (`bench/src/main.rs`, `bench/src/compare.rs`, with unit tests).

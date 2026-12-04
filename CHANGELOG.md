@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- The Benchmark workflow also runs the previous release on the same runner, and compares with that result
+  (f0030). Two runners of one image differ too much for a comparison with a result file of an other run. A
+  result file of `webdiff-bench` records the CPU model, and `compare` notes a different CPU.
+
 ## 0.4.0 - 2026-12-01
 
 ### Added

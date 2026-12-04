@@ -171,6 +171,12 @@ pub fn environment_note(baseline: &Results, current: &Results) -> Option<String>
     if a.runner != b.runner {
         differences.push(format!("the runner ({}, then {})", a.runner, b.runner));
     }
+    // Only two known models compare: a file of an earlier version has none.
+    if let (Some(cpu_a), Some(cpu_b)) = (&a.cpu, &b.cpu)
+        && cpu_a != cpu_b
+    {
+        differences.push(format!("the CPU ({cpu_a}, then {cpu_b})"));
+    }
     if a.rustc != b.rustc {
         differences.push(format!("the toolchain ({}, then {})", a.rustc, b.rustc));
     }
@@ -485,6 +491,23 @@ mod tests {
         assert_eq!(
             missing_benchmarks(&baseline, &current),
             ["site/1000", "inventory/compare/1000"]
+        );
+    }
+
+    #[test]
+    fn a_different_cpu_gives_a_note_and_an_unknown_cpu_none() {
+        let mut baseline = sample("v0.3.0");
+        let mut current = sample("v0.4.0");
+        baseline.environment.cpu = Some("AMD EPYC 7763 64-Core Processor".to_owned());
+        assert_eq!(environment_note(&baseline, &current), None);
+
+        current.environment.cpu = Some("Intel(R) Xeon(R) Platinum 8370C".to_owned());
+        let note = environment_note(&baseline, &current).unwrap();
+        assert!(
+            note.contains(
+                "the CPU (AMD EPYC 7763 64-Core Processor, then Intel(R) Xeon(R) Platinum 8370C)"
+            ),
+            "{note}"
         );
     }
 

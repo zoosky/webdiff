@@ -330,8 +330,10 @@ describes the benchmarks and the commands:
 - `webdiff-bench run` times `webdiff site` with hyperfine on generated sites of 100 and 1,000 articles. It
   also runs the criterion benchmarks of `webdiff::inventory`, and writes one result file.
 - `webdiff-bench compare` compares a result file with the result file of the previous release in
-  `benchmarks/results/`. A metric that is worse by more than 10 percent gives a warning.
-- The Benchmark workflow (`.github/workflows/benchmark.yml`) runs both for each release tag, and on demand.
+  `benchmarks/results/`, or with `--baseline`. A metric that is worse by more than 10 percent gives a warning.
+- The Benchmark workflow (`.github/workflows/benchmark.yml`) runs both for each release tag, and on demand. It
+  also runs the previous release on the same runner, and compares with that result (f0030). The runners of
+  one image differ too much for a comparison with a result file of an other run.
 
 The benchmark is not part of the quality gate: it takes minutes, and its numbers depend on the machine.
 Commit only the result files of the workflow to `benchmarks/results/`, never a result file of a local run.

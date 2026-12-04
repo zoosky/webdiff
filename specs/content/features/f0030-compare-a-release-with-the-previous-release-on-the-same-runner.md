@@ -2,7 +2,7 @@
 title: 'F0030: Compare a release with the previous release on the same runner'
 uid: 01a2339a-a432-7488-95f6-1b5d619849d0
 alias: f0030
-state: proposed
+state: in_progress
 priority: p3
 group: library_and_distribution
 complexity: medium
@@ -18,7 +18,7 @@ related: [f0019, f0028]
 
 # F0030: Compare a release with the previous release on the same runner
 
-**Status:** Proposed
+**Status:** In Progress. In review.
 **Priority:** P3
 **Dependencies:** f0019
 
@@ -55,6 +55,30 @@ is the file of attempt 2.
 - Record the CPU model in the environment of a result file (for example
   from `/proc/cpuinfo`), so the note of `compare` names a different CPU.
 - Correct the range of the runner noise in `bench/README.md`.
+
+## Decisions
+
+The user decided on 2026-12-01 to build f0030 as proposed, with about 10
+more minutes for the Benchmark run of a release.
+
+## Implementation
+
+- The checkout of the Benchmark workflow fetches the whole history, so the
+  tags are there.
+- A step finds the previous release: the highest tag below the version of
+  the run, or the highest tag for a run that is not a release.
+- The next step checks out that tag in a `git worktree`, and runs the bench
+  of that release there, with a target directory of its own. So the
+  previous release runs with its own CLI, its own library benchmarks, and
+  its own bench. The current run comes right after it.
+- `compare` takes the same-runner result as `--baseline`. When the previous
+  release cannot run (the step has `continue-on-error`), it uses the result
+  file in `benchmarks/results/`, with a line that says so.
+- The job uploads the same-runner result as an artifact, for the record.
+  The release commits only its own result file, as before.
+- `Environment` has the field `cpu`: the first `model name` of
+  `/proc/cpuinfo`, or `machdep.cpu.brand_string` on macOS. `compare` notes a
+  different CPU when both files know theirs.
 
 ## Acceptance criteria
 

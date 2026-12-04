@@ -67,6 +67,14 @@ The Benchmark workflow (`.github/workflows/benchmark.yml`) runs `run` and
 uploads the result file as an artifact, and the release steps in
 `AGENTS.md` commit it to `benchmarks/results/vX.Y.Z.json`.
 
+The baseline of the comparison comes from the same runner (f0030). Before
+the current run, the job checks out the previous release tag in a `git
+worktree`, and runs the bench of that release there: its CLI and its
+library benchmarks. A run on demand compares with the latest release. When
+the previous release cannot run, the comparison uses its result file in
+`benchmarks/results/`, with a line that says so. The job uploads the
+same-runner result as an artifact too, for the record.
+
 A run on demand with the input `musl` also builds the glibc binary and the
 static musl binary with the profile `dist` (f0028). It times them one after
 the other in the same job, so on the same runner, compares them with
@@ -76,9 +84,14 @@ the other in the same job, so on the same runner, compares them with
 gh workflow run benchmark.yml -f musl=true
 ```
 
-A change of more than 10 percent gives a warning, not a failure. Shared
-runners can differ by 10 to 20 percent between two runs of the same code.
-On a machine with access to the CPU counters, the instruction count
-changes less than the wall time, so look at it first. The GitHub runners
-give no access, so their result files have no instruction count. `compare`
-also says when the two runs come from different machines or toolchains.
+A change of more than 10 percent gives a warning, not a failure. Two
+runners of the same image can differ much more for the same code: on
+2026-12-01, the unchanged module `inventory` moved by 7 to 92 percent
+between the runs of v0.3.0 and v0.4.0. So only a comparison on the same
+runner can show a regression of 10 or 20 percent.
+
+A result file records the CPU model (f0030), and `compare` says when the two
+runs come from different CPUs, machines, or toolchains. On a machine with
+access to the CPU counters, the instruction count changes less than the
+wall time, so look at it first. The GitHub runners give no access, so their
+result files have no instruction count.

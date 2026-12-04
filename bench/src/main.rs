@@ -286,7 +286,34 @@ fn environment(workspace: &Path) -> Environment {
         runner,
         target: None,
         profile: None,
+        cpu: cpu_model(),
     }
+}
+
+/// The CPU model of the machine: the first `model name` of `/proc/cpuinfo`
+/// on Linux, or `machdep.cpu.brand_string` on macOS. `None` when it is not
+/// known.
+fn cpu_model() -> Option<String> {
+    if let Ok(cpuinfo) = std::fs::read_to_string("/proc/cpuinfo") {
+        return model_name(&cpuinfo);
+    }
+    output_line(
+        "sysctl",
+        &["-n", "machdep.cpu.brand_string"],
+        Path::new("."),
+    )
+    .filter(|model| !model.is_empty())
+}
+
+/// The value of the first `model name` line of `cpuinfo`, the text of
+/// `/proc/cpuinfo`.
+fn model_name(cpuinfo: &str) -> Option<String> {
+    cpuinfo
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(key, _)| key.trim() == "model name")
+        .map(|(_, value)| value.trim().to_owned())
+        .filter(|model| !model.is_empty())
 }
 
 /// Generates the sites with `articles` articles, checks one run of
@@ -380,6 +407,17 @@ fn counts(stdout: &str) -> Option<(usize, usize, usize, usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cpu_model_is_the_first_model_name() {
+        let cpuinfo = "processor\t: 0\nvendor_id\t: AuthenticAMD\nmodel name\t: AMD EPYC 7763 64-Core Processor\n\nprocessor\t: 1\nmodel name\t: AMD EPYC 7763 64-Core Processor\n";
+        assert_eq!(
+            model_name(cpuinfo).as_deref(),
+            Some("AMD EPYC 7763 64-Core Processor")
+        );
+        // ARM Linux has no model name.
+        assert_eq!(model_name("processor\t: 0\nBogoMIPS\t: 50.00\n"), None);
+    }
 
     #[test]
     fn the_counts_of_the_output_of_webdiff_site() {

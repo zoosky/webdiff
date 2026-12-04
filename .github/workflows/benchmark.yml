@@ -1,10 +1,13 @@
 # The benchmark of webdiff across releases.
 #
 # This workflow runs webdiff-bench (bench/) for each release tag, and on
-# demand. It compares the result with the result file of the previous
-# release in benchmarks/results/. It warns about each metric that is worse
-# by more than 10 percent. A warning does not fail the job, because shared
-# runners can differ by 10 to 20 percent between two runs of the same code.
+# demand. It also runs the benchmarks of the previous release tag on the same
+# runner, with the bench of that release, and compares the two results
+# (f0030). Two runners of the same image can differ by up to 90 percent for
+# the same code, so a result file of an other run is no good baseline. When
+# the previous release cannot run, the comparison uses its result file in
+# benchmarks/results/. It warns about each metric that is worse by more than
+# 10 percent. A warning does not fail the job.
 #
 # The job uploads the result file as an artifact. The release steps in
 # AGENTS.md commit it to benchmarks/results/ in a pull request, because a
@@ -42,10 +45,12 @@ jobs:
     timeout-minutes: 60
 
     steps:
+      # The whole history, so the tags of the releases are here (f0030).
       - name: Check out the repository
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Install the development toolchain (rust-toolchain.toml)
         run: rustup toolchain install "$(.github/scripts/ci.sh --toolchain)" --profile minimal
@@ -105,15 +110,58 @@ jobs:
             echo "version=unreleased" >> "$GITHUB_OUTPUT"
           fi
 
+      # The highest release tag below the version of the run, or the highest
+      # release tag for a run that is not a release.
+      - name: Find the previous release (f0030)
+        id: previous
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tags=$(git tag --list 'v[0-9]*' --sort=-v:refname)
+          if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
+            previous=$(printf '%s\n' $tags | grep -x -F -A1 "$VERSION" | sed -n 2p)
+          else
+            previous=$(printf '%s\n' $tags | head -1)
+          fi
+          echo "Previous release: ${previous:-none}"
+          echo "tag=$previous" >> "$GITHUB_OUTPUT"
+
+      # The bench of the previous release builds its CLI and runs its library
+      # benchmarks, in a worktree of its tag, with a target directory of its
+      # own. It runs first, and the current run right after it, so the two
+      # results come from the same runner. A failure falls back to the
+      # result file of the previous release.
+      - name: Time the previous release on the same runner (f0030)
+        id: previous-run
+        if: steps.previous.outputs.tag != ''
+        continue-on-error: true
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.tag }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/previous" "$PREVIOUS"
+          cd "$RUNNER_TEMP/previous"
+          CARGO_TARGET_DIR="$RUNNER_TEMP/previous-target" cargo run --release --locked -p webdiff-bench -- \
+            run --version "same-runner-$PREVIOUS" --output "$GITHUB_WORKSPACE/results/same-runner-$PREVIOUS.json"
+
       - name: Run the benchmarks
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: target/release/webdiff-bench run --version "$VERSION" --output "results/$VERSION.json"
 
+      # The same-runner result of the previous release is the baseline. With
+      # none, the result file of the previous release in benchmarks/results/.
       - name: Compare with the previous release
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: target/release/webdiff-bench compare "results/$VERSION.json"
+          PREVIOUS: ${{ steps.previous.outputs.tag }}
+        run: |
+          same_runner="results/same-runner-$PREVIOUS.json"
+          if [ -n "$PREVIOUS" ] && [ -f "$same_runner" ]; then
+            target/release/webdiff-bench compare "results/$VERSION.json" --baseline "$same_runner"
+          else
+            echo "No same-runner result of the previous release, so the comparison uses its result file."
+            target/release/webdiff-bench compare "results/$VERSION.json"
+          fi
 
       # Also after a failed comparison, so the release keeps its result.
       - name: Upload the result file
@@ -122,6 +170,15 @@ jobs:
         with:
           name: benchmark-${{ steps.version.outputs.version }}
           path: results/${{ steps.version.outputs.version }}.json
+          if-no-files-found: error
+
+      # For the record only: the release commits its own result file.
+      - name: Upload the same-runner result of the previous release (f0030)
+        if: ${{ !cancelled() && steps.previous-run.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-${{ steps.version.outputs.version }}-same-runner-${{ steps.previous.outputs.tag }}
+          path: results/same-runner-${{ steps.previous.outputs.tag }}.json
           if-no-files-found: error
 
       # The static musl binary (f0028). dist builds it with musl-tools for

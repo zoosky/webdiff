@@ -90,29 +90,37 @@ more minutes for the Benchmark run of a release.
   `/proc/cpuinfo`, or `machdep.cpu.brand_string` on macOS. `compare` notes a
   different CPU when both files know theirs.
 
-## The test run
+## The test runs
 
-The Benchmark run 47305276230 of the branch, on 2026-12-04, is not a
-release, so it took v0.4.0 as the previous release. It ran the bench of
-v0.4.0 in a worktree, then the current bench, on the same runner:
+The Benchmark runs of the branch on 2026-12-04 are not releases, so they
+took v0.4.0 as the previous release. The second run (47308753900) has the
+final layout: both builds first, then v0.4.0, the branch, and v0.4.0 again,
+on the same runner:
 
-| Benchmark | v0.4.0, same runner | branch | Change |
-|-----------|--------------------|--------|--------|
-| site/100 wall time | 41.9 ms | 38.1 ms | −9.0 % |
-| site/1000 wall time | 195.1 ms | 187.8 ms | −3.8 % |
-| inventory/compare/1000 | 2.38 ms | 2.38 ms | +0.3 % |
-| inventory/compare/10000 | 27.01 ms | 25.63 ms | −5.1 % |
-| inventory/key/1000 | 114.9 µs | 114.1 µs | −0.6 % |
-| inventory/map/1000 | 159.5 µs | 158.2 µs | −0.8 % |
+| Benchmark | v0.4.0 before | branch | v0.4.0 after |
+|-----------|---------------|--------|--------------|
+| site/100 wall time | 49.1 ms | 50.1 ms | 52.4 ms |
+| site/1000 wall time | 264.7 ms | 265.6 ms | 267.8 ms |
+| inventory/compare/1000 | 2.33 ms | 2.41 ms | 2.33 ms |
+| inventory/compare/10000 | 25.72 ms | 27.79 ms | 25.71 ms |
+| inventory/key/1000 | 99.4 µs | 98.6 µs | 96.7 µs |
+| inventory/map/1000 | 219.9 µs | 216.4 µs | 226.2 µs |
 
-On the same runner, the unchanged module `inventory` differs by 0.3 to 5
-percent, against 7 to 92 percent between the runs of two releases. The
-comparison gave no warning. The peak memory was the same.
+- The two runs of v0.4.0 enclose the branch, so the order gives no bias.
+- Neither comparison gives a warning. The largest gap is
+  `inventory/compare/10000`, 8 percent in both tables, with the same code:
+  that is the noise that stays on one runner.
+- Between the runs of two releases, the same code moved by 7 to 92
+  percent.
+
+The first run (47305276230) had v0.4.0 only before the branch, right after
+its cold build. It showed −9 percent for site/100, which the second layout
+does not show.
 
 ## Acceptance criteria
 
 - [x] The Benchmark run of a release times the previous release on the same
       runner, and compares the two results of that run (the test run
-      47305276230 runs the same steps).
+      47308753900 runs the same steps).
 - [x] A result file has the CPU model, and `compare` notes a different CPU
       (`bench/src/main.rs`, `bench/src/compare.rs`, with unit tests).

@@ -2520,6 +2520,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "psl"
+version = "2.1.284"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1efa97a61df3b3d545f834703de3e5557f9f3669f7795e66c7bbac012a89afe"
+dependencies = [
+ "psl-types",
+]
+
+[[package]]
 name = "psl-types"
 version = "2.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3316,9 +3325,9 @@ dependencies = [
 
 [[package]]
 name = "spider"
-version = "2.54.3"
+version = "2.55.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "246ce4040d7b4feea370fbd318651a6a64b6f3709287eb7283405639834e8661"
+checksum = "8e5029b52b665bb12f001ddce791bd46fcca69a670d8609f70f045b1bcfd8023"
 dependencies = [
  "ahash",
  "aho-corasick",
@@ -3344,6 +3353,7 @@ dependencies = [
  "percent-encoding",
  "phf 0.13.1",
  "pin-project-lite",
+ "psl",
  "quick-xml",
  "rand 0.9.5",
  "regex",
@@ -3368,9 +3378,9 @@ dependencies = [
 
 [[package]]
 name = "spider_agent_types"
-version = "2.54.3"
+version = "2.55.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9001110793ad682243c090a9d0c56fa9546e1903dffdb4a2198599248a9e020"
+checksum = "81cfc69c4947998d61d68514cf98af145c63da0d957fb9b5acd55f66d46e004a"
 dependencies = [
  "aho-corasick",
  "llm_models_spider",
